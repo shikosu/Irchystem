@@ -1,7 +1,7 @@
 # Irchystem — Rapport 03 : processeur plus rapide et programmes en SDRAM (carte CPU)
 
 > Contrat de l'étape 4 pour la carte CPU : H4 (nouveau cœur), H2 (exécuter depuis la SDRAM), cache de données et ISA v1.2 (validés par Téo le 21/12/2026). Le Verilog, les bancs et l'émulateur le suivent tous.
-> Statut : **v1.1 — 21/12/2026** (ISA v1.2 et cache de données ajoutés). Nouveau cœur validé par Téo ; cœurs et threads (§5) : idée à trancher après les mesures.
+> Statut : **v1.2 — 22/12/2026** (durées mesurées sur le Verilog, résultats au §6). Nouveau cœur validé par Téo ; cœurs et threads (§5) : idée à trancher après les mesures.
 
 ---
 
@@ -12,13 +12,16 @@
 | Instruction | Aujourd'hui | Nouveau cœur |
 |---|---|---|
 | ALU, `ADDI`, `LLI`, `LUI`, `MUL`, `MULH`, `MULHU` | 3 | **1** |
-| `Bcc`, `JAL`, `JALR`, pris ou non | 3 | **1** (2 pour un saut pris si le timing l'impose) |
+| `Bcc`, `JAL`, `JALR`, pris ou non | 3 | **1** |
 | `SW` en RAM | 3 | **1** |
 | `LW` en RAM | 5 | **3** |
 | Division (diviseur nul) | 20 (3) | **18** (1) |
-| `LW` et `SW` en SDRAM ou vers une autre carte | 3 ou 5 + attente | 1 ou 3 + la même attente |
+| `LW`/`LWX` en SDRAM | 5 + attente | **3** si la ligne est dans le cache, **13** sinon (25 avec la vidéo 4 bits de la carte CPU) |
+| `SW`/`SWX` en SDRAM | 3 + attente | **1**, ou **5** si l'écriture précédente n'est pas finie (environ 10 avec la vidéo 4 bits) |
+| ligne d'instructions absente (code en SDRAM) | — | **10** (12 si un rafraîchissement tombe pendant la lecture) |
+| `LW` et `SW` vers une autre carte | 3 ou 5 + attente | 1 ou 3 + la même attente |
 
-⚠️ **Code qui se modifie** : une instruction écrite par un `SW` n'est sûre qu'à partir de la **3e** instruction qui suit ce `SW`.
+⚠️ **Code qui se modifie** : une instruction écrite par un `SW` n'est sûre qu'à partir de la **3e** instruction qui suit ce `SW` (mesuré : 3e en RAM, 2e en SDRAM).
 
 ⚠️ **Attentes comptées en instructions** : une boucle d'attente sans `TIMER_MS` dure 3 fois moins longtemps. À chercher dans le moniteur et les programmes avant la mise en route.
 
@@ -90,7 +93,9 @@ La mesure l'a justifié : pendant que `cc` compile `cc.c`, 18,5 % des cycles son
 
 Seul le CPU écrit dans sa SDRAM : rien d'autre ne peut rendre le cache faux. Si un jour un autre maître y écrit, il faudra invalider les deux caches.
 
-**BSRAM** : 40 avec `CPU_VIDEO = 0`, plus 2 pour les instructions et 1 pour les données, soit **43 sur 46**.
+**BSRAM** : 40 avec `CPU_VIDEO = 0`, plus 2 pour les instructions et 1 pour les données, soit **43 sur 46**. Avec `CPU_VIDEO = 1`, il n'y a pas la place : 44 + 2 = 46 sur 46, et le cache de données est retiré (`CACHE_DONNEES = 0`).
+
+**File d'écriture** : avec `CPU_VIDEO = 0`, la SDRAM est toujours libre quand un `SW` arrive, et la file reste vide. Elle ne sert qu'avec la vidéo 4 bits de la carte CPU ; ses fautes ne se voient qu'avec elle (§6).
 
 ---
 
@@ -102,7 +107,7 @@ Seul le CPU écrit dans sa SDRAM : rien d'autre ne peut rendre le cache faux. Si
 4. Cache de données : lectures et écritures au hasard dans les deux fenêtres, même adresse réelle vue par les deux fenêtres, changement de banque, écriture suivie d'une lecture, écriture dans du code qui va s'exécuter.
 5. Cache d'instructions : mêmes programmes aléatoires en SDRAM, sauts entre deux adresses qui se disputent la même ligne, changement de `BANK1`, écriture dans une ligne présente, rafraîchissement de la SDRAM pendant une lecture.
 6. Suite complète d'IM-1 avec le nouveau cœur ; les bancs qui comptent les cycles prennent les durées du §1.
-7. Synthèse : au moins **29 MHz** possibles pour 25,2 demandés, BSRAM ≤ 44 (43 attendus avec `CPU_VIDEO = 0`).
+7. Synthèse : au moins **29 MHz** possibles pour 25,2 demandés, BSRAM ≤ 44 avec `CPU_VIDEO = 0` (43 attendus).
 8. Émulateurs (`im1emu.py` et `im1rapide`) : ISA v1.2, mêmes durées, caches compris, réglables, pour mesurer avant d'aller sur la carte.
 
 ---
@@ -122,3 +127,34 @@ Seul le CPU écrit dans sa SDRAM : rien d'autre ne peut rendre le cache faux. Si
 - Si c'est le calcul 3D qui manque, un petit 2e cœur de calcul, avec sa mémoire à lui, est plus intéressant.
 
 Pour garder les deux portes ouvertes sans rien construire maintenant, `PC`, registres et drapeaux restent groupés dans le nouveau cœur.
+
+---
+
+## 6. Résultats (22/12/2026, Verilog seul, rien encore sur la carte)
+
+**Où** : `im1_ref.v` de la branche `irchystem`. Sans rien de plus, c'est l'**ancien** cœur. Le nouveau se choisit par `` `define IM1R_CPU_RAPIDE `` en tête du fichier, ou par `CPU_RAPIDE = 1` sur `im1r_top`. Les modules de l'ancien cœur, de l'ALU, de la RAM, de la vidéo et des ponts sont inchangés (vérifié par empreinte).
+
+**Synthèse** (aucune violation de timing) :
+
+| Réglage | Fmax | Logique | BSRAM |
+|---|---|---|---|
+| ancien cœur, `CPU_VIDEO = 0` | 49,1 MHz | 2 431 | 40 |
+| ancien cœur, `CPU_VIDEO = 1` | 50,4 MHz | 2 912 | 44 |
+| **nouveau cœur, `CPU_VIDEO = 0`** (2 caches, le réglage d'Irchystem) | **44,9 MHz** | 3 730 | **43** |
+| nouveau cœur, `CPU_VIDEO = 1` (cache d'instructions seul) | 45,1 MHz | 3 870 | 46 |
+
+**Bancs** (tous OK) :
+- cœur seul contre un modèle écrit à part : 1 276 programmes, 858 717 instructions, durées exactes ;
+- système (cœur + modèle de la puce SDRAM, code et données en SDRAM, 4 réglages) : 420 programmes, 1 085 265 instructions ;
+- deux écritures de suite vers chaque périphérique, ancien et nouveau cœur sur les mêmes programmes : mêmes journaux ;
+- `tb_cpu_rapide` : 30 bancs avec le nouveau cœur, 8 avec l'ancien ;
+- non-régression avec l'ancien cœur : 86 bancs de la suite d'IM-1.
+
+**Fautes injectées dans le cache de données** : 9 essayées. Les 10 bancs du cache en voient 5. Les 4 autres touchent la file d'écriture, qui ne sert qu'avec la vidéo 4 bits : le banc système les voit toutes dans ce réglage.
+
+**Choix du Verilog qui ne viennent pas du contrat** :
+- les écritures dans les BSRAM passent par des bascules sur le front descendant (un `SW` par cycle rend l'ancien correctif impossible) ;
+- la lecture d'une ligne prend la donnée à l'instant calculé, sans suivre `SDRAM_RD_EXTRA` ;
+- la vidéo passe une fois après chaque écriture du CPU, pour qu'une rafale de `SW` ne la prive pas de SDRAM.
+
+**À faire** : la suite complète d'IM-1 avec le nouveau cœur (§4.6) ; corriger les attentes comptées en instructions (la plus gênante : l'attente de réponse de la carte SD du moniteur passe de 151 à 92 ms, sous les 100 ms permises) ; l'essai sur la carte.
