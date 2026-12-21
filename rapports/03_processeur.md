@@ -1,7 +1,7 @@
 # Irchystem — Rapport 03 : processeur plus rapide et programmes en SDRAM (carte CPU)
 
-> Contrat de l'étape 4 pour la carte CPU : H4 (nouveau cœur) et H2 (exécuter depuis la SDRAM). Le Verilog, les bancs et l'émulateur le suivent tous.
-> Statut : **v1.0 — 21/12/2026**. Nouveau cœur validé par Téo ; cœurs et threads (§5) : idée à trancher après les mesures.
+> Contrat de l'étape 4 pour la carte CPU : H4 (nouveau cœur), H2 (exécuter depuis la SDRAM), cache de données et ISA v1.2 (validés par Téo le 21/12/2026). Le Verilog, les bancs et l'émulateur le suivent tous.
+> Statut : **v1.1 — 21/12/2026** (ISA v1.2 et cache de données ajoutés). Nouveau cœur validé par Téo ; cœurs et threads (§5) : idée à trancher après les mesures.
 
 ---
 
@@ -21,6 +21,28 @@
 ⚠️ **Code qui se modifie** : une instruction écrite par un `SW` n'est sûre qu'à partir de la **3e** instruction qui suit ce `SW`.
 
 ⚠️ **Attentes comptées en instructions** : une boucle d'attente sans `TIMER_MS` dure 3 fois moins longtemps. À chercher dans le moniteur et les programmes avant la mise en route.
+
+---
+
+## 1 bis. ISA v1.2 : trois instructions de plus (nouveau cœur seulement)
+
+Elles viennent des mesures du compilateur (rapport 02). Codes `0xD` et `0xE`, parce que le rapport 01 d'IM-1 §9 garde `0xB` pour les accès octet et `0xC` pour les interruptions. Sur l'ancien cœur, `0xD` et `0xE` restent des `HALT`.
+
+| Code | Format | Instruction | Effet | Drapeaux | Cycles |
+|---|---|---|---|---|---|
+| `0xD`, fn `000` | R : `rd rs1 rs2 fn` | `LWX rd, rs1, rs2` | `rd ← mem[rs1 + rs2]` | aucun | 3, comme `LW` |
+| `0xD`, fn `001` | R | `SWX rd, rs1, rs2` | `mem[rs1 + rs2] ← rd` | aucun | 1, comme `SW` |
+| `0xD`, fn `010`–`111` | | réservés | `HALT` | | |
+| `0xE`, [5:4] `00` | `rd rs1 sh fn n` : [11:9] rd, [8:6] rs1, [5:4] fn, [3:0] n | `SLLI rd, rs1, n` | `rd ← rs1 << n` | comme `SLL` : Z, N ; C = V = 0 | 1 |
+| `0xE`, [5:4] `01` | | `SRLI rd, rs1, n` | décalage logique à droite | pareil | 1 |
+| `0xE`, [5:4] `10` | | `SRAI rd, rs1, n` | décalage arithmétique à droite | pareil | 1 |
+| `0xE`, [5:4] `11` | | réservé | `HALT` | | |
+
+- `SWX` lit trois registres (`rd`, `rs1`, `rs2`) : le banc de registres gagne un port de lecture. Il est fait de bascules, donc ce n'est qu'un multiplexeur de plus.
+- `rs1 + rs2` est calculé modulo 65 536, comme l'adresse de `LW`. `LWX` et `SWX` vont partout où vont `LW` et `SW` (RAM, SDRAM, E/S, autres cartes), avec les mêmes attentes.
+- `n` = 0 recopie `rs1` dans `rd` et met Z et N.
+- Mnémoniques identiques dans `im1asm.py` d'IM-1 et dans `as`. `cc` s'en sert par défaut ; l'option `-a` (ancien cœur) les interdit.
+- À reporter dans le rapport 01 d'IM-1 (§5 et §9) quand le cœur sera validé sur la carte.
 
 ---
 
@@ -53,7 +75,22 @@ Pendant qu'une instruction s'exécute, la mémoire lit déjà la suivante.
 
 **BSRAM** : la carte CPU en utilise 44 sur 46. Avec `CPU_VIDEO = 0`, elle en utilise 40 : l'image ne sort alors que par la carte graphique, comme aujourd'hui sur ton bureau. C'est ce réglage qu'Irchystem prendra.
 
-**Ensuite, si la mesure le justifie** : le même cache pour les données (1 BSRAM). Les données des applications seront en SDRAM (`0xA000`), où un `LW` coûte environ 10 cycles contre 3.
+### Cache de données (validé)
+
+La mesure l'a justifié : pendant que `cc` compile `cc.c`, 18,5 % des cycles sont des `LW` en SDRAM. Les données des applications y seront aussi (`0xA000`).
+
+| Point | Règle |
+|---|---|
+| Où | `LW`, `LWX`, `SW`, `SWX` dans `0xA000`–`0xDFFF` (fenêtres `BANK0` et `BANK1`). Pas la fenêtre `0xE000` de la carte graphique |
+| Cache | 1 024 mots (1 BSRAM), 128 lignes de 8 mots, une seule place par adresse, étiquette = adresse réelle en SDRAM |
+| Lecture trouvée | 3 cycles, comme en RAM |
+| Lecture absente | la ligne est lue (même lecture de 8 mots que pour les instructions), puis le mot est rendu |
+| Écriture | toujours écrite en SDRAM ; si la ligne est présente, elle est mise à jour. Une seule écriture peut attendre la SDRAM : le `SW` suivant vers la SDRAM, ou une lecture absente, attend qu'elle soit finie |
+| Avec le cache d'instructions | une écriture met à jour le cache de données **et** oublie la ligne du cache d'instructions (§3) |
+
+Seul le CPU écrit dans sa SDRAM : rien d'autre ne peut rendre le cache faux. Si un jour un autre maître y écrit, il faudra invalider les deux caches.
+
+**BSRAM** : 40 avec `CPU_VIDEO = 0`, plus 2 pour les instructions et 1 pour les données, soit **43 sur 46**.
 
 ---
 
@@ -61,10 +98,12 @@ Pendant qu'une instruction s'exécute, la mémoire lit déjà la suivante.
 
 1. Programmes aléatoires comparés à un modèle du jeu d'instructions écrit à part, `d_ready` tombant au hasard, avec les durées du §1.
 2. Deux écritures de suite vers chaque périphérique.
-3. Cache : mêmes programmes aléatoires en SDRAM, sauts entre deux adresses qui se disputent la même ligne, changement de `BANK1`, écriture dans une ligne présente, rafraîchissement de la SDRAM pendant une lecture.
-4. Suite complète d'IM-1 avec le nouveau cœur ; les bancs qui comptent les cycles prennent les durées du §1.
-5. Synthèse : au moins **29 MHz** possibles pour 25,2 demandés, BSRAM ≤ 44.
-6. Émulateur : mêmes durées, réglables, pour mesurer avant d'aller sur la carte.
+3. ISA v1.2 : `LWX`, `SWX`, `SLLI`, `SRLI`, `SRAI` dans les programmes aléatoires, contre le modèle ; codes réservés de `0xD` et `0xE` ; les trois sur l'ancien cœur donnent `HALT`.
+4. Cache de données : lectures et écritures au hasard dans les deux fenêtres, même adresse réelle vue par les deux fenêtres, changement de banque, écriture suivie d'une lecture, écriture dans du code qui va s'exécuter.
+5. Cache d'instructions : mêmes programmes aléatoires en SDRAM, sauts entre deux adresses qui se disputent la même ligne, changement de `BANK1`, écriture dans une ligne présente, rafraîchissement de la SDRAM pendant une lecture.
+6. Suite complète d'IM-1 avec le nouveau cœur ; les bancs qui comptent les cycles prennent les durées du §1.
+7. Synthèse : au moins **29 MHz** possibles pour 25,2 demandés, BSRAM ≤ 44 (43 attendus avec `CPU_VIDEO = 0`).
+8. Émulateurs (`im1emu.py` et `im1rapide`) : ISA v1.2, mêmes durées, caches compris, réglables, pour mesurer avant d'aller sur la carte.
 
 ---
 
