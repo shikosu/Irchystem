@@ -1,0 +1,208 @@
+# Irchystem — Rapport 05 : noyau, fenêtres, événements, chargement des programmes
+
+> Contrat de l'étape 5. Statut : **v0.1 — 22/12/2026, écrit pendant la nuit, à valider par Téo** (les choix faits sans lui sont au §13).
+> Fini quand : **on déplace, empile et ferme des fenêtres à la souris**, et deux programmes tournent en même temps dans leurs fenêtres.
+
+---
+
+## 1. Ce que l'on voit
+
+L'écran de la [maquette](../maquettes/bureau_1280x720.png), au pixel près pour les cadres : fond bleu, fenêtres grises, pointeur noir et blanc.
+
+- Clic n'importe où dans une fenêtre : elle passe **devant** et reçoit le clavier.
+- Bouton gauche tenu sur la **barre de titre** : la fenêtre suit la souris. Elle ne sort pas de l'écran : au moins 32 pixels de barre restent visibles.
+- Clic sur le **bouton du menu** (le petit bouton à gauche du titre) : le programme reçoit `FERMER`.
+- Clic droit sur le **fond** : un menu « Programmes » avec les lignes de `DEMARRE.TXT` (§9), plus « Quitter Irchystem ».
+- Les coins de redimensionnement sont dessinés, mais **pas encore actifs** (v1 : taille fixe).
+
+## 2. Le matériel visé
+
+| Carte | Version |
+|---|---|
+| CPU | nouveau cœur (rapport 03) : `CPU_RAPIDE = 1`, ISA v1.2, caches, `CPU_VIDEO = 0` |
+| E/S | souris et touches (rapport 01) |
+| Graphique | carte de l'étape 10 (rapport 16), 1280 × 720 ×1. `LINE_V` (rapport 04) si `GFX_STAT[12]` = 1. **La carte est en refonte** (rapport 17 d'IM-1-gfx) : tout ce qui parle à la carte passe par `gpu.c` (§10), seul fichier à changer pour la nouvelle |
+
+Le noyau marche aussi sur l'**ancien cœur** compilé avec `cc -a`. Il est alors plus lent et les programmes ne peuvent pas s'exécuter en SDRAM (pas de H2) : c'est seulement pour essayer.
+
+---
+
+## 3. Mémoire du processeur
+
+```
+0x0000-0x0FFF  moniteur (ROM), ses variables en 0x0F00
+0x1000-0x103F  départ du noyau (crt0 du noyau)
+0x1040-0x10FF  TABLE DES FONCTIONS du noyau : 192 adresses, ordre fixé au §6 (on ajoute à la fin, on ne déplace jamais)
+0x1100-0x7BFF  noyau : code, police, tables, fenêtres, tâches, pile du noyau
+0x7C00-0x7FFF  tampons du moniteur (fichiers) : on n'y touche pas
+0x8000-0x9FFF  écran texte et ROM d'extension (inchangés)
+0xA000-0xBFFF  BANK0 = données du programme courant : variables, tas, pile (qui descend depuis 0xBFFF)
+0xC000-0xDFFF  BANK1 = code du programme courant (exécuté en SDRAM grâce à H2), constantes, image des données
+0xE000-0xEFFF  fenêtre sur la mémoire de la carte graphique
+0xF000-0xF0FF  E/S
+```
+
+**Banques de SDRAM** (8 192 mots chacune, 512 en tout) :
+
+| Banques | Pour |
+|---|---|
+| 0-1 | celles du moniteur au départ ; rendues telles quelles en quittant |
+| 2-31 | `cc` (2-7) et `as` (8 et suivantes), plus tard lancés depuis Irchystem |
+| 32-63 | le noyau (copies des titres, listes, tampon de fichiers si besoin) |
+| 64 + 16 k … 79 + 16 k | le programme de la place *k* (k = 0 à 15) : **code = 64 + 16 k**, **données = 65 + 16 k**, 14 banques en plus à sa demande (`banque()`) |
+| 320-503 | libres |
+| 504-507 | image 4 bits de la carte CPU (rapport 12), réservées |
+
+## 4. Mémoire de la carte graphique (4 194 304 mots)
+
+| A16 | Taille | Contenu |
+|---|---|---|
+| `0x000000` | 921 600 | écran A (1280 × 720) |
+| `0x0E1000` | 921 600 | écran B (double tampon) |
+| `0x1C2000` | 32 768 par police | polices coloriées (128 × 256), créées quand une couleur sert la 1re fois, 8 au plus |
+| ensuite | | pointeur, puis les surfaces des fenêtres (distribution simple, rendues à la fermeture) |
+
+Une largeur de surface est toujours **paire** (arrondie au-dessus).
+
+---
+
+## 5. Les tâches
+
+- **Une place par programme** (16 au plus), plus la tâche du noyau. Coopératif, **sans interruption** : un programme garde la main jusqu'à ce qu'il appelle `evenement()`.
+- Changer de tâche = sauver R4, R5, R6 (pile) et R7 dans la place, changer `BANK0`/`BANK1`, recharger ceux de l'autre tâche, `RET`. C'est un appel de fonction : R1-R3 n'ont pas à être gardés. Le contexte est rangé en RAM du noyau, jamais dans une banque.
+- Un programme qui ne rend jamais la main fige l'écran. On ne peut rien y faire sans interruptions ; le noyau écrit son nom sur l'UART s'il dépasse **100 ms** sans rendre la main.
+- Le noyau ne garde **jamais un pointeur** vers la mémoire d'un programme (elle change avec la banque). Il **recopie** ce qu'il garde : titre, texte du menu.
+
+### Tour de la boucle du noyau (une image)
+
+1. Lire la souris (`SOU_X`, `SOU_Y`, `SOU_ETAT`) et le clavier (`KBD_STATUS`/`KBD_DATA`), ranger les événements (§8).
+2. Donner la main, à tour de rôle, à chaque tâche qui a un événement en attente (ou `IMAGE`, §8). Chacune tourne jusqu'à son prochain `evenement()`.
+3. Composer l'écran (§7), puis `SWAP`.
+4. Attendre l'image suivante (`GFX_VFRAME` qui change), sauf si le tour a déjà duré plus d'une image.
+
+---
+
+## 6. Ce que les programmes appellent : `irx.h`
+
+Les fonctions du noyau sont appelées par la table en `0x1040` : `irx.h` déclare `struct noyau` (des pointeurs de fonction, dans l'ordre ci-dessous) et `libirx.c` des fonctions d'une ligne (`int fenetre(char *t, int l, int h) { return NOYAU->fenetre(t, l, h); }`). Les numéros sont **définitifs**.
+
+| N° | Fonction | Rôle |
+|---|---|---|
+| 0 | `int version(void)` | `0x0501` pour ce contrat |
+| 1 | `int fenetre(char *titre, int large, int haut)` | crée une fenêtre de cette **zone utile** (sans le cadre), placée par le noyau (§7) ; rend son numéro, ou −1 |
+| 2 | `void fermer_fenetre(int f)` | |
+| 3 | `void titre(int f, char *s)` | 40 caractères au plus |
+| 4 | `void placer(int f, int x, int y)` | coin haut gauche du **cadre** à l'écran |
+| 5 | `int evenement(int f, struct evt *e)` | rend le type du prochain événement de la fenêtre *f* (−1 : de n'importe laquelle de mes fenêtres) et le décrit dans `*e` ; **rend la main** tant qu'il n'y en a pas |
+| 6 | `void images(int f, int oui)` | 1 : un événement `IMAGE` à chaque image (animations) |
+| 7 | `void montrer(int f)` | la zone utile est à recopier à l'écran à la prochaine image |
+| 8 | `void effacer(int f, int c)` | toute la zone utile |
+| 9 | `void rect(int f, int x, int y, int l, int h, int c)` | coordonnées dans la zone utile ; la carte coupe aux bords |
+| 10 | `void ligne(int f, int x0, int y0, int x1, int y1, int c)` | |
+| 11 | `void texte(int f, int x, int y, char *s, int encre, int papier)` | caractères 8 × 16 ; `papier` = −1 : transparent |
+| 12 | `void copie(int f, int sx, int sy, int l, int h, int x, int y)` | à l'intérieur de la zone utile |
+| 13 | `void cible(int f)` | la carte dessine maintenant dans la zone utile de *f* : après, un programme peut envoyer ses propres commandes (`gfx()` de `cc`) |
+| 14 | `void place(int n)` | attend *n* places dans la file de la carte |
+| 15 | `int ms(void)` | millisecondes (`TIMER_MS`) |
+| 16 | `int lancer(char *nom)` | lance un `.IRX` (§9) ; rend la place, ou −1 |
+| 17 | `void quitter(int code)` | ferme mes fenêtres, rend mes banques, ne revient pas. Sortir de `main` fait pareil |
+| 18 | `int banque(int n)` | numéro de ma *n*-ième banque en plus (n = 0 à 13), à mettre moi-même dans `BANK0` le temps d'un calcul ; −1 si n est trop grand |
+| 19 | `int ecran_large(void)`, 20 `int ecran_haut(void)` | 1280 et 720 |
+| 21 | `int carte(void)` | ce que sait la carte : bit 0 `LINE_V` ; les bits suivants pour la nouvelle carte (§10) |
+| 22 | `void sommets(int f, int vue_x, int vue_y, int focale)` | `SET_VIEW` pour la zone utile de *f* (le centre de la vue en pixels) |
+| 23 | `void matrice(int *m9, int *t3)` | `SET_MATRIX` (rapport 16 §11) |
+| 24 | `void sommet(int i, int x, int y, int z, int c)` | `VERTEX` |
+| 25 | `void lignes(int i0, int i1, int i2)` | `LINE_V` si la carte le sait ; sinon le noyau trace les deux lignes avec `LINE` à partir des sommets qu'il a projetés lui-même |
+
+`struct evt { int type, f, x, y, boutons, touche, mods; };`
+
+**Règles**
+- Les fonctions 8 à 12 et 22 à 25 dessinent dans la **surface de la fenêtre**, pas à l'écran : rien ne paraît avant `montrer()`.
+- Fichiers : les fonctions de `libc.h` (moniteur, API `0x15`). Le moniteur n'ouvre **qu'un fichier lu et un fichier écrit à la fois** : un programme ne doit **pas** appeler `evenement()` avec un fichier ouvert.
+
+## 7. Les fenêtres
+
+**Le cadre** : exactement celui de `fenetre()` dans `maquettes/bureau.py`. Les noms viennent de ce fichier :
+- tailles : `BARRE = 22`, `BORD = 5`, cadre = `(l + 2 × BORD + 1) & ~1` × `h + BARRE + BORD` ;
+- couleurs : `NOIR`, `GRIS`, `CLAIR`, `SOMBRE` ;
+- les quatre coins, le bouton du menu en (8, 5), le titre centré en y = 3 ;
+- un trait noir autour de la zone utile, et la zone utile en (`BORD`, `BARRE`).
+
+La fenêtre **active** a son titre en gras (deux copies décalées d'un pixel, comme `gras=True`), les autres en simple.
+
+**Place à la création** : en cascade depuis (40, 40), +24 en x et en y à chaque fenêtre, en revenant à (40, 40) quand le cadre sortirait de l'écran.
+
+**Composition, du fond vers l'avant** :
+- le noyau tient une liste de **rectangles abîmés** : fenêtre créée, fermée ou déplacée (ancien et nouveau cadre), `montrer()`, titre, pointeur (ancienne et nouvelle place) ;
+- pour chacun : fond `FOND`, puis chaque fenêtre qui le coupe, découpée au rectangle (cadre puis zone utile copiée depuis sa surface), puis le pointeur (`BLIT` avec clé, sprite `CURSEUR` de `bureau.py`, pointe en haut à gauche) ;
+- **double tampon** : on dessine dans l'écran caché, puis `SWAP` (p0 = 1). Un rectangle abîmé est donc redessiné **deux** images de suite, une fois dans chaque écran.
+
+**Ce que coûte une image** : le pointeur seul qui bouge doit tenir dans **2 ms** de la carte (60 images/s sans peine), et une fenêtre de 520 × 520 qui se redessine entière dans **16 ms** de la carte.
+
+## 8. Les événements
+
+| Type | Valeur | Quand | Champs |
+|---|---|---|---|
+| `FERMER` | 1 | bouton du menu, « Quitter Irchystem » | `f` |
+| `IMAGE` | 2 | une fois par image, si `images(f, 1)` | `f` |
+| `BOUGE` | 3 | le pointeur bouge au-dessus de la zone utile, ou bouton tenu après un appui dedans | `x`, `y` dans la zone utile, `boutons` |
+| `APPUI` | 4 | bouton appuyé dans la zone utile | `x`, `y`, `boutons` = celui qui vient d'être appuyé (1 gauche, 2 droit, 4 milieu) |
+| `LACHE` | 5 | bouton lâché, après un appui dans la zone utile | pareil |
+| `TOUCHE` | 6 | touche enfoncée, à la fenêtre active | `touche` : Latin-1, ou code ≥ 0x100 pour les touches spéciales (flèches, F1-F12, Échap = 27, Entrée = 13, ← = 8) ; `mods` = `TOUCHES[7]` (rapport 01) |
+| `ACTIVE` / `INACTIVE` | 7 / 8 | la fenêtre gagne ou perd le clavier | `f` |
+
+- 16 événements au plus en attente par fenêtre : au-delà, deux `BOUGE` de suite fusionnent, puis le plus ancien `IMAGE` est jeté. `TOUCHE`, `APPUI` et `LACHE` ne sont **jamais** jetés.
+- La disposition du clavier est **celle du moniteur**, avec la même table.
+- Les appuis du **même** bouton plus rapides que l'image sont tous rendus, grâce à `SOU_ETAT[6:4]` (rapport 01).
+
+## 9. Lancer un programme
+
+- **Format `.IRX`** : celui des `.IMX` (un mot d'adresse, ici `0xC000`, puis les mots, octet haut d'abord), compilé avec `cc -t 0xC000 -d 0xA000` et le départ `lib/irx0.s` :
+  - il recopie les données de leur image vers `0xA000` et met les variables à zéro ;
+  - il met la pile en `0xBFFF`, appelle `main`, puis `quitter()` avec le code rendu.
+- **Code + constantes + image des données ≤ 8 192 mots** ; **données + pile ≤ 8 192 mots**. Au-delà, `banque()`.
+- `lancer("VAGUE.IRX")` : le noyau prend une place libre et lit le fichier par l'API fichiers du moniteur, mot par mot, dans la banque de code de la place (par `BANK1`). Il prépare le contexte (R7 = `0xC000`, R6 = `0xBFFF`, banques), puis la tâche part à son premier tour.
+- **Au départ** du noyau : `DEMARRE.TXT`, s'il existe, liste un programme par ligne (`VAGUE.IRX`, ou `Vague=VAGUE.IRX` pour choisir le nom dans le menu). Ils sont lancés dans l'ordre. Le menu du fond reprend la même liste.
+- Le noyau se lance depuis le moniteur : `RUN IRCHYS.IMX`. « Quitter Irchystem » ferme tout et rend au moniteur l'état qu'il avait : banques, `GFX_DISP = 0`, `DISP_W` = 640, `DISP_H` = 360, pile, R4, R5.
+
+## 10. Le pilote de la carte graphique : `os/gpu.c`
+
+- **Seul `gpu.c` écrit dans `GFX_CMD`** ou dans les registres de la carte (le programme qui appelle `cible()`, puis `gfx()`, est l'exception voulue).
+- Au départ, `gpu.c` lit `GFX_ID` et `GFX_STAT` et remplit `carte()`.
+- La **refonte** de la carte (rapport 17 d'IM-1-gfx) prévoit `TEXT` (`0x0B`), `CALL` (`0x17`, listes en SDRAM), `BLIT_SCALE` (`0x0A`) et `SET_STATE` sur 16 bits. Quand elle sera prête :
+  - le texte, la composition et les listes répétées passeront par ces commandes, dans `gpu.c` seulement ;
+  - les programmes et le reste du noyau ne changent pas.
+- En attendant : texte = un `BLIT` par caractère depuis une police coloriée (comme `lib/dessin.c`) ; composition = `FILL_RECT` + `BLIT`.
+
+## 11. Les fichiers
+
+```
+os/   noyau.c (boucle, tâches), fenetres.c (cadres, composition, menu), entrees.c (souris, clavier, événements),
+      gpu.c (pilote), lancer.c (.IRX, DEMARRE.TXT), irx_table.s (table 0x1040), changer.s (changement de tâche),
+      crt0_noyau.s, faire.sh (IRCHYS.IMX et les .IRX)
+lib/  irx.h, libirx.c, irx0.s
+apps/ programmes d'essai de l'étape 5 (au moins : « Carré » qui suit la souris, « Écho » qui écrit les touches, « Compteur » animé par IMAGE)
+```
+
+`cc`, `as`, `libc` et `dessin.c` servent tels quels. Le noyau doit aussi se compiler sur le Mac avec `clang` (avec `#ifdef IM1`), pour essayer la logique des fenêtres (rectangles abîmés, ordre, découpage) sans émulateur.
+
+## 12. Vérifications
+
+1. **Sur le Mac** : rectangles abîmés, découpage, ordre des fenêtres, file d'événements, contre un modèle écrit à part.
+2. **Dans l'émulateur** (cœur rapide en C, carte graphique de l'étape 10, nouveau cœur avec caches, carte SD en image FAT32 qui contient `IRCHYS.IMX`, `DEMARRE.TXT` et les `.IRX`) :
+   - des scénarios souris et clavier joués par script : créer, activer, déplacer, empiler, fermer, menu du fond, deux programmes animés en même temps, un programme qui quitte, « Quitter Irchystem » ;
+   - à chaque étape, **l'écran est comparé au pixel près** à une image refaite à part : `gfx_model.py` et les fonctions de `bureau.py`, d'après la liste des fenêtres que le test connaît ;
+   - les bancs sont écrits **par quelqu'un qui n'a pas lu le noyau**, d'après ce contrat seulement.
+3. **Mesures** dans l'émulateur : temps de la carte par image (pointeur seul, déplacement d'une grande fenêtre, deux programmes animés), mots envoyés par image, taille du noyau.
+4. **Sur les cartes** (Téo) : fiche d'essai, à écrire quand l'émulateur passe.
+
+## 13. Choix faits sans Téo (à valider)
+
+| # | Choix | Autre possibilité |
+|---|---|---|
+| C1 | taille fixe en v1, coins seulement dessinés | redimensionner tout de suite (surface à refaire, plus de code) |
+| C2 | le bouton du menu ferme la fenêtre | un vrai menu OPEN LOOK (Fermer, Arrière, Plein écran) |
+| C3 | programmes lancés par `DEMARRE.TXT` et le menu du fond | lire la liste des `.IRX` de la carte SD (il faudrait une opération « dossier » du moniteur) |
+| C4 | double tampon (2 × 921 600 mots) | un seul écran (moins de mémoire, mais on verrait les fenêtres se dessiner) |
+| C5 | 16 places de programme, 16 banques chacune | |
+| C6 | l'extension `.IRX` | garder `.IMX` (mais `RUN` du moniteur les lancerait par erreur) |
