@@ -1,6 +1,6 @@
 # Irchystem — Rapport 05 : noyau, fenêtres, événements, chargement des programmes
 
-> Contrat de l'étape 5. Statut : **v0.1 — 22/12/2026, écrit pendant la nuit, à valider par Téo** (les choix faits sans lui sont au §13).
+> Contrat de l'étape 5. Statut : **v0.2 — 22/12/2026, écrit pendant la nuit, à valider par Téo** (les choix faits sans lui sont au §13). v0.2 : file d'événements refaite (§8) et points flous tranchés (§7 bis, §8, §9), d'après les bancs écrits sans lire le noyau.
 > Fini quand : **on déplace, empile et ferme des fenêtres à la souris**, et deux programmes tournent en même temps dans leurs fenêtres.
 
 ---
@@ -130,12 +130,23 @@ Les fonctions du noyau sont appelées par la table en `0x1040` : `irx.h` déclar
 
 La fenêtre **active** a son titre en gras (deux copies décalées d'un pixel, comme `gras=True`), les autres en simple.
 
-**Place à la création** : en cascade depuis (40, 40), +24 en x et en y à chaque fenêtre, en revenant à (40, 40) quand le cadre sortirait de l'écran.
+**Place à la création** : en cascade depuis (40, 40), +24 en x et en y à chaque fenêtre, en revenant à (40, 40) quand le cadre sortirait de l'écran. La cascade suit **toutes les fenêtres créées depuis le départ** : fermer une fenêtre ne fait pas revenir la suivante à sa place.
 
 **Composition, du fond vers l'avant** :
 - le noyau tient une liste de **rectangles abîmés** : fenêtre créée, fermée ou déplacée (ancien et nouveau cadre), `montrer()`, titre, pointeur (ancienne et nouvelle place) ;
 - pour chacun : fond `FOND`, puis chaque fenêtre qui le coupe, découpée au rectangle (cadre puis zone utile copiée depuis sa surface), puis le pointeur (`BLIT` avec clé, sprite `CURSEUR` de `bureau.py`, pointe en haut à gauche) ;
 - **double tampon** : on dessine dans l'écran caché, puis `SWAP` (p0 = 1). Un rectangle abîmé est donc redessiné **deux** images de suite, une fois dans chaque écran.
+
+### 7 bis. Précisions
+
+- **Fenêtre créée** : elle passe devant et devient active. Elle reçoit `ACTIVE`, et l'ancienne active reçoit `INACTIVE`.
+- **Clic dans une fenêtre** : avec n'importe quel bouton, la fenêtre passe devant et devient active. Si le clic tombe dans la zone utile, il est **aussi** livré en `APPUI`.
+- **Fenêtre fermée** : la fenêtre la plus en avant qui reste devient active.
+- **Déplacement par la barre** : au moins 32 px de la barre restent visibles à gauche et à droite. En haut et en bas, la barre reste **entière** à l'écran : y de 0 à 720 − 22.
+- **Pointeur** : au centre (640, 360) au départ ; borné à 0-1279 × 0-719.
+- **Largeur impaire** : la surface de la zone utile a la largeur paire `(l + 1) & ~1`, comme `bureau.py`. La colonne de bourrage fait partie de la surface et se voit à l'écran : `effacer()` la remplit, et le dessin du programme peut y toucher.
+- **Titre trop long** : coupé au dernier caractère entier qui tient entre le bouton du menu et le coin droit. Sinon il est centré comme dans `bureau.py`.
+- **Menu du fond** : un clic droit sur le fond l'ouvre à l'endroit du clic, décalé pour rester à l'écran. Il montre une ligne par programme, avec le nom choisi (`Nom=`) ou à défaut le nom du fichier sans `.IRX`, puis « Quitter Irchystem ». Il n'a pas de titre. Un clic sur une ligne la lance ; un clic ailleurs ou `Échap` le ferme sans rien faire. Son aspect exact est celui de `fenetres.c`. Les bancs vérifient les lignes et ce qu'elles font, pas les pixels du menu.
 
 **Ce que coûte une image** : le pointeur seul qui bouge doit tenir dans **2 ms** de la carte (60 images/s sans peine), et une fenêtre de 520 × 520 qui se redessine entière dans **16 ms** de la carte.
 
@@ -148,12 +159,22 @@ La fenêtre **active** a son titre en gras (deux copies décalées d'un pixel, c
 | `BOUGE` | 3 | le pointeur bouge au-dessus de la zone utile, ou bouton tenu après un appui dedans | `x`, `y` dans la zone utile, `boutons` |
 | `APPUI` | 4 | bouton appuyé dans la zone utile | `x`, `y`, `boutons` = celui qui vient d'être appuyé (1 gauche, 2 droit, 4 milieu) |
 | `LACHE` | 5 | bouton lâché, après un appui dans la zone utile | pareil |
-| `TOUCHE` | 6 | touche enfoncée, à la fenêtre active | `touche` : Latin-1, ou code ≥ 0x100 pour les touches spéciales (flèches, F1-F12, Échap = 27, Entrée = 13, ← = 8) ; `mods` = `TOUCHES[7]` (rapport 01) |
+| `TOUCHE` | 6 | touche enfoncée, à la fenêtre active | `touche` : Latin-1, ou code ≥ 0x100 pour les touches spéciales (flèches, F1-F12 : voir plus bas ; Échap = 27, Entrée = 13, Retour arrière = 8) ; `mods` = `TOUCHES[7]` (rapport 01) |
 | `ACTIVE` / `INACTIVE` | 7 / 8 | la fenêtre gagne ou perd le clavier | `f` |
 
-- 16 événements au plus en attente par fenêtre : au-delà, deux `BOUGE` de suite fusionnent, puis le plus ancien `IMAGE` est jeté. `TOUCHE`, `APPUI` et `LACHE` ne sont **jamais** jetés.
-- La disposition du clavier est **celle du moniteur**, avec la même table.
-- Les appuis du **même** bouton plus rapides que l'image sont tous rendus, grâce à `SOU_ETAT[6:4]` (rapport 01).
+**La file d'attente** (une par fenêtre, 32 places ; tous les types comptent) :
+- `BOUGE` : s'il y a déjà un `BOUGE` en dernier dans la file, avec les mêmes boutons, il est **remplacé** par le nouveau (nouvelles coordonnées). Sinon il est ajouté, s'il reste au moins 17 places libres ; à défaut, il est jeté.
+- `IMAGE` : **un seul** en attente à la fois. Un programme en retard reçoit un `IMAGE`, pas une rafale.
+- `TOUCHE`, `APPUI`, `LACHE`, `FERMER`, `ACTIVE`, `INACTIVE` : jamais remplacés. Ils sont ajoutés **tant qu'il reste une place** sur les 32. File pleine : le nouveau est perdu, et le noyau écrit une fois `Irchystem : file pleine (NOM.IRX)` sur l'UART. Avec un programme qui lit ses événements à chaque image, il faut taper 32 touches dans la même image pour en perdre une.
+
+**Le clavier** :
+- La disposition est **celle du moniteur**, avec la même table (AZERTY). `AltGr` donne les caractères de la table du moniteur.
+- Touches spéciales : `0x100` + code HID. Par exemple F1 = `0x13A`, → `0x14F`, ← `0x150`, ↓ `0x151`, ↑ `0x152`. Exceptions : Échap = 27, Entrée = 13, Retour arrière = 8, Tab = 9.
+- `mods` est l'octet des modificateurs HID (`TOUCHES[7]`) : bit 0 Ctrl gauche, 1 Maj gauche, 2 Alt, 3 Cmd gauche, 4 Ctrl droit, 5 Maj droite, 6 AltGr, 7 Cmd droit.
+- Avec Ctrl ou Alt, `touche` reste le caractère de la touche (Ctrl+a donne 97, mods = 1), et pas un caractère de contrôle.
+- Une touche tenue donne **un seul** `TOUCHE` : pas de répétition en v1.
+
+**Les boutons** : `SOU_ETAT[6:4]` (rapport 01) dit si un bouton a été appuyé depuis la dernière lecture, pas combien de fois. Un clic plus court qu'une image n'est donc jamais perdu : il donne `APPUI` puis `LACHE`. Deux clics du **même** bouton dans la même image n'en font qu'un.
 
 ## 9. Lancer un programme
 
@@ -163,7 +184,8 @@ La fenêtre **active** a son titre en gras (deux copies décalées d'un pixel, c
 - **Code + constantes + image des données ≤ 8 192 mots** ; **données + pile ≤ 8 192 mots**. Au-delà, `banque()`.
 - `lancer("VAGUE.IRX")` : le noyau prend une place libre et lit le fichier par l'API fichiers du moniteur, mot par mot, dans la banque de code de la place (par `BANK1`). Il prépare le contexte (R7 = `0xC000`, R6 = `0xBFFF`, banques), puis la tâche part à son premier tour.
 - **Au départ** du noyau : `DEMARRE.TXT`, s'il existe, liste un programme par ligne (`VAGUE.IRX`, ou `Vague=VAGUE.IRX` pour choisir le nom dans le menu). Ils sont lancés dans l'ordre. Le menu du fond reprend la même liste.
-- Le noyau se lance depuis le moniteur : `RUN IRCHYS.IMX`. « Quitter Irchystem » ferme tout et rend au moniteur l'état qu'il avait : banques, `GFX_DISP = 0`, `DISP_W` = 640, `DISP_H` = 360, pile, R4, R5.
+- Le noyau se lance depuis le moniteur : `RUN IRCHYS.IMX`. « Quitter Irchystem » envoie `FERMER` à toutes les fenêtres et laisse aux programmes **1 seconde** (60 images) pour finir. Ceux qui restent sont arrêtés de force. Puis le noyau rend au moniteur l'état qu'il avait : banques, `GFX_DISP = 0`, `DISP_W` = 640, `DISP_H` = 360, pile, R4, R5.
+- Un programme qui garde la main plus de 100 ms (§5) est nommé sur l'UART par son **nom de fichier** : `Irchystem : HOG.IRX a garde la main 151 ms`.
 
 ## 10. Le pilote de la carte graphique : `os/gpu.c`
 

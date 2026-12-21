@@ -1,6 +1,6 @@
 # Suivi de la refonte de la carte graphique (IM-1-gfx)
 > Écrit automatiquement par l'agent de veille (Haiku), toutes les 30 min. Le plus récent en haut.
-Dernière vérification : 22/12 00:21 — rien de nouveau
+Dernière vérification : 22/12 00:39 — rien de nouveau
 
 ## Point de départ (22/12 00:21)
 - Branche `carte-graphique`, HEAD 1d2c237 (« Carte graphique, étape 10 : synthèse finale, contrôle croisé, projets Gowin »).
