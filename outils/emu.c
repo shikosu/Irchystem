@@ -1,6 +1,6 @@
 /* emu.c : émulateur rapide de l'IM-1, pour les tests du compilateur (Mac, clang).
  *
- *   emu [-v] [-n instructions] [-g fichier] [-p symboles] [-b banques] programme.imx [arguments]
+ *   emu [-v] [-a] [-s] [-n instructions] [-g fichier] [-p symboles] [-c coûts] programme.imx [arguments]
  *
  * Mêmes instructions, drapeaux et cycles qu'outils/im1emu.py, mais le moniteur n'y est pas : ses
  * appels 0x10 (putc), 0x11 (getc), 0x12 (puts), 0x13 et l'API fichiers 0x15 sont faits par le Mac et
@@ -9,8 +9,14 @@
  * Pour débusquer les fautes, la RAM et la SDRAM partent remplies de 0xA5A5, chaque appel du moniteur
  * détruit R2, R3 (et R5 pour 0x15), et le programme doit rendre R4, R5 et R6 comme il les a reçus.
  * Deux comptes de cycles : l'ancien cœur (3 / LW 5 / division 20, comme im1emu.py) et le nouveau
- * (rapport 03 §1), dont les coûts se règlent : -c alu,saut,sautpris,sw,lw,div,div0,sdramr,sdramw
- * (défaut 1,1,1,1,3,18,1,7,5 ; les deux derniers sont les attentes AJOUTÉES en SDRAM).
+ * (rapport 03 §1 et §3, ISA v1.2), dont les coûts se règlent : -c alu,saut,sautpris,sw,lw,div,div0,ligne,ecriture
+ * (défaut 1,1,1,1,3,18,1,12,6). Le nouveau compte comprend les deux caches du rapport 03 §3 : lignes de
+ * 8 mots, une seule place, étiquette = adresse réelle en SDRAM ; instructions 256 lignes (PC dans
+ * 0xC000-0xDFFF), données 128 lignes (LW, LWX, SW, SWX dans 0xA000-0xDFFF). Une ligne absente coûte
+ * « ligne » cycles de plus. Une écriture en SDRAM coûte 1 cycle mais occupe la SDRAM « ecriture » cycles :
+ * le SW suivant vers la SDRAM ou une ligne absente attend qu'elle soit finie. Elle met à jour le cache
+ * de données et oublie la ligne du cache d'instructions.
+ * ISA v1.2 : LWX, SWX (0xD), SLLI, SRLI, SRAI (0xE). Avec -a (ancien cœur), 0xD et 0xE sont des HALT.
  *
  * Chronomètre, pour tests/c/perf : écrire 1 en 0xF0F8 le lance, 0 l'arrête ; -v l'affiche.
  * -t suit chaque instruction, -v affiche les cycles et la pile au plus profond, -g garde les mots écrits dans GFX_CMD,
@@ -27,8 +33,14 @@ static uint16_t mem[65536], r[8], bank[2] = {0, 1};
 static uint16_t *sd;
 static uint64_t cyc, cyn, ins, maxi = 4000000000ull;
 static uint64_t prof[65536];
-static int K[9] = {1, 1, 1, 1, 3, 18, 1, 7, 5};
-enum { ALU, SAUT, PRIS, SW_, LW_, DIV_, DIV0, SDR, SDW };
+static int K[9] = {1, 1, 1, 1, 3, 18, 1, 12, 6};
+enum { ALU, SAUT, PRIS, SW_, LW_, DIV_, DIV0, LIGNE, ECR };
+static int ancien;                   /* -a : ISA v1.1 seulement */
+static uint32_t itag[256], dtag[128];/* caches : numéro de ligne réelle + 1, 0 = vide */
+static uint64_t occupe;              /* la SDRAM finit d'écrire à ce cycle (nouveau compte) */
+static uint64_t nmi, nmd;            /* lignes absentes : instructions, données */
+static void attend(void) { if (cyn < occupe) cyn = occupe; }
+static uint32_t reelle(uint16_t a) { return bank[a >> 14 & 1] << 13 | (a & 0x1FFF); }
 static int minsp = 0xFFFF, verb, suit, fini;
 static FILE *fin, *fout, *gfx;
 static char nom[64];
@@ -47,7 +59,12 @@ static void mort(const char *m, int pc) {
 static uint16_t lit(uint16_t a) {
     if (a < 0x8000 || (a >= 0x9000 && a < 0xA000)) return mem[a];
     if (a < 0x9000) return a < 0x8D80 ? mem[a] : 0;
-    if (a < 0xE000) { st[0][4]++; st[1][4] += chon; cyc += 7; cyn += K[SDR]; return sd[bank[a >> 14 & 1] << 13 | (a & 0x1FFF)]; }
+    if (a < 0xE000) {
+        uint32_t x = reelle(a);
+        st[0][4]++; st[1][4] += chon; cyc += 7;
+        if (dtag[x >> 3 & 127] != (x >> 3) + 1) { attend(); cyn += K[LIGNE]; nmd++; dtag[x >> 3 & 127] = (x >> 3) + 1; }
+        return sd[x];
+    }
     switch (a) {
     case 0xF020: return cyc * 1000 / 25200000;
     case 0xF040: return 2;
@@ -63,7 +80,15 @@ static uint16_t lit(uint16_t a) {
 
 static void ecrit(uint16_t a, uint16_t v) {
     if (a < 0x0F00 || (a >= 0x9000 && a < 0xA000)) mort("écriture dans la ROM", a);
-    if (a >= 0xA000 && a < 0xE000) { cyc += 5; cyn += K[SDW]; sd[bank[a >> 14 & 1] << 13 | (a & 0x1FFF)] = v; return; }
+    if (a >= 0xA000 && a < 0xE000) {
+        uint32_t x = reelle(a);
+        cyc += 5;
+        attend();
+        occupe = cyn + K[ECR];
+        if (itag[x >> 3 & 255] == (x >> 3) + 1) itag[x >> 3 & 255] = 0;
+        sd[x] = v;
+        return;
+    }
     if (a == 0xF060 || a == 0xF061) { bank[a & 1] = v & 0x1FF; return; }
     if (a == 0xF0A3) { ngfx++; if (gfx) fprintf(gfx, "%04X\n", v); return; }
     if (a == 0xF0F8) { chon = v != 0; if (v) { dc = cyc; dn = cyn; } else { chr += cyc - dc; chn += cyn - dn - K[SW_]; } }
@@ -144,10 +169,11 @@ int main(int argc, char **argv) {
         else if (argv[i][1] == 'g') gfx = fopen(argv[++i], "w");
         else if (argv[i][1] == 'p') syf = argv[++i];
         else if (argv[i][1] == 's') stat = 1;
+        else if (argv[i][1] == 'a') ancien = 1;
         else if (argv[i][1] == 'c') { char *t = strtok(argv[++i], ","); for (n = 0; n < 9 && t; n++) { K[n] = atoi(t); t = strtok(0, ","); } }
         else { fprintf(stderr, "option inconnue %s\n", argv[i]); return 2; }
     }
-    if (i >= argc || !(f = fopen(argv[i], "rb"))) { fprintf(stderr, "usage : emu [-v] programme.imx [arguments]\n"); return 2; }
+    if (i >= argc || !(f = fopen(argv[i], "rb"))) { fprintf(stderr, "usage : emu [-v] [-t] [-a] [-s] [-n max] [-c couts] [-g gfx] [-p sym] programme.imx [arguments]\n"); return 2; }
     sd = malloc(1 << 23);
     for (n = 0; n < 1 << 22; n++) sd[n] = 0xA5A5;
     for (n = 0; n < 65536; n++) mem[n] = n < 0xF000 ? 0xA5A5 : 0;
@@ -173,13 +199,19 @@ int main(int argc, char **argv) {
             continue;
         }
         if (pc >= 0x7C00 && (pc < 0xC000 || pc >= 0xE000)) mort("exécution hors de la mémoire", pc);
-        uint16_t ir = pc < 0x8000 ? mem[pc] : sd[bank[pc >> 14 & 1] << 13 | (pc & 0x1FFF)], x, y, z, q = pc;
+        uint16_t ir, x, y, z, q = pc;
         uint64_t c0 = cyn;
+        if (pc < 0x8000) ir = mem[pc];
+        else {
+            uint32_t a = reelle(pc);
+            if (itag[a >> 3 & 255] != (a >> 3) + 1) { attend(); cyn += K[LIGNE]; nmi++; itag[a >> 3 & 255] = (a >> 3) + 1; }
+            ir = sd[a];
+        }
         int op = ir >> 12, d = ir >> 9 & 7, s1 = ir >> 6 & 7, s2 = ir >> 3 & 7, fn = ir & 7, t;
         uint16_t im = (ir & 63) | (ir & 32 ? 0xFFC0 : 0);
         r[0] = 0;
         if (suit) fprintf(stderr, "%04X %04X  %04X %04X %04X %04X %04X %04X %04X\n", pc, ir, r[1], r[2], r[3], r[4], r[5], r[6], r[7]);
-        cyc += 3; cyn += K[op == 6 || op == 7 || op == 8 ? SAUT : op == 2 ? LW_ : op == 3 ? SW_ : ALU];
+        cyc += 3; cyn += K[op == 6 || op == 7 || op == 8 ? SAUT : op == 2 || op == 13 && !fn ? LW_ : op == 3 || op == 13 ? SW_ : ALU];
         if (stat) {
             int k = -1;
             if (op == 0 && fn >= 5 && pop == 4 && pd == s2) k = 0;
@@ -233,6 +265,17 @@ int main(int argc, char **argv) {
             }
             r[d] = z;
             break;
+        case 13:                    /* ISA v1.2 : LWX, SWX */
+            if (ancien || fn > 1) mort("HALT (0xD)", q);
+            if (fn) ecrit(r[s1] + r[s2], r[d]);
+            else { cyc += 2; r[d] = lit(r[s1] + r[s2]); }
+            break;
+        case 14:                    /* ISA v1.2 : SLLI, SRLI, SRAI */
+            t = ir >> 4 & 3; x = r[s1]; y = ir & 15;
+            if (ancien || t == 3) mort("HALT (0xE)", q);
+            z = t == 0 ? x << y : t == 1 ? x >> y : (uint16_t)((int16_t)x >> y);
+            r[d] = z; Z = !z; N = z >> 15; C = V = 0;
+            break;
         default: mort(ir == 0x9000 ? "HALT" : "instruction réservée", q);
         }
         prof[q] += cyn - c0;
@@ -241,12 +284,13 @@ int main(int argc, char **argv) {
     if (r[4] != 0x4444 || r[5] != 0x5555 || r[6] != 0x7FE0) mort("R4, R5 ou R6 non rendus au moniteur", 0x0FFF);
     if (verb) fprintf(stderr, "cycles %llu nouveau %llu instructions %llu pile %d gfx %ld\n", (unsigned long long)cyc, (unsigned long long)cyn, (unsigned long long)ins,
                       minsp == 0xFFFF ? 0 : 0x7C00 - minsp, ngfx);
+    if (verb && (nmi || nmd)) fprintf(stderr, "lignes absentes : instructions %llu, données %llu\n", (unsigned long long)nmi, (unsigned long long)nmd);
     if (verb && chr) fprintf(stderr, "chrono %llu nouveau %llu\n", (unsigned long long)chr, (unsigned long long)chn);
     for (i = 0; stat && i < 2; i++) {
         double t = i ? chn : cyn;
         if (t) fprintf(stderr, "%s : décalage-constante %.1f %%, LW/SW (a+b) %.1f %%, comparaison+Bcc %.1f %%, LLI+LUI %.1f %%, LW en SDRAM %llu (%.1f %% des cycles)\n",
                        i ? "chrono" : "tout", 100 * st[i][0] / t, 100 * st[i][1] / t, 100 * st[i][2] / t, 100 * st[i][3] / t,
-                       (unsigned long long)st[i][4], 100 * st[i][4] * (K[LW_] + K[SDR]) / t);
+                       (unsigned long long)st[i][4], 100 * st[i][4] * (double)K[LW_] / t);
     }
     if (syf && (f = fopen(syf, "r"))) {
         while (nsy < 20000 && fscanf(f, "%x %39s", &sy[nsy].a, sy[nsy].n) == 2) if (sy[nsy].n[0] != 'L') nsy++; else if (0) break;

@@ -1,8 +1,9 @@
 /* cc.c : le compilateur C de l'IM-1, écrit dans le C qu'il compile.
 
-   cc [-c] [-t adresse] [-d adresse] [-s depart.s] [-I dossier] programme.c [sortie.s]
+   cc [-c] [-a] [-t adresse] [-d adresse] [-s depart.s] [-I dossier] programme.c [sortie.s]
 
      -c   recopie chaque ligne de C en commentaire
+     -a   ancien cœur : ni LWX, SWX, ni SLLI, SRLI, SRAI (ISA v1.1)
      -t   adresse du code (défaut 0x1000)
      -d   adresse des variables, si elles ne suivent pas le code
      -s   fichier de départ (défaut crt0.s)
@@ -92,6 +93,7 @@ enum {
     ADDI, LW, SW, LI, MOV,
     BR, SET = BR + 10,             /* + condition */
     B = SET + 10, LAB, CALL, RET, JR, JT, ASM, LBEG, LEND, DEB, TAIL,
+    LWX, SWX,                      /* ISA v1.2, mis seulement juste avant d'écrire le texte */
     /* seulement dans l'arbre */
     N_VAR = 60, N_MEM, N_AFF, N_OPA, N_POST, N_CALL, N_COND, N_ET, N_OU, N_NON, N_VIRG, N_GFX
 };
@@ -118,6 +120,7 @@ enum { sans = 0 };
 int sans;                          /* -x n : passes à sauter, pour chercher une faute de cc */
 #endif
 struct node nods[NNOD];
+int isa12 = 1;                     /* 0 = ancien cœur, ISA v1.1 (option -a) */
 int nsym, nlocs;                   /* symboles globaux vers le haut, locaux vers le bas */
 int nnod;
 int nlab;                          /* étiquettes données dans tout le programme */
@@ -193,6 +196,7 @@ int main(int argc, char **argv) {
         c = argv[i][0] == '-' ? argv[i][1] : 0;
         if (!c) { if (a) sortie = argv[i]; else a = argv[i]; }
         else if (c == 'c') comment = 1;
+        else if (c == 'a') isa12 = 0;
         else if (i + 1 < argc) {
             i++;
             if (c == 't') org = argv[i];

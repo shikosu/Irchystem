@@ -93,5 +93,14 @@ for t, l, msg in (('\nADDI R1, R2, 32', 2, 'valeur hors limites'), ('LLI R1, 256
                   ('NOP NOP', 1, 'fin de ligne'), ('.space 27648\nNOP', 2, 'trop grand'), ('.include "rien.s"', 1, 'introuvable')):
     m, out = assemble(t)
     verif(f'erreur « {t[:20]!r} »', m is None and f'.s:{l}: ' in out and msg in out, out)
+# --- ISA v1.2 : mêmes codages qu'im1asm.py (celui d'IM-1-irchystem, recopié dans build/im1/outils/)
+v12 = ''.join(f' {m} R{a},R{b},{"R%d" % c if m[-1] == "X" else c}\n' for m in ('LWX', 'SWX', 'SLLI', 'SRLI', 'SRAI')
+              for a, b, c in ((0, 0, 0), (1, 2, 3), (7, 6, 5), (3, 7, 15 % 8 if m[-1] == "X" else 15), (5, 1, 4)))
+m, out = assemble('.org 0x1000\n' + v12)
+ref = Asm('.org 0x1000\n' + v12).assemble()
+verif('ISA v1.2', m == [0x1000] + [ref[a] for a in sorted(ref)], f'{out} {m}')
+for t, l, msg in (('SLLI R1,R2,16', 1, 'valeur hors limites'), ('SRAI R1,R2,-1', 1, 'valeur hors limites'), ('\nLWX R1,R2,4', 2, 'registre')):
+    m, out = assemble(t)
+    verif(f'erreur « {t[:20]!r} »', m is None and f'.s:{l}: ' in out and msg in out, out)
 print(f'{nb - ko}/{nb} vérifications de as')
 sys.exit(ko != 0)

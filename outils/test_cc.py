@@ -6,7 +6,8 @@
   test_cc.py nom…       ces programmes seulement
 
 Chaque tests/c/nom.c est compilé par cc et as, puis lancé dans build/emu (mémoire remplie de déchets,
-registres rendus vérifiés), puis dans im1emu.py avec le vrai moniteur et une carte SD (« run nom.imx »).
+registres rendus vérifiés) ; une deuxième fois avec cc -a (ancien cœur, sans LWX, SWX, SLLI…) dans
+emu -a, et cette version-là dans im1emu.py avec le vrai moniteur et une carte SD (« run nom.imx »).
 À côté : nom.attendu (sortie), nom.args (arguments), nom.gfx (mots envoyés à la carte graphique),
 nom.code (code rendu, 0 par défaut)."""
 import glob, os, re, subprocess, sys
@@ -38,24 +39,28 @@ def compile(src, b, *options):
     if r.returncode: return r.stdout + r.stderr
     return ''
 
-def programmes(noms):
-    faits = []
+def programmes(noms, *a):
+    """a = ('-a',) : ancien cœur, pour cc et pour emu ; le résultat va dans build/tests/a/."""
+    faits, d, x = [], os.path.join(T, 'a') if a else T, ' (-a)' if a else ''
+    os.makedirs(d, exist_ok=True)
     for n in noms:
-        b = os.path.join(T, n)
-        m = compile(os.path.join(C, n + '.c'), b)
-        if not verif(n + ' (compilation)', not m, m): continue
+        b = os.path.join(d, n)
+        m = compile(os.path.join(C, n + '.c'), b, *a)
+        if not verif(n + x + ' (compilation)', not m, m): continue
         faits.append(n)
-        r = subprocess.run([EMU, '-n', '50000000', '-g', b + '.gfx', b + '.imx', *lit(n + '.args').split()],
+        r = subprocess.run([EMU, *a, '-n', '50000000', '-g', b + '.gfx', b + '.imx', *lit(n + '.args').split()],
                            capture_output=True, text=True, cwd=T)
-        att = lit(n + '.attendu')
+        c, n = n, n + x
+        att = lit(c + '.attendu')
         verif(n, r.stdout == att, f'\n--- attendu\n{att}--- obtenu\n{r.stdout}{r.stderr}')
-        verif(n + ' (code)', r.returncode == int(lit(n + '.code', '0')), f'{r.returncode} {r.stderr}')
-        g = lit(n + '.gfx')
+        verif(n + ' (code)', r.returncode == int(lit(c + '.code', '0')), f'{r.returncode} {r.stderr}')
+        g = lit(c + '.gfx')
         if g: verif(n + ' (carte graphique)', open(b + '.gfx').read().split() == g.split(), open(b + '.gfx').read().replace('\n', ' '))
     return faits
 
 def moniteur(noms):
-    """Les mêmes, lancés par le vrai moniteur depuis une carte SD, dans im1emu.py (12 par carte)."""
+    """Les mêmes (version -a : im1emu.py est l'ancien cœur), lancés par le vrai moniteur depuis une carte SD,
+    dans im1emu.py (12 par carte)."""
     os.chdir(IM1); os.makedirs('build', exist_ok=True)
     from fs_test_util import make_image, load_card
     import fat_img, gfx_card
@@ -64,7 +69,7 @@ def moniteur(noms):
         lot, noms = noms[:12], noms[12:]
         make_image(img, size_mb=40)
         f = fat_img.load(img)
-        for i, n in enumerate(lot): f.put(f'T{i}.IMX', open(os.path.join(T, n + '.imx'), 'rb').read())
+        for i, n in enumerate(lot): f.put(f'T{i}.IMX', open(os.path.join(T, 'a', n + '.imx'), 'rb').read())
         fat_img.save(f, img)
         s = im1emu.Session('monitor_uart.hex', im1emu.SDCard(load_card(img)), gfx=gfx_card.GfxCard())
         for i, n in enumerate(lot):
@@ -147,6 +152,8 @@ if __name__ == '__main__':
     noms = a or sorted(os.path.basename(f)[:-2] for f in glob.glob(os.path.join(C, '*.c')))
     faits = programmes(noms)
     print(f'{len(faits)} programmes compilés sur {len(noms)}')
+    faits = programmes(noms, '-a')
+    print(f'{len(faits)} programmes compilés avec -a (ancien cœur) sur {len(noms)}')
     if not a: erreurs(); print(f'{len(ERREURS) + 2} erreurs essayées')
     if '-r' not in sys.argv: moniteur(faits)
     print(f'{nb - ko}/{nb} vérifications de cc')

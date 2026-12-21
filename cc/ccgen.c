@@ -120,8 +120,10 @@ void ecrm(int r) {
 
 /* ---- comparaisons et branchements ---- */
 
-/* « a c v » peut-il se faire par ADDI R0,a,-v (compare() ajoute 1 à v pour GT et LE) ? */
+/* « a c v » peut-il se faire par ADDI R0,a,-v (compare() ajoute 1 à v pour LE, GTU et LEU) ?
+   Un saut peut être inversé plus tard : GT et LE doivent marcher tous les deux. */
 int imm(int c, int v) {
+    if (c == GT || c == LE) return v >= -31 && v <= 31;
     if (c >= LE) {
         if (v == -1 && c >= GTU) return 0;
         v++;

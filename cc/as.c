@@ -2,7 +2,7 @@
 
    as [-s] [-I dossier] programme.s [sortie.imx]
 
-   Même langage qu'outils/im1asm.py d'IM-1, et en plus :
+   Même langage qu'outils/im1asm.py d'IM-1 (ISA v1.2 comprise : LWX SWX SLLI SRLI SRAI), et en plus :
      .space n            n mots à 0
      .code .const .data .bss   sections, rangées dans cet ordre ; .bss n'est pas dans le fichier
      .dorg n             adresse des données et des variables si elles ne suivent pas le code
@@ -38,6 +38,7 @@ enum {
     K_ADDI = 17, K_LW, K_SW, K_LLI, K_LUI,
     K_B, K_BGT = K_B + 7, K_J, K_JAL, K_CALL, K_JALR, K_HALT, K_NOP, K_MOV, K_CMP, K_TST,
     K_NEG, K_INC, K_DEC, K_RET, K_JR, K_LI, K_PUSH, K_POP,
+    K_LWX, K_SWX, K_SLLI, K_SRLI, K_SRAI,     /* ISA v1.2, nouveau cœur seulement */
     K_ORG, K_WORD, K_STRING, K_EQU, K_INCL, K_SPACE,
     K_CODE, K_CONST, K_DATA, K_BSS, K_FUNC, K_CHARS, K_DORG
 };
@@ -301,16 +302,24 @@ void defid(int v) {                /* donne la valeur v à l'étiquette qui est 
     if (!idl) erreur("nom attendu");
     if ((k = numlab())) {
         if (tour == 1 && lab[k]) erreur("etiquette en double");
-        if (lab[k] != v + 1) {
-            chg = 1;
-            if (!sec) decal = v + 1 - lab[k];
-        }
+        if (lab[k] != v + 1) chg = 1;
+        if (!sec && tour > 1) decal = v + 1 - lab[k];
         lab[k] = v + 1;
         fait[k >> 4] = fait[k >> 4] & ~(1 << (k & 15)) | (tour & 1) << (k & 15);
     } else defnom(cherche(), v);
 }
 
-void etiq(void) { defid((loc[sec] + base[sec]) & 0xFFFF); }
+void etiq(void) {                 /* étiquette du code : elle dit aussi de combien le code a glissé */
+    int v;
+    struct nom *n;
+    v = (loc[sec] + base[sec]) & 0xFFFF;
+    if (!idl || numlab()) defid(v);
+    else {
+        n = cherche();             /* cherche() tasse id[] : une seule fois */
+        if (!sec && tour > 1 && n->def) decal = v - n->val;
+        defnom(n, v);
+    }
+}
 
 int chercheop(void) {              /* rang de l'instruction ou directive qui est dans id[] */
     int i;
@@ -415,6 +424,15 @@ void instr(int k) {
             esp();
             if (*p++ != ')') erreur("')' attendue");
             mot(w | imm(a, 6));
+        } else if (k == K_LWX || k == K_SWX || k >= K_SLLI) {
+            a = reg();
+            virg();
+            if (k < K_SLLI) mot(0xD000 | w | a << 6 | reg() << 3 | k - K_LWX);
+            else {
+                t = expr();
+                if (t & 0xFFF0) hors("valeur hors limites");
+                mot(0xE000 | w | a << 6 | (k - K_SLLI) << 4 | t & 15);
+            }
         } else if (k == K_LLI) mot(0x4000 | w | imm8());
         else if (k == K_LUI) mot(0x5000 | w | imm8());
         else if (k == K_MOV) mot(w | reg() << 6);
@@ -518,7 +536,7 @@ struct nom *defaut(char *s) {
 void initab(void) {
     int k;
     char *s;
-    s = "ADD SUB AND OR XOR SLL SRL SRA MUL MULHU MULH ? DIVU REMU DIV REM ADDI LW SW LLI LUI B BEQ BNE BLT BGE BLTU BGEU BGT J JAL CALL JALR HALT NOP MOV CMP TST NEG INC DEC RET JR LI PUSH POP .org .word .string .equ .include .space .code .const .data .bss .func .chars .dorg ";
+    s = "ADD SUB AND OR XOR SLL SRL SRA MUL MULHU MULH ? DIVU REMU DIV REM ADDI LW SW LLI LUI B BEQ BNE BLT BGE BLTU BGEU BGT J JAL CALL JALR HALT NOP MOV CMP TST NEG INC DEC RET JR LI PUSH POP LWX SWX SLLI SRLI SRAI .org .word .string .equ .include .space .code .const .data .bss .func .chars .dorg ";
     for (k = 1; *s; k++) {
         for (idl = 0; *s != ' '; s++) id[idl++] = *s;
         s++;

@@ -522,7 +522,7 @@ def essai(graine, options=()):
     if r.returncode: return graine, False, 'cc : ' + (r.stdout + r.stderr)[:300]
     r = lance(AS, '-I', os.path.join(RACINE, 'lib'), b + '.s', b + '.imx')
     if r.returncode: return graine, False, 'as : ' + (r.stdout + r.stderr)[:300]
-    r = lance(EMU, '-n', '30000000', b + '.imx')
+    r = lance(EMU, *options, '-n', '30000000', b + '.imx')
     if r.stdout != ref or r.returncode:
         a, z = ref.split('\n'), r.stdout.split('\n')
         i = next((i for i, (x, y) in enumerate(zip(a, z)) if x != y), min(len(a), len(z)))
@@ -534,13 +534,14 @@ if __name__ == '__main__':
     a = argparse.ArgumentParser()
     a.add_argument('-n', type=int, default=2000); a.add_argument('-g', type=int, default=1); a.add_argument('-j', type=int, default=2)
     a.add_argument('-m', type=int); a.add_argument('-e', type=int, default=10, help='arrêt après e échecs')
+    a.add_argument('-a', action='store_true', help='ancien cœur : cc -a, et emu -a refuse LWX, SWX, SLLI…')
     a = a.parse_args()
     os.makedirs(T, exist_ok=True)
     if a.m is not None:
         c, p = Prog(a.m).programme(); print(c); print('"""'); print(p); print('"""'); sys.exit()
     ok = ko = passe = 0
     with ProcessPoolExecutor(a.j) as ex:
-        for g, r, m in ex.map(essai, range(a.g, a.g + a.n), chunksize=8):
+        for g, r, m in ex.map(essai, range(a.g, a.g + a.n), [('-a',) if a.a else ()] * a.n, chunksize=8):
             if r is None: passe += 1
             elif r: ok += 1
             else:

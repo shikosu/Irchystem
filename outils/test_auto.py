@@ -11,10 +11,12 @@ from commun_test import *
 D = os.path.join(BUILD, 'auto')
 SRC = ['commun.c', 'cc.c', 'cclex.c', 'ccexp.c', 'ccgen.c', 'ccopt.c', 'ccreg.c', 'ccsor.c', 'ccdecl.c']
 LIB = ['crt0.s', 'libc.s', 'libc.c', 'libc.h']
-ETAPES = {'as.c': ('cc.imx', ['as.c', 'commun.c', 'libc.h', 'libc.c'], 'as.s'),
-          'as.s': ('as.imx', ['as.s'] + LIB, 'as.imx'),
-          'cc.c': ('cc.imx', SRC + ['libc.h', 'libc.c'], 'cc.s'),
-          'cc.s': ('as.imx', ['cc.s'] + LIB, 'cc.imx')}
+# im1emu.py est l'ancien cœur : cc et as y tournent compilés avec cc -a (cc_a.imx, as_a.imx), mais ce
+# qu'ils écrivent doit être identique à ce qu'écrivent les versions du Mac (ISA v1.2 par défaut).
+ETAPES = {'as.c': ('cc_a.imx', ['as.c', 'commun.c', 'libc.h', 'libc.c'], 'as.s'),
+          'as.s': ('as_a.imx', ['as.s'] + LIB, 'as.imx'),
+          'cc.c': ('cc_a.imx', SRC + ['libc.h', 'libc.c'], 'cc.s'),
+          'cc.s': ('as_a.imx', ['cc.s'] + LIB, 'cc.imx')}
 
 def etape(e):
     prog, fichiers, att = ETAPES[e]

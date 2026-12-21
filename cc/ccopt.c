@@ -7,7 +7,8 @@ int pr[] = {
     11, 3, 6, 9, 11,                               /* ADDI LW SW LI MOV */
     6, 6, 6, 6, 6, 6, 6, 6, 6, 6,                  /* BR */
     15, 15, 15, 15, 15, 15, 15, 15, 15, 15,        /* SET */
-    16, 0, 34, 16, 18, 0, 32, 0, 0, 0, 16          /* B LAB CALL RET JR JT ASM LBEG LEND DEB TAIL */
+    16, 0, 34, 16, 18, 0, 32, 0, 0, 0, 16,         /* B LAB CALL RET JR JT ASM LBEG LEND DEB TAIL */
+    7, 6                                           /* LWX SWX (lit aussi d) */
 };
 
 /* Tableaux de travail, un mot par registre virtuel ou par étiquette. */
@@ -147,6 +148,8 @@ void local(void) {
             if (cstde(i->a)) { v = i->a; i->a = i->b; i->b = v; }
             if (cstde(i->b) && court(dm)) { o = ADDI; i->b = 0; i->v = dm; }
         }
+        /* décalage par une constante : SLLI, SRLI, SRAI (b = 0, s = 1, v = n) */
+        if (o >= SLL && o <= SRA && isa12 && !i->s && i->b && cstde(i->b)) { i->b = 0; i->s = 1; i->v = dm & 15; }
         if ((o == LW || o == SW || o == ADDI) && i->a >= 8 && (e = trouve(ADDI, i->a))) {
             v = w16(i->v + e->v);
             if (court(v)) { i->a = e->a; i->v = v; }
@@ -334,7 +337,7 @@ void marche(void) {
         x = sx; b = sy;
         if (td[x] != 1 || vc[x] != 1 || !(q = source(i, x))) continue;
         r = q->a;
-        f = cste1(q->b);
+        f = q->s ? q->v : cste1(q->b);
         if (q->op == SLL && f) f = w16(1 << (f & 15));
         else if (q->op != MUL) continue;
         else if (!f) { f = cste1(r); r = q->b; }
@@ -364,7 +367,8 @@ void marche(void) {
             u++;
         }
     }
-    if (u + ns > 3 || u + 2 != vc[r]) return;
+    /* avec LWX, b + r ne coûte rien : le suivre coûterait un ADDI par tour */
+    if (u + ns > 3 || u + 2 != vc[r] || u && isa12) return;
     for (i = deb; u; i = i->n) if (i->op == ADD && (i->a == r || i->b == r)) {
         mixte(i);
         if (!suit(i, r, 1, sy)) return;

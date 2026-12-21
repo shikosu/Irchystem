@@ -1,7 +1,7 @@
 # Irchystem — Rapport 02 : le compilateur C (`cc`) et l'assembleur (`as`)
 
 > Contrat de l'étape 3. Demande de Téo : un C **maison**, compilé **sur l'IM-1**, **optimisé au mieux** pour son processeur et sa carte graphique.
-> Statut : **v1.1 — 21/12/2026** (v1.0 corrigée après l'écriture de `cc` et `as` : voir les « Écart » ci-dessous). Remplace la partie C du rapport 08 d'IM-1, sauf la liste du langage (§5.1), étendue ici.
+> Statut : **v1.2 — 21/12/2026** (v1.1 : v1.0 corrigée après l'écriture de `cc` et `as`, voir les « Écart » ; v1.2 : ISA v1.2 et caches du [rapport 03](03_processeur.md) v1.1, §1 bis et §3). Remplace la partie C du rapport 08 d'IM-1, sauf la liste du langage (§5.1), étendue ici.
 
 ---
 
@@ -13,10 +13,11 @@
 
 - `cc.c` et `as.c` sont écrits dans le C qu'ils compilent. **Le même source** marche sur le Mac (compilé par `clang`) et sur l'IM-1, avec la même sortie octet pour octet.
 - Sur l'IM-1 : `run cc.imx hello.c`, puis `run as.imx hello.s`. Sur le Mac : `cc hello.c`, `as hello.s`.
-- `cc [-c] [-t code] [-d variables] [-s depart.s] [-I dossier] prog.c [prog.s]` ; `as [-s] [-I dossier] prog.s [prog.imx]` (`-s` : table des étiquettes ; `-I` sur le Mac seulement). Noms de fichiers 8.3 sur l'IM-1.
+- `cc [-c] [-a] [-t code] [-d variables] [-s depart.s] [-I dossier] prog.c [prog.s]` (`-a` : ancien cœur, ISA v1.1, sans `LWX SWX SLLI SRLI SRAI`) ; `as [-s] [-I dossier] prog.s [prog.imx]` (`-s` : table des étiquettes ; `-I` sur le Mac seulement). Noms de fichiers 8.3 sur l'IM-1.
 - **Écart** : `cc.c` est coupé en plusieurs fichiers inclus (`cclex.c ccexp.c ccgen.c ccopt.c ccreg.c ccsor.c ccdecl.c`) ; `commun.c` (lecture, noms, erreurs, fichiers) sert à `cc` et à `as`.
 - Le texte `.S` reste lisible, avec chaque ligne de C en commentaire (option `-c`).
 - **Preuve finale** : dans l'émulateur, `CC.IMX` et `AS.IMX` se recompilent et donnent des fichiers identiques.
+- **v1.2** : tant que l'IM-1 a l'ancien cœur, `cc` et `as` y tournent compilés avec `cc -a` (`CC_A.IMX`, `AS_A.IMX`) ; ils écrivent le même texte et le même programme que les autres, en ISA v1.2 sauf si on leur donne `-a`.
 
 ---
 
@@ -74,7 +75,7 @@ La fonction C `nom` s'appelle `_nom` en assembleur. Une `struct` se passe et se 
 
 ## 4. L'optimisation
 
-Coûts **du nouveau cœur** ([rapport 03](03_processeur.md) §1), pour lequel `cc` optimise : tout 1 cycle, `LW` 3 en RAM et environ 10 en SDRAM, division 18. Sur le cœur actuel : 3, 5 et 20 ; le code reste juste, un peu moins bien réglé. `cc` lit une fonction entière, construit son arbre, puis produit le code. **Obligatoire** :
+Coûts **du nouveau cœur** ([rapport 03](03_processeur.md) §1, §1 bis et §3), pour lequel `cc` optimise : tout 1 cycle, `LW` et `LWX` 3 (en RAM, ou en SDRAM quand la ligne est dans le cache de données ; 12 de plus sinon), division 18. Sur le cœur actuel : 3, 5 et 20 ; le code reste juste, un peu moins bien réglé. `cc` lit une fonction entière, construit son arbre, puis produit le code. **Obligatoire** :
 
 **Écart (méthode)** : l'arbre est construit pour chaque expression, pas pour la fonction entière. Chaque expression devient tout de suite des instructions sur des **registres virtuels** en nombre illimité, et c'est la liste de toute la fonction qui est optimisée puis répartie sur R1 à R5 et R7 par **coloriage de graphe** (avec rejet en pile des moins utiles, coût pondéré par la profondeur de boucle, copies fusionnées). Rien n'est écrit avant la fin de la fonction ; le résultat est meilleur que l'allocation par variable du point 2.
 
@@ -89,7 +90,26 @@ Coûts **du nouveau cœur** ([rapport 03](03_processeur.md) §1), pour lequel `c
 
 **En plus** (chacune se coupe sur le Mac par `cc -x masque`, pour chercher une faute) : calculs déjà faits dans le même bloc ; calculs invariants sortis des boucles, et `(x + y) + b` regroupé en `(b + y) + x` pour que `b + y` sorte ; dans une boucle intérieure, `base + i * k` (ou `i << k`) suivi par un registre qui avance avec le compteur ; `for (i = 0; i < n; i++)` dont le compteur ne sert à rien d'autre compté vers 0 (`ADDI` + `BNE`) ; `while (n--)` testé par la retenue de l'`ADDI` ; `x & 0x8000` testé par le signe ; comparaison à une petite constante (−32 à 32 selon le test) par `ADDI R0,…` ; tests de garde du début (`if (n < 2) return n;`) faits avant le prologue ; appel terminal (`return f(x);` devient un saut) ; une seule sortie quand l'épilogue est long ; une fonction appelée ne détruit que les registres qu'elle touche vraiment, et l'appelant s'en sert.
 
+**ISA v1.2** (par défaut ; `cc -a` n'en émet aucune) :
+- un décalage par une constante devient `SLLI`, `SRLI` ou `SRAI` (au lieu de `LLI` + `SLL`…), y compris ceux des `* / %` par une puissance de 2 et des divisions par `MULHU` ;
+- un `ADD t,x,y` dont le résultat ne sert que d'adresse `0(t)` à des `LW`/`SW` qui le suivent (sans étiquette ni saut entre deux où `t` serait encore utile, `x` et `y` inchangés) disparaît : les accès deviennent `LWX d,x,y` / `SWX v,x,y`. C'est le cas de `a[i]`, `p[i]`, `*(p + i)` et des champs en tête d'une `struct` d'un tableau ; un champ plus loin garde `ADD` + `LW k(t)`, et dans une boucle intérieure le suivi des compteurs fait avancer un registre à la place ;
+- le comptage vers 0 d'une boucle ne se fait plus que si le compteur ne sert à rien d'autre (avec `LWX`, `base + i` ne coûte rien ; le remplacer coûterait un `ADDI` par tour).
+
 **Mesure** : `tests/c/perf/` contient une dizaine de programmes (boucle de copie, crible, tri, Bresenham, projection d'un point 3D, envoi de lignes à la carte graphique…), chacun avec sa version assembleur écrite à la main. Le banc affiche le rapport des cycles. **Objectif : 1,5 fois l'assembleur au plus en moyenne**, sans tricher sur les versions à la main.
+
+**Écart (mesure, v1.2)** : `outils/perf.py` mesure les deux cœurs dans `build/emu`. Ancien cœur : C par `cc -a`, assembleur `nom.s`, `emu -a`. Nouveau cœur v1.2 avec les deux caches : C par `cc`, assembleur `nom_v12.s` quand les cinq instructions y gagnent (`bresenham crc16 crible hachage matrice nombres`), sinon `nom.s`. Rapport C / assembleur, en cycles de `noyau()` :
+
+| programme | ancien cœur | nouveau v1.2 | | programme | ancien cœur | nouveau v1.2 |
+|---|---|---|---|---|---|---|
+| bresenham | 1,27 | 1,38 | | hachage | 1,12 | 1,14 |
+| copie | 1,00 | 1,00 | | lignesgfx | 1,10 | 1,08 |
+| crc16 | 1,27 | 1,27 | | matrice | 1,23 | 1,12 |
+| crible | 1,16 | 1,01 | | nombres | 1,17 | 1,15 |
+| fenetres | 1,11 | 1,09 | | proj3d | 1,04 | 1,05 |
+| fibo | 1,05 | 1,04 | | tri | 1,27 | 1,12 |
+| **moyenne** | **1,15** | **1,12** | | | | |
+
+Le même C va 2,6 fois plus vite sur le nouveau cœur que sur l'ancien (1,9 à 3,4 selon le programme). `cc.c` → `cc.s` dans `build/emu` : 764 M cycles sur l'ancien cœur (`CC_A.IMX`, 30 s à 25,2 MHz), 305 M sur le nouveau (12 s), dont 9,4 M pour 787 000 lignes absentes du cache de données.
 
 ---
 
@@ -97,7 +117,8 @@ Coûts **du nouveau cœur** ([rapport 03](03_processeur.md) §1), pour lequel `c
 
 - Même langage que `outils/im1asm.py` d'IM-1 (étiquettes, pseudo-instructions, `.org .word .string .equ .include`). Pour un programme sans saut trop long, **même binaire** qu'`im1asm.py`.
 - En plus : `.space n` (n mots à 0) ; un `Bcc`, `B`, `J` ou `CALL` trop loin est **allongé tout seul**. La forme longue de `CALL` et `J` passe par R7 (`LLI`, `LUI`, `JALR`) ; `cc` ne garde donc rien dans R7 à travers un saut. S'il y a mieux, le compilateur et l'assembleur se mettent d'accord et ce texte est corrigé.
-- **Écart (formes longues exactes)** : `B`/`J` trop loin → `JAL` (±2 048 mots, détruit R7), puis `LLI R7` / `LUI R7` / `JALR R0,R7,0` ; `Bcc` → condition inverse par-dessus la forme longue de `B` ; `CALL` → `LLI R7` / `LUI R7` / `JALR R7,R7,0`. On relit tout le texte jusqu'à ce qu'aucune étiquette ne bouge.
+- **ISA v1.2** : `LWX rd,rs1,rs2`, `SWX rd,rs1,rs2`, `SLLI`/`SRLI`/`SRAI rd,rs1,n` (n de 0 à 15), mêmes codages qu'`im1asm.py` (rapport 03 §1 bis). `as` les accepte toujours : c'est `cc -a` qui n'en écrit pas.
+- **Écart (formes longues exactes)** : `B`/`J` trop loin → `JAL` (±2 048 mots, détruit R7), puis `LLI R7` / `LUI R7` / `JALR R0,R7,0` ; `Bcc` → condition inverse par-dessus la forme longue de `B` ; `CALL` → `LLI R7` / `LUI R7` / `JALR R7,R7,0`. On relit tout le texte jusqu'à ce qu'aucune étiquette ne bouge. Pour une étiquette plus loin, pas encore relue, la distance tient compte de ce dont le code a glissé depuis la lecture d'avant (v1.1 : seulement pour les `L<n>` de `cc` ; un `Bcc` vers une étiquette nommée pouvait être allongé sans besoin et détruire R7).
 - **Écart (directives ajoutées)** : `.code .const .data .bss` (sections rangées dans cet ordre ; `.bss` n'est pas dans le fichier), `.dorg n` (adresse des données), `.func nom` (début d'un morceau, **supprimé si personne ne cite ses étiquettes** : c'est ainsi que les fonctions de bibliothèque jamais appelées disparaissent, §7 ; `.func` sans nom : toujours gardé), `.chars "…"` (sans 0 final), `\xHH` dans les chaînes, étiquettes fournies `__ldata __data __bss __end`.
 - Sortie `.IMX` : un mot d'adresse, puis le programme, octet haut d'abord. `cc` range le code, puis les constantes, puis les variables initialisées, puis les variables à zéro, qui ne sont **pas** dans le fichier : `crt0` les efface.
 - Options de `cc` : adresse du code (défaut `0x1000`) et adresse des données si elles sont ailleurs (applications de l'étape 4 : code en `0xC000`, données en `0xA000`).
@@ -115,6 +136,7 @@ Coûts **du nouveau cœur** ([rapport 03](03_processeur.md) §1), pour lequel `c
 
 - `cc.c` range ses grandes tables avec deux macros (une par fenêtre) : des tableaux ordinaires sur le Mac, des adresses fixes sur l'IM-1.
 - **Budget : 22 000 mots de code au plus** pour chacun des deux programmes. Au-delà, prévenir : on coupera en deux passes.
+- **v1.2** : `cc` fait 21 177 mots de code (21 286 avec `-a`) et 5 686 de variables ; sa pile descend de 277 mots pour compiler `cc.c`. Il reste 508 mots libres (399 pour `CC_A.IMX`). Les tables des `switch` ouverts partagent la place de deux tableaux de l'optimisation (elles ne servent jamais en même temps). `as` : 4 559 mots (4 615 avec `-a`).
 - Fichiers : API `0x15` du moniteur, opérations 1 et 6 à 10 (README d'IM-1). Un seul fichier lu et un seul écrit à la fois ; il n'y a **pas** d'opération « se placer » : après un `#include`, on rouvre le fichier et on relit jusqu'au bon endroit.
 - Erreur : `HELLO.C:12: ';' attendu`, arrêt à la première. Dépassement d'une table : message clair, jamais de code faux.
 
@@ -139,3 +161,5 @@ Coûts **du nouveau cœur** ([rapport 03](03_processeur.md) §1), pour lequel `c
 2. **Test aléatoire** : un générateur Python produit des fonctions (expressions, boucles, tableaux, appels) et calcule lui-même le résultat sur 16 bits ; au moins 2 000 programmes sans écart.
 3. Tests d'erreur : chaque message sort avec le bon numéro de ligne.
 4. `cc` et `as` compilés par eux-mêmes, dans l'émulateur : fichiers identiques.
+
+**Écart (outils, v1.2)** : `test_cc.py` lance chaque programme deux fois dans `build/emu` (compilé par `cc`, puis par `cc -a` dans `emu -a`), puis la version `-a` avec le vrai moniteur dans `im1emu.py` (ancien cœur) ; `alea.py -a` passe `-a` à `cc` et à `emu` (le test aléatoire se fait sur les deux cœurs) ; `test_isa12.py` compare les cinq instructions de `build/emu` à un modèle Python et vérifie qu'`emu -a` s'arrête dessus ; `test_as.py` compare leur codage à `im1asm.py`. `build/emu` compte les cycles des deux cœurs ; celui du nouveau comprend les deux caches du rapport 03 §3 (lignes de 8 mots, une seule place ; ligne absente 12 cycles ; écriture en SDRAM 1 cycle, puis la SDRAM est occupée 6 cycles), réglables par `-c`.

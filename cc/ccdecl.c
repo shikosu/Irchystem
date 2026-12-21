@@ -10,7 +10,11 @@ struct type *ptyp[NPAR];
 
 struct sym *fsym;                  /* fonction en cours, 0 = hors d'une fonction */
 int lbrk, lcont;                   /* où vont break et continue */
-int casv[NCAS], casl[NCAS], ncas;  /* valeurs et étiquettes des switch ouverts */
+/* Valeurs et étiquettes des switch ouverts. Elles ne servent que pendant la lecture d'une fonction, et
+   tc[], td[] seulement pendant son optimisation : elles prennent leur place (400 mots de RAM). */
+#define casv tc
+#define casl td
+int ncas;
 int cbase;                         /* celles du switch en cours commencent ici */
 int defaut;                        /* étiquette de default, 0 = aucun */
 int nsw;                           /* switch ouverts */

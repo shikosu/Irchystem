@@ -217,6 +217,7 @@ void einstr(struct ins *i) {
         if (o == MOV && d == a) return;
         if (o == ADDI) eaddi(d, a, v);
         else if (o == MOV) { deb1("MOV", d); vreg(a); nl(); }
+        else if (s) { sors(nomop[o]); deb1("I", d); vreg(a); ecrire(','); sorn(v); nl(); }   /* SLLI… */
         else e3(o, d, a, i->b);
         change(d);
         if (o < MUL || o > REM) { fk = o <= SUB || o == ADDI ? 2 : 3; fa = d; fb = 0; fc = o == ADDI ? v : 0; }
@@ -233,6 +234,8 @@ void einstr(struct ins *i) {
         return;
     }
     switch (o) {
+    case LWX: deb1("LWX", d); vreg(a); vreg(i->b); nl(); change(d); return;
+    case SWX: deb1("SWX", d); vreg(a); vreg(i->b); nl(); return;
     case LW: case SW:
         if (a == 6) v += zn[s];
         if (v > 31) {
@@ -361,6 +364,55 @@ void rapide(void) {
     if (f) pro = f;
 }
 
+/* ---- LWX et SWX ----
+   « t = x + y » suivi de LW et SW en 0(t) : ils deviennent LWX et SWX sur x et y, et l'addition
+   disparaît, si t ne sert à rien d'autre avant d'être écrasé ou de mourir. ens(l) = registres
+   vivants à l'étiquette l, recalculés ici. */
+int seult(struct ins *j, int t) {  /* j lit-il t autrement que comme adresse en 0(t) ? */
+    if ((j->op == LW || j->op == SW) && j->a == t && !j->s && !j->v) return j->op == SW && j->b == t;
+    return pr[j->op] & 2 && j->a == t || pr[j->op] & 4 && j->b == t;
+}
+void indexe(void) {
+    struct ins *i, *j, *k;
+    int t, x, y, n, xy, f, o;
+    for (o = 0; o <= nlabf; o++) *ens(o) = 0;
+    while (remonte(0)) ;
+    for (i = tete->n; i != tete; i = k) {
+        k = i->n;
+        t = i->d; x = i->a; y = i->b;
+        if (i->op != ADD || t < 1 || t == 6 || !x || !y || x == t || y == t) continue;
+        n = xy = 0;
+        for (j = i->n; ; j = j->n) {
+            o = j->op;
+            f = pr[o];
+            if (o == LAB || estsaut(o) && o != JT) {
+                if (*ens(j->v) >> t & 1) { n = 0; break; } /* t vit encore là-bas */
+                if (o >= BR && o < SET) continue;
+                break;                                     /* étiquette ou saut sans condition */
+            }
+            if (o == RET || o == TAIL) {                   /* R1 (R1 à R3 pour TAIL) sort de la fonction */
+                if (t == 1 || o == TAIL && t <= 3) n = 0;
+                break;
+            }
+            if (j == tete || f & 48 || o == JT || o == ASM || seult(j, t)) { n = 0; break; }
+            if ((o == LW || o == SW) && j->a == t) {
+                if (xy) { n = 0; break; }
+                n++;
+            }
+            if (f & 1 && j->d == t) break;                 /* t écrasé : c'est fini */
+            if (f & 1 && (j->d == x || j->d == y)) xy = 1;
+        }
+        if (!n) continue;
+        for (j = i->n; n; j = j->n) if ((j->op == LW || j->op == SW) && j->a == t) {
+            if (j->op == SW) { j->op = SWX; j->d = j->b; } else j->op = LWX;
+            j->a = x; j->b = y;
+            n--;
+        }
+        ote(i);
+    }
+    b0(B_SYM);
+}
+
 int detruits;                      /* registres changés par la fonction qui vient d'être écrite */
 
 void emission(void) {
@@ -410,6 +462,7 @@ void emission(void) {
         insere(i, j->p);
         sauts();
     }
+    if (isa12) indexe();
     for (i = tete->n; i != tete; i = i->n) if (i->op == LAB) ta[i->v] = ++nlab;
     fk = 0;
     section('o');
