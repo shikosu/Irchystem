@@ -71,7 +71,7 @@ Elle sert aussi de premier essai du **1280 × 720 sans doublage** sur la vraie c
 
 ## 5. Essai sur les cartes
 
-Seule la **carte E/S** change. État au 21/12/2026 : 27 bancs de la souris et 59 anciens contrôles de la carte E/S réussis en simulation ; synthèse à 38 % de logique, 3 BSRAM, 4,2 ns de marge à 48 MHz. **Pas encore essayé sur la carte.**
+Seule la **carte E/S** change. État au 21/12/2026 : 27 bancs de la souris et 59 anciens contrôles de la carte E/S réussis en simulation ; synthèse à 38 % de logique, 3 BSRAM, 4,2 ns de marge à 48 MHz. **Premier essai sur les cartes le 21/12/2026 : la souris marche** (relevé de Téo : « la souris marche parfaitement »). Bitstream `es_souris.fs` chargé en SRAM (pas encore en flash), carte CPU `cpu_vid1.fs`, programme lancé par `RUN SOURIS.IMX` depuis la microSD, parce que le port série de la carte CPU ne répondait plus ce soir-là (voir plus bas). Avec un clavier branché, la LED 4 de la carte E/S s'allume : le clavier est toujours reconnu à côté de la souris.
 
 1. Numéro de la carte E/S : débrancher son USB, lancer `openFPGALoader --scan-usb` ; le numéro qui manque est le sien. La rebrancher.
 2. Chargement temporaire (perdu si on débranche) :
@@ -89,13 +89,15 @@ Seule la **carte E/S** change. État au 21/12/2026 : 27 bancs de la souris et 59
 |---|---|---|
 | Image 1280 × 720 sans doublage | fond bleu, net, sans parasite ni saut | |
 | Message du haut | « Souris prete. » | |
-| Pointeur | suit la souris, bon sens, aucune traînée | |
-| Boutons | gauche dessine, droit efface | |
+| Pointeur | suit la souris, bon sens, aucune traînée | OK (21/12) |
+| Boutons | gauche dessine, droit efface | OK (21/12) |
 | `USB_PORTS` | contient `3D` ou `3F` | |
 | Débrancher puis rebrancher la souris | « Pas de souris », puis « Souris prete. » | |
 | `TOUCHES` | plusieurs touches tenues ensemble allument plusieurs bits | |
 | Échap | retour au moniteur | |
 
 Bitstream refait par : `sh es/gw_build.sh build/es/synthese`. Dans l'IDE Gowin : *Place Option* et *Route Option* à 1.
+
+**Port série muet (21/12/2026, à diagnostiquer)** : après un bitstream E/S chargé par erreur sur la carte graphique, `im1send.py` répond « le moniteur ne répond pas » et `screen` sur `/dev/cu.usbserial-7488A869497B1` reste vide, alors que la carte CPU est saine (LED 0 à 4 allumées, terminal affiché à l'écran) et que le lien avec la carte E/S marche (LED 0-1 clignotent, 2-3 allumées, 5 éteinte). Ce n'est pas le Verilog de la souris : l'ancien `es_avant.fs` donne la même chose. Contournement : `python3 outils/mkimx.py exemples/souris.asm build/SOURIS.IMX`, copie sur la microSD, puis `FS` et `RUN SOURIS.IMX` au clavier. Test : `W F041 0041` au clavier doit faire apparaître « A » dans `screen`.
 
 **Limites** : un récepteur sans fil dont la 1re interface est un clavier est pris pour un clavier. Sur 2 souris, la 2e reste non gérée.
