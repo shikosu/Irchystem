@@ -2,11 +2,17 @@
 
 Cette fiche vient **après** les deux autres, dans cet ordre :
 
-1. `~/Documents/IM-1-irchystem/build/irchystem/fiche_cpu_rapide.md`, étapes 1 à 4 : le nouveau cœur du CPU (`cpu_rapide_vid1.fs`).
+1. `~/Documents/IM-1-irchystem/build/irchystem/fiche_cpu_rapide.md`, étapes 1 à 4 : le nouveau cœur du CPU (`cpu_rapide_vid1.fs`, **corrigé le 22/12**).
 2. `~/Documents/IM-1-irchystem/build/irchystem/fiche_gfx_lignev.md` : la carte graphique avec `LINE_V` (`gfx_lignev_720.fs`).
 3. Celle-ci : le bureau d'Irchystem.
 
-Irchystem a besoin du nouveau cœur : avec l'ancien, il s'arrête dès le départ (il se sert des instructions de l'ISA v1.2). Il marche avec l'ancienne carte graphique comme avec la nouvelle. Sans `LINE_V`, le CPU calcule lui-même la 3D, un peu moins vite.
+Irchystem a besoin du nouveau cœur : avec l'ancien, il s'arrête dès le départ (il se sert des instructions de l'ISA v1.2). Il faut le `cpu_rapide_vid1.fs` corrigé du 22/12, dont l'empreinte sha256 commence par `538b7742`. Avec celui d'avant, le cache d'instructions lisait la SDRAM un cycle trop tard, et Irchystem restait bloqué sur le fond bleu. Pour vérifier le fichier :
+
+```
+shasum -a 256 ~/Documents/IM-1-irchystem/build/irchystem/cpu_rapide_vid1.fs
+```
+
+Il doit afficher `538b77424ddb24c795b697c063287b03d586bd9536ad317f714877805821c345`. Pour `cpu_rapide_vid0.fs`, l'empreinte est `256c64fe55b86c9cec4a77133fd49f2ad5f4a4aa4ff624f28e291338f4037fa4`. Il marche avec l'ancienne carte graphique comme avec la nouvelle. Sans `LINE_V`, le CPU calcule lui-même la 3D, un peu moins vite.
 
 Rien ne passe par le port série de la carte CPU : tout se fait par la microSD, le clavier et la souris.
 
@@ -24,7 +30,7 @@ cd ~/Documents/Irchystem
 |---|---|
 | E/S | `es_souris.fs`, comme aujourd'hui, avec le clavier et la souris branchés dessus |
 | Graphique | `gfx_lignev_720.fs` (fiche graphique, §2) |
-| CPU | `cpu_rapide_vid1.fs` (fiche CPU, §1) |
+| CPU | `cpu_rapide_vid1.fs` corrigé du 22/12 (fiche CPU, §1) |
 
 **Les fichiers** sont prêts dans `build/carte_sd/`. Il y en a 28 :
 - le noyau `IRCHYS.IMX` et `DEMARRE.TXT` ;
