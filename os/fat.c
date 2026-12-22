@@ -1,0 +1,591 @@
+/* fat.c : les fonctions 49 à 56 du noyau (rapport 08 §2.1, §2.4 et §6.4) : les fichiers et les dossiers de la carte SD.
+
+   Lot 1B : la racine seulement. Un chemin est "" ou "." (le dossier courant : la racine au lot 1), "/", ou un nom 8.3,
+   avec un "/" devant et un "/" derrière permis ; un autre "/" rend −11 (« pas encore » : les chemins sont au lot 4A).
+   lister() et fichier_op(4) lisent aussi un dossier de la racine (« ls PROJETS ») ; renommer() met un fichier ou un
+   dossier de la racine dans un dossier de la racine. Les fonctions 53 à 56 rendent −11. Jamais 0 : un appel à
+   l'adresse 0 relancerait le moniteur (§2.1).
+
+   Deux écrivains sur la même carte (§6.4, voie N) :
+   - le CONTENU des fichiers reste au moniteur : ouvrir (op 6), créer (op 8), supprimer (op 5), par l'API 0x15 ;
+   - le noyau écrit lui-même les STRUCTURES : entrées de dossier (renommer, déplacer, effacer les noms longs), FAT (les
+     deux copies, ou plus, en gardant les 4 bits hauts d'une entrée), FSInfo (mis à « inconnu », comme fsi_inv), et
+     agrandit un dossier plein d'un cluster mis à zéro (le moniteur n'agrandit jamais un dossier : fs_slot rend E_FULLD).
+   Pour rester d'accord avec le moniteur, le noyau : appelle l'op 0 (monter) avant tout ; relit la géométrie dans le BPB
+   et refuse d'écrire (−8) si le moniteur en a une autre (carte changée ?) ; refuse d'écrire (−9) si un flux d'écriture
+   est ouvert (X_WON) ; prend ses clusters à partir de FS_HINT et l'avance ; met FC_LBA à 0xFFFFFFFF après chaque
+   écriture de la FAT (le moniteur relira son secteur de FAT) ; met FS_ROOT sur la racine avant chaque opération du
+   moniteur. Il ne garde rien d'un appel à l'autre (sdok = 0 au début de chaque appel et après chaque appel du
+   moniteur), sauf le curseur de lister() (comme dossier()) et le compte en cours de place_carte().
+
+   Ordre des écritures, pour qu'une coupure au milieu ne perde rien : un cluster est pris (FAT), mis à zéro, puis
+   seulement chaîné ; une entrée déplacée est d'abord écrite à sa nouvelle place, puis effacée de l'ancienne (avec ses
+   noms longs du même secteur, dans la même écriture). Seul FSInfo est écrit avant d'agrandir, jamais pour renommer.
+
+   Pas de tableau en variable locale : les fonctions n_… tournent sur la pile du programme (§2.5). Les tampons sont
+   globaux, et sur l'IM-1 ils sont dans tdem (lancer.c), qui ne sert qu'au départ : sdb (sd.c, mots 0 à 255), puis
+   fa_ch, fa_n83, fa_nm, fa_de et fa_e (mots 256 à 370). Sur le Mac (banc du lot 1B), ce sont des tableaux à eux, le
+   moniteur est mon_mac et sa RAM mram_mac (moniteur.h). */
+#include "moniteur.h"
+
+int temps(void);
+
+/* ---- le moniteur ---- */
+#ifdef IM1
+int fa_mon(int op, char *nom) {
+    int r;
+    r = apific(op, nom, 0, 0);
+    sdok = 0;                      /* le moniteur a pu écrire */
+    return r;
+}
+#else
+int (*mon_mac)(int op, char *nom);
+int fa_mon(int op, char *nom) {
+    sdok = 0;
+    return mon_mac ? mon_mac(op, nom) : 0x1001;
+}
+#endif
+
+/* Un code du moniteur → un code du §2.4. */
+int fa_code(int r) {
+    if (!r) return 0;
+    if (r == E_NOTF) return -1;
+    if (r == E_ISDIR) return -2;
+    if (r == E_NAME) return -6;
+    if (r == E_FULLD || r == E_FULLC) return -7;
+    return -8;
+}
+
+/* ---- chemins et noms ---- */
+#ifdef IM1                         /* sur l'IM-1, dans tdem après sdb (voir sd.c) : mots 256 à 370 */
+#define fa_ch ((char *)tdem + 256)
+#define fa_n83 ((char *)tdem + 320)
+#define fa_nm ((char *)tdem + 331)
+#define fa_de ((char *)tdem + 344)
+#define fa_e ((unsigned *)tdem + 355)
+#else
+char fa_ch[64], fa_n83[11], fa_nm[13], fa_de[11];
+mot16 fa_e[16];
+#endif
+/* fa_ch : le chemin recopié (il peut être dans la banque de code du programme) ; fa_n83 : son nom, en 8.3 : 11
+   caractères en majuscules, complétés par des espaces ; fa_nm : le même, « NOM.EXT », pour l'op 1 du moniteur ;
+   fa_de : le nom 8.3 de « de » (renommer) ; fa_e : les 32 octets de l'entrée gardée (fa_garde). */
+int fa_dos;                        /* 1 : le chemin finissait par "/" (un dossier est attendu) */
+char *fa_interdit = "\"*+,/:;<=>?[\\]|";   /* comme x_pnup du moniteur */
+
+/* s → fa_n83 et fa_nm ; rend 0, ou −6 si ce n'est pas un nom 8.3 permis. */
+int fa_nom83(char *s) {
+    int i, j, b, c;
+    char *p;
+    for (i = 0; i < 11; i++) fa_n83[i] = ' ';
+    j = b = 0;                     /* j : caractères de la partie ; b : 0 la base, 8 l'extension */
+    for (i = 0; (c = s[i] & 255); i++) {
+        if (c == '.') {
+            if (b || !j) return -6;            /* deux points, ou rien avant le point */
+            b = 8;
+            j = 0;
+            continue;
+        }
+        for (p = fa_interdit; *p && *p != c; p++) ;
+        if (*p || c <= ' ' || c == 127 || j == (b ? 3 : 8)) return -6;
+        if (c >= 'a' && c <= 'z') c -= 32;
+        fa_n83[b + j++] = c;
+    }
+    if (!b && !j || (fa_n83[0] & 255) == 0xE5) return -6;   /* vide ; 0xE5 en tête : une entrée effacée */
+    for (i = j = 0; i < 11; i++) {
+        if (i == 8 && fa_n83[8] != ' ') fa_nm[j++] = '.';
+        if (fa_n83[i] != ' ') fa_nm[j++] = fa_n83[i];
+    }
+    fa_nm[j] = 0;
+    return 0;
+}
+
+/* Recopie le chemin s ; rend 1 si c'est le dossier lui-même ("", "/", ".", ".."), 0 si c'est un nom (fa_n83, fa_nm),
+   ou −6 (plus de 63 caractères, nom invalide), −11 (un chemin avec des dossiers : lot 4A). */
+int fa_chemin(char *s) {
+    int i, n;
+    for (n = 0; n < 64 && (fa_ch[n] = s[n] & 255); n++) ;
+    if (n == 64) return -6;
+    for (i = 0; fa_ch[i] == '/'; i++) ;
+    fa_dos = 0;
+    while (n > i && fa_ch[n - 1] == '/') { fa_ch[--n] = 0; fa_dos = 1; }
+    if (!fa_ch[i] || fa_ch[i] == '.' && (!fa_ch[i + 1] || fa_ch[i + 1] == '.' && !fa_ch[i + 2])) return 1;
+    for (n = i; fa_ch[n]; n++) if (fa_ch[n] == '/') return -11;
+    return fa_nom83(fa_ch + i);
+}
+
+/* Le début de chaque fonction : sdok = 0, la carte montée par le moniteur (op 0), la géométrie relue (sd.c).
+   m = 1 : une opération du moniteur va suivre ; m = 2 : le noyau ou le moniteur va écrire. Alors le moniteur doit
+   avoir la même carte que le noyau, et FS_ROOT est mis sur la racine ; pour écrire, pas de flux d'écriture ouvert. */
+int fa_prepare(int m) {
+    sdok = 0;
+    if (fa_mon(0, 0) || !geometrie()) return -8;
+    if (!m) return 0;
+    if (m == 2 && MRAM[X_WON]) return -9;
+    if (MRAM[FS_SH] != spcd || MRAM[FS_NFAT] != nfat || MRAM[FS_FAT] != fatl || MRAM[FS_FAT + 1] != fath
+        || MRAM[FS_DAT] != datl || MRAM[FS_DAT + 1] != dath || MRAM[FS_FSZ] != fszl || MRAM[FS_FSZ + 1] != fszh
+        || MRAM[FS_MAXCL] != mxl || MRAM[FS_MAXCL + 1] != mxh) return -8;
+    MRAM[FS_ROOT] = racl;
+    MRAM[FS_ROOT + 1] = rach;
+    return 0;
+}
+
+/* ---- la FAT ---- */
+mot16 nx_h, nx_l;                  /* fat_suivant : le cluster suivant */
+
+int fa_inf(mot16 ah, mot16 al, mot16 bh, mot16 bl) { return ah < bh || ah == bh && al < bl; }
+int fa_valide(mot16 h, mot16 l) { return (h || l >= 2) && fa_inf(h, l, mxh, mxl); }
+mot16 fa_sw(mot16 v) { return v << 8 | v >> 8; }   /* un mot de sdb ↔ un nombre de 16 bits « petit-boutiste » */
+
+/* Le cluster qui suit (ch, cl) : rend 1 (nx_h, nx_l), 0 en fin de chaîne, −1 si la FAT ne se lit pas ou si la
+   chaîne est abîmée : 0, 1, au-delà de la carte, (ch, cl) lui-même, ou un cluster libre dans la FAT (le noyau
+   écrirait dans un cluster qui n'est à personne). Le secteur de FAT du suivant est le plus souvent le même : déjà lu. */
+int fat_suivant(mot16 ch, mot16 cl) {
+    int k;
+    k = fat_pos(ch, cl);
+    if (k < 0) return -1;
+    nx_l = le16(k);
+    nx_h = le16(k + 2) & 0x0FFF;
+    if (nx_h == 0x0FFF && nx_l >= 0xFFF8) return 0;
+    if (!fa_valide(nx_h, nx_l) || nx_h == ch && nx_l == cl) return -1;
+    k = fat_pos(nx_h, nx_l);
+    if (k < 0 || !le16(k) && !(le16(k + 2) & 0x0FFF)) return -1;
+    return 1;
+}
+
+/* L'entrée de FAT du cluster (ch, cl) ← (vh, vl), dans toutes les copies de la FAT ; les 4 bits hauts restent. Rend 1
+   si tout est écrit. */
+int fat_ecrit(mot16 ch, mot16 cl, mot16 vh, mot16 vl) {
+    mot16 h, l;
+    int k, i;
+    MRAM[FC_LBA] = MRAM[FC_LBA + 1] = 0xFFFF;      /* le moniteur relira son secteur de FAT */
+    k = fat_pos(ch, cl);
+    if (k < 0) return 0;
+    k >>= 1;
+    sdb[k] = fa_sw(vl);
+    sdb[k + 1] = (vh & 255) << 8 | sdb[k + 1] & 0xF0 | vh >> 8 & 0x0F;
+    h = fo_h; l = fo_l;
+    ajoute32(&h, &l, fath, fatl);
+    for (i = 0; i < nfat; i++) {
+        if (!sd_ecrit(h, l)) return 0;
+        ajoute32(&h, &l, fszh, fszl);
+    }
+    return 1;
+}
+
+/* Avant la 1re écriture depuis le montage : FSInfo (s'il est là) dit « nombre de clusters libres et prochain cluster
+   libre inconnus » (0xFFFFFFFF), comme fsi_inv du moniteur ; puis FS_DIRTY = 1. */
+int fa_fsi(void) {
+    mot16 h, l;
+    int i;
+    if (MRAM[FS_DIRTY]) return 0;
+    l = MRAM[FS_FSI];
+    h = MRAM[FS_FSI + 1];
+    if (h || l) {
+        if (!sd_lit(h, l)) return -8;
+        if (sdb[0] == 0x5252 && sdb[1] == 0x6141 && sdb[242] == 0x7272 && sdb[243] == 0x4161) {   /* RRaA … rrAa */
+            for (i = 244; i < 248; i++) sdb[i] = 0xFFFF;
+            if (!sd_ecrit(h, l)) return -8;
+        }
+    }
+    MRAM[FS_DIRTY] = 1;
+    return 0;
+}
+
+/* Prend un cluster libre (le premier à 0 à partir de FS_HINT, un tour au plus, comme alloc_one), le marque fin de
+   chaîne et avance FS_HINT ; rend 0 (al_h, al_l), −7 (carte pleine) ou −8. */
+mot16 al_h, al_l;
+int fa_alloue(void) {
+    mot16 ch, cl;
+    int k, tour;
+    cl = MRAM[FS_HINT];
+    ch = MRAM[FS_HINT + 1];
+    tour = 0;
+    while (1) {
+        if (!fa_valide(ch, cl)) {     /* au bout de la carte : on repart du cluster 2, une fois */
+            if (tour++) return -7;
+            ch = 0; cl = 2;
+        }
+        k = fat_pos(ch, cl);
+        if (k < 0) return -8;
+        k >>= 1;
+        if (!sdb[k] && !(sdb[k + 1] & 0xFF0F)) break;
+        ajoute32(&ch, &cl, 0, 1);
+    }
+    al_h = ch; al_l = cl;
+    if (!fat_ecrit(ch, cl, 0x0FFF, 0xFFFF)) return -8;
+    ajoute32(&ch, &cl, 0, 1);
+    MRAM[FS_HINT] = cl;
+    MRAM[FS_HINT + 1] = ch;
+    return 0;
+}
+
+/* ---- le parcours d'un dossier, entrée par entrée ---- */
+mot16 pa_ch, pa_cl;                /* le cluster courant (au bout : le dernier) */
+int pa_sec, pa_ent, pa_n;          /* le secteur dans le cluster, l'entrée (0 à 15), les secteurs passés */
+
+void pa_debut(mot16 ch, mot16 cl) {
+    pa_ch = ch; pa_cl = cl;
+    pa_sec = pa_ent = pa_n = 0;
+}
+
+/* Lit le secteur de l'entrée courante ; rend son octet dans sdb ((sch, scl) : le secteur), −1 si la carte ne se lit pas. */
+int pa_lit(void) { return lit_cluster(pa_ch, pa_cl, pa_sec) ? pa_ent << 5 : -1; }
+
+/* Passe à l'entrée suivante : 1, 0 au bout de la chaîne, −1 si la carte ne se lit pas ou si la chaîne est abîmée. */
+int pa_suivante(void) {
+    int r;
+    if (++pa_ent < 16) return 1;
+    pa_ent = 0;
+    if (++pa_n == 4096) return -1; /* 65 536 entrées au plus dans un dossier : la chaîne boucle */
+    if (++pa_sec < 1 << spcd) return 1;
+    pa_sec = 0;
+    r = fat_suivant(pa_ch, pa_cl);
+    if (r > 0) { pa_ch = nx_h; pa_cl = nx_l; }
+    return r;
+}
+
+/* ---- chercher un nom ---- */
+mot16 tr_h, tr_l;                  /* l'entrée trouvée : son secteur, son octet dans le secteur, son attribut */
+int tr_k, tr_a;
+mot16 li_h, li_l;                  /* la première place libre sûre : 0xE5 qui ne suit pas un nom long, ou la fin */
+int li_k;                          /* −1 : aucune */
+int nlibres;                       /* places libres comme fs_slot du moniteur les voit (0x00 ou 0xE5) */
+mot16 ln_h[3], ln_l[3];            /* les noms longs juste devant l'entrée trouvée : un secteur et un octet de départ */
+int ln_k[3], ln_n;                 /* par secteur touché (ln_n > 3 : suite trop longue, on n'y touche pas) */
+int fa_masque = 8;                 /* attributs des entrées que le nom ne désigne pas : 8 (volume), ou 0x0E (comme le moniteur) */
+
+/* Cherche le nom n (11 octets) dans le dossier (ch, cl), jusqu'à la marque de fin. n = 0 : compte les places libres
+   jusqu'au bout de la chaîne. Rend 1 (trouvé : tr_…, ln_…), 0 (absent ; (pa_ch, pa_cl) : le dernier cluster si la
+   chaîne est finie sans marque de fin), ou −8. */
+int fa_cherche(mot16 ch, mot16 cl, char *n) {
+    int k, c, a, i, r, suite;
+    pa_debut(ch, cl);
+    li_k = -1;
+    nlibres = suite = 0;
+    while (1) {
+        k = pa_lit();
+        if (k < 0) return -8;
+        c = octet(k);
+        a = octet(k + 11);
+        if (!c || c == 0xE5) {
+            nlibres++;
+            if (li_k < 0 && (!c || !suite)) { li_h = sch; li_l = scl; li_k = k; }
+            if (!c && n) return 0;
+            suite = 0;
+        } else if (a == 0x0F) {    /* un morceau de nom long */
+            if (!suite) ln_n = 0;
+            if (!suite || !k) {
+                if (ln_n < 3) { ln_h[ln_n] = sch; ln_l[ln_n] = scl; ln_k[ln_n] = k; }
+                ln_n++;
+            }
+            suite = 1;
+        } else {
+            if (n && !(a & fa_masque)) {
+                for (i = 0; i < 11 && octet(k + i) == (n[i] & 255); i++) ;
+                if (i == 11) {
+                    tr_h = sch; tr_l = scl; tr_k = k; tr_a = a;
+                    if (!suite) ln_n = 0;
+                    return 1;
+                }
+            }
+            suite = 0;
+        }
+        r = pa_suivante();
+        if (r <= 0) return r ? -8 : 0;
+    }
+}
+
+/* Le premier cluster de l'entrée trouvée (tr_k, dans sdb). */
+mot16 fp_h, fp_l;
+void fa_premier(void) {
+    fp_h = le16(tr_k + 20) & 0x0FFF;
+    fp_l = le16(tr_k + 26);
+}
+
+/* L'entrée gardée par fa_garde : son secteur, son octet, son attribut ; ses noms longs : un secteur et un octet de
+   départ par secteur touché. */
+mot16 fd_h, fd_l, fd_lh[3], fd_ll[3];
+int fd_k, fd_a, fd_lk[3], fd_n;
+
+/* Efface (0xE5), dans sdb qui contient le secteur (h, l), ceux des noms longs notés qui y sont. */
+void fa_ln_ici(mot16 h, mot16 l) {
+    int i, k;
+    if (fd_n > 3) return;
+    for (i = 0; i < fd_n; i++)
+        if (fd_lh[i] == h && fd_ll[i] == l)
+            for (k = fd_lk[i]; k < 512 && octet(k + 11) == 0x0F && octet(k) && octet(k) != 0xE5; k += 32) pose(k, 0xE5);
+}
+
+/* Efface les noms longs notés, secteur par secteur ; sauf = 1 : pas ceux du secteur de l'entrée (fa_change les y
+   efface, dans la même écriture que l'entrée). Rend 0 ou −8. */
+int fa_efface_ln(int sauf) {
+    int i;
+    if (fd_n > 3) return 0;
+    for (i = 0; i < fd_n; i++) {
+        if (sauf && fd_lh[i] == fd_h && fd_ll[i] == fd_l) continue;
+        if (!sd_lit(fd_lh[i], fd_ll[i])) return -8;
+        fa_ln_ici(fd_lh[i], fd_ll[i]);
+        if (!sd_ecrit(fd_lh[i], fd_ll[i])) return -8;
+    }
+    return 0;
+}
+
+/* Garde l'entrée trouvée (sa place, ses noms longs, ses 32 octets) avant de chercher autre chose. */
+void fa_garde(void) {
+    int i;
+    fd_h = tr_h; fd_l = tr_l; fd_k = tr_k; fd_a = tr_a; fd_n = ln_n;
+    for (i = 0; i < 3; i++) { fd_lh[i] = ln_h[i]; fd_ll[i] = ln_l[i]; fd_lk[i] = ln_k[i]; }
+    for (i = 0; i < 16; i++) fa_e[i] = sdb[(tr_k >> 1) + i];
+}
+
+/* L'entrée gardée effacée (n = 0) ou renommée en n (11 octets ; l'octet 12, minuscules à la Windows, remis à 0), avec
+   ses noms longs du même secteur dans la même écriture ; puis ceux d'un secteur d'avant, s'il y en a. Une panne entre
+   les deux laisse au pire un nom long orphelin, jamais deux entrées pour un même fichier. */
+int fa_change(char *n) {
+    int i;
+    if (!sd_lit(fd_h, fd_l)) return -8;
+    if (n) {
+        for (i = 0; i < 11; i++) pose(fd_k + i, n[i]);
+        pose(fd_k + 12, 0);
+    } else pose(fd_k, 0xE5);
+    fa_ln_ici(fd_h, fd_l);
+    if (!sd_ecrit(fd_h, fd_l)) return -8;
+    return fa_efface_ln(1);
+}
+
+/* Ajoute un cluster vide au bout du dossier dont (pa_ch, pa_cl) est le dernier cluster : il est pris, mis à zéro,
+   puis chaîné ; sa 1re entrée devient la place libre (li_…). Rend 0 ou un code. */
+int fa_agrandit(void) {
+    mot16 dh, dl;
+    int i, e;
+    dh = pa_ch; dl = pa_cl;
+    e = fa_fsi();
+    if (!e) e = fa_alloue();
+    if (e) return e;
+    for (i = 0; i < SD_SECT; i++) sdb[i] = 0;
+    for (i = 0; i < 1 << spcd; i++) {
+        secteur(al_h, al_l, i);
+        if (!sd_ecrit(sch, scl)) e = -8;
+        if (!i) { li_h = sch; li_l = scl; li_k = 0; }
+    }
+    if (e) {                       /* la mise à zéro a raté : le dossier n'a pas bougé, on rend le cluster (s'il se peut) */
+        fat_ecrit(al_h, al_l, 0, 0);
+        return e;
+    }
+    /* L'accroche : si elle rate à moitié (FAT 1 écrite, pas la FAT 2), le cluster reste pris ; au pire il est perdu,
+       mais aucune chaîne ne mène à un cluster libre. */
+    if (!fat_ecrit(dh, dl, al_h, al_l)) return -8;
+    return 0;
+}
+
+/* ---- 49 : ouvrir, créer, supprimer, décrire ---- */
+int n_fichier_op(int op, char *chemin, int *t) {
+    int r, e;
+    if (op < 1 || op > 4) return -11;
+    r = fa_chemin(chemin);
+    if (r < 0) return r;
+    e = fa_prepare(op == 4 ? 0 : op == 1 ? 1 : 2);
+    if (e) return e;
+    if (r) {                       /* le dossier lui-même : la racine */
+        if (op != 4) return -2;
+        t[0] = t[1] = 0;
+        t[2] = 0x10;
+        return 0;
+    }
+    fa_masque = op & 1 ? 0x0E : 8; /* ouvrir et supprimer : l'entrée que le moniteur trouvera */
+    e = fa_cherche(rach, racl, fa_n83);
+    fa_masque = 8;
+    if (e < 0) return e;
+    if (e) {
+        if (op == 4) {
+            if (fa_dos && !(tr_a & 0x10)) return -3;
+            t[0] = le16(tr_k + 30);
+            t[1] = le16(tr_k + 28);
+            t[2] = tr_a;
+            return 0;
+        }
+        if (tr_a & 0x10) return -2;
+        if (fa_dos) return -3;
+        if (tr_a & 6) return -4;   /* créer : un fichier caché ou système ; le moniteur ne le voit pas, il en ferait un double */
+        fa_garde();
+    } else {
+        if (op != 2) return -1;
+        if (fa_dos) return -3;
+        if (!nlibres) {            /* le dossier est plein : le moniteur ne l'agrandit pas */
+            e = fa_agrandit();
+            if (e) return e;
+        }
+    }
+    e = fa_code(fa_mon(1, fa_nm));
+    if (!e) e = fa_code(fa_mon(op == 1 ? 6 : op == 2 ? 8 : 5, 0));
+    if (!e && op == 3) e = fa_efface_ln(0);    /* le moniteur n'efface que l'entrée 8.3 : ses noms longs aussi */
+    return e;
+}
+
+/* ---- 50 : lister ---- */
+int ls_n = -1, ls_bout;            /* le dernier n rendu ; 0 on continue, 1 fin, −8 erreur */
+mot16 ls_dh, ls_dl, ls_ch, ls_cl;  /* le dossier listé ; le curseur (copie de pa_…) */
+int ls_sec, ls_ent, ls_pn;
+
+/* L'entrée suivante à montrer (pas effacée, pas un nom long ni un volume, ni « . » ni « .. ») : rend 1 (dans nom et t
+   si nom ≠ 0), 0 à la fin, −8. */
+int ls_entree(char *nom, int *t) {
+    int k, c, a, r, v;
+    while (!ls_bout) {
+        k = pa_lit();
+        if (k < 0) return -8;
+        c = octet(k);
+        if (!c) { ls_bout = 1; break; }
+        a = octet(k + 11);
+        v = c != 0xE5 && a != 0x0F && !(a & 8) && c != '.';
+        if (v && nom) {            /* comme entree() de sd.c */
+            nom_entree(k, nom);
+            t[0] = le16(k + 30);
+            t[1] = le16(k + 28);
+            t[2] = a;
+        }
+        r = pa_suivante();
+        if (r <= 0) ls_bout = r ? -8 : 1;
+        if (v) return 1;
+    }
+    return ls_bout < 0 ? -8 : 0;
+}
+
+int n_lister(char *chemin, int n, char *nom, int *t) {
+    int r, e;
+    mot16 dh, dl;
+    r = fa_chemin(chemin);
+    if (r < 0) return r;
+    e = fa_prepare(0);
+    if (e) return e;
+    dh = rach; dl = racl;
+    if (!r) {                      /* un dossier de la racine */
+        e = fa_cherche(rach, racl, fa_n83);
+        if (e <= 0) return e ? e : -1;
+        if (!(tr_a & 0x10)) return -3;
+        fa_premier();
+        dh = fp_h; dl = fp_l;
+        if (!fa_valide(dh, dl)) return -8;
+    }
+    if (n < 0) return 0;
+    if (n && n == ls_n + 1 && dh == ls_dh && dl == ls_dl) {   /* on reprend où l'appel d'avant s'est arrêté */
+        pa_ch = ls_ch; pa_cl = ls_cl; pa_sec = ls_sec; pa_ent = ls_ent; pa_n = ls_pn;
+    } else {
+        pa_debut(dh, dl);
+        ls_bout = 0;
+        ls_dh = dh; ls_dl = dl;
+        for (r = 0; r < n; r++) {
+            e = ls_entree(0, 0);
+            if (e <= 0) { ls_n = -1; return e; }
+        }
+    }
+    e = ls_entree(nom, t);
+    ls_n = e > 0 ? n : -1;
+    ls_ch = pa_ch; ls_cl = pa_cl; ls_sec = pa_sec; ls_ent = pa_ent; ls_pn = pa_n;
+    return e;
+}
+
+/* ---- 51 : renommer ---- */
+int n_renommer(char *de, char *vers) {
+    int r, e, i;
+    mot16 th, tl;
+    r = fa_chemin(de);
+    if (r < 0) return r;
+    if (r) return -10;             /* renommer la racine */
+    for (i = 0; i < 11; i++) fa_de[i] = fa_n83[i];
+    e = fa_dos;
+    r = fa_chemin(vers);
+    if (r < 0) return r;
+    i = e;
+    e = fa_prepare(2);
+    if (e) return e;
+    e = fa_cherche(rach, racl, fa_de);
+    if (e <= 0) return e ? e : -1;
+    if (i && !(tr_a & 0x10)) return -3;
+    fa_garde();
+    if (r) return 0;               /* dans la racine, sous son nom : il y est déjà */
+    e = fa_cherche(rach, racl, fa_n83);
+    if (e < 0) return e;
+    if (!e) {                      /* un nom libre : on renomme sur place */
+        if (fa_dos) return -3;
+        return fa_change(fa_n83);  /* ni cluster pris ni rendu : FSInfo reste juste */
+    }
+    if (tr_h == fd_h && tr_l == fd_l && tr_k == fd_k) return fd_a & 0x10 ? -10 : 0;   /* lui-même */
+    if (!(tr_a & 0x10)) return -4; /* un fichier de ce nom existe déjà */
+    fa_premier();                     /* vers est un dossier : de y va, sous son nom */
+    th = fp_h; tl = fp_l;
+    if (!fa_valide(th, tl)) return -8;
+    e = fa_cherche(th, tl, fa_de);
+    if (e) return e < 0 ? e : -4;
+    if (li_k < 0) {                /* le dossier est plein : un cluster de plus (fa_agrandit s'occupe de FSInfo) */
+        e = fa_agrandit();
+        if (e) return e;
+    }
+    if (!sd_lit(li_h, li_l)) return -8;     /* 1. l'entrée à sa nouvelle place */
+    for (i = 0; i < 16; i++) sdb[(li_k >> 1) + i] = fa_e[i];
+    if (!sd_ecrit(li_h, li_l)) return -8;
+    if (fd_a & 0x10) {              /* 2. un dossier déplacé : son « .. » */
+        fp_h = fa_sw(fa_e[10]) & 0x0FFF;
+        fp_l = fa_sw(fa_e[13]);
+        if (th == rach && tl == racl) th = tl = 0;  /* « .. » de la racine : 0 */
+        if (fa_valide(fp_h, fp_l) && lit_cluster(fp_h, fp_l, 0) && sdb[16] == 0x2E2E && sdb[17] == 0x2020) {
+            sdb[26] = fa_sw(th);
+            sdb[29] = fa_sw(tl);
+            if (!sd_ecrit(sch, scl)) return -8;
+        }
+    }
+    return fa_change(0);       /* 3. l'ancienne entrée et ses noms longs effacées */
+}
+
+/* ---- 52 : place_carte ---- */
+int pl_place = -2;                 /* la place qui compte (−2 : aucun compte en cours) */
+unsigned pl_t;                     /* l'heure de son dernier appel */
+mot16 pl_ih, pl_il, pl_fh, pl_fl;  /* le prochain secteur de la FAT (depuis son début), les clusters libres comptés */
+
+void fa_ko(int *t, mot16 h, mot16 l) {        /* clusters → Ko */
+    int i;
+    if (!spcd) { l = l >> 1 | h << 15; h >>= 1; }
+    for (i = 1; i < spcd; i++) { h = h << 1 | l >> 15; l <<= 1; }
+    t[0] = h;
+    t[1] = l;
+}
+
+int n_place_carte(int *t) {
+    int e, i, j, n;
+    mot16 h, l, fh, fl;
+    e = fa_prepare(0);
+    if (e) return e;
+    if (pl_place != courante || (unsigned)(temps() - pl_t) > 2000) {   /* un nouveau compte */
+        pl_ih = pl_il = pl_fh = pl_fl = 0;
+        pl_place = courante;
+    }
+    pl_t = temps();
+    h = mxh; l = mxl;              /* secteurs de FAT à lire : (clusters + 127) / 128 */
+    ajoute32(&h, &l, 0, 127);
+    fl = l >> 7 | h << 9;
+    fh = h >> 7;
+    for (i = 0; i < 256 && fa_inf(pl_ih, pl_il, fh, fl); i++) {
+        h = pl_ih; l = pl_il;
+        ajoute32(&h, &l, fath, fatl);
+        if (!sd_lit(h, l)) { pl_place = -2; return -8; }
+        ajoute32(&pl_ih, &pl_il, 0, 1);
+        n = pl_ih == fh && pl_il == fl && mxl & 127 ? mxl & 127 : 128;   /* le dernier secteur : en partie */
+        for (j = !pl_ih && pl_il == 1 ? 2 : 0; j < n; j++)               /* les clusters 0 et 1 ne comptent pas */
+            if (!sdb[2 * j] && !(sdb[2 * j + 1] & 0xFF0F)) ajoute32(&pl_fh, &pl_fl, 0, 1);
+    }
+    fa_ko(t, pl_fh, pl_fl);
+    h = mxh; l = mxl;
+    ajoute32(&h, &l, 0xFFFF, 0xFFFE);      /* clusters 2 à max - 1 */
+    fa_ko(t + 2, h, l);
+    t[4] = 1 << spcd;
+    if (fa_inf(pl_ih, pl_il, fh, fl)) return 1;
+    pl_place = -2;                 /* fini : l'appel suivant recommence */
+    return 0;
+}
+
+/* ---- 53 à 56 : les dossiers (lot 4A) ---- */
+int n_changer_dossier(char *chemin) { (void)chemin; return -11; }
+int n_dossier_courant(char *d, int max) { (void)d; (void)max; return -11; }
+int n_creer_dossier(char *chemin) { (void)chemin; return -11; }
+int n_enlever_dossier(char *chemin) { (void)chemin; return -11; }

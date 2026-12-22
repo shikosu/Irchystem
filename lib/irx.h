@@ -13,11 +13,15 @@
    - rect, ligne, texte, copie, effacer et les fonctions 3D dessinent dans la SURFACE de la fenêtre :
      rien ne paraît à l'écran avant montrer(f) ;
    - pas d'evenement() avec un fichier ouvert (le moniteur n'en ouvre qu'un en lecture à la fois) ;
+   - pas non plus d'evenement(), de vers_parent() ni de lire_parent() avec un fichier ouvert (ils peuvent rendre la main) :
+     putchar(), puts() et printf() appellent vers_parent() ;
    - matrice() et sommets() ne restent pas d'un tour à l'autre : un autre programme a pu s'en servir.
      On les redonne avant ses sommets, à chaque image. */
 #ifndef IRX_H
 #define IRX_H
 #ifndef IRX_NOYAU                  /* le noyau (os/noyau.c) ne prend que les déclarations */
+#define putchar putchar_irx        /* rapport 08 §2.3 : puts() et printf() écrivent dans le Terminal qui a lancé le programme, */
+#define getchar getchar_irx        /* getchar() lit son entrée (jamais le clavier) : définies dans libirx.c */
 #include "libc.h"
 #endif
 
@@ -38,6 +42,7 @@ enum {                             /* couleurs du bureau (RGB565, maquettes/bure
     TRANSPARENT = 0xF81F           /* papier de texte() : fond transparent (la clé des BLIT, CLE de bureau.py) */
 };
 
+#ifndef IRX_NOYAU                  /* le noyau n'a besoin ni de la table ni des prototypes : chaque nom de plus use la place des noms de cc */
 /* La table du noyau en 0x1040 : un pointeur par fonction, dans l'ordre du §6 (numéros définitifs). */
 struct noyau {
     int (*version)(void);                                          /* 0 */
@@ -76,6 +81,27 @@ struct noyau {
     void (*envoyer)(int f, int n);                                 /* 33 */
     int (*tenue)(int code);                                        /* 34 : rapport 07 */
     int (*souris)(int f, int *x, int *y);                          /* 35 */
+    int (*lancer_avec)(char *nom, char *ligne, int lien);          /* 36 : rapport 08 */
+    int (*lire_arguments)(char *d, int max);                       /* 37 */
+    int (*ma_place)(void);                                         /* 38 */
+    int (*info_place)(int p, char *nom, int *t);                   /* 39 */
+    int (*terminer)(int p, int force);                             /* 40 */
+    int (*memoire_libre)(int *t, int max);                         /* 41 */
+    void (*depuis_depart)(int *t);                                 /* 42 */
+    int (*vers_parent)(char *s, int n);                            /* 43 */
+    int (*lire_enfant)(int p, char *d, int max);                   /* 44 */
+    int (*vers_enfant)(int p, char *s, int n);                     /* 45 */
+    int (*lire_parent)(char *d, int max);                          /* 46 */
+    int (*fin_enfant)(int p, int *code);                           /* 47 */
+    void (*detacher)(int p);                                       /* 48 */
+    int (*fichier_op)(int op, char *chemin, int *t);               /* 49 */
+    int (*lister)(char *chemin, int n, char *nom, int *t);         /* 50 */
+    int (*renommer)(char *de, char *vers);                         /* 51 */
+    int (*place_carte)(int *t);                                    /* 52 */
+    int (*changer_dossier)(char *chemin);                          /* 53 : rend -11 jusqu'à la version 0x0802 */
+    int (*dossier_courant)(char *d, int max);                      /* 54 */
+    int (*creer_dossier)(char *chemin);                            /* 55 */
+    int (*enlever_dossier)(char *chemin);                          /* 56 */
 };
 #define NOYAU ((struct noyau *)0x1040)
 
@@ -121,9 +147,32 @@ int tenue(int code);               /* 1 si la touche (0x100 + code HID : T_HAUT,
                                    et que la fenêtre active est à l'appelant ; sinon 0 */
 int souris(int f, int *x, int *y); /* le pointeur dans la zone utile de f (il peut être dehors) ; rend les boutons tenus
                                    (B_GAUCHE, B_DROIT, B_MILIEU) si f est la fenêtre active, sinon 0 */
+/* rapport 08 : programmes, arguments, sorties (36 à 48), fichiers et dossiers (49 à 56). Détails : rapports/08_terminal.md §2. */
+int lancer_avec(char *nom, char *ligne, int lien);   /* ligne : 63 caractères au plus (sinon -1) ; lien = 1 : attaché à moi */
+int lire_arguments(char *d, int max);   /* mes arguments (max - 1 caractères au plus, puis 0) ; rend leur longueur */
+int ma_place(void);                /* de 0 à 15 */
+int info_place(int p, char *nom, int *t);   /* 0 libre, -1 hors de 0-15, 1 sinon ; t : fenêtres, secondes de processeur, mots de
+                                   code, place du parent (-1), état (0 prêt, 1 attend un événement, 2 attend d'écrire, 3 attend
+                                   son entrée, 4 fini) */
+int terminer(int p, int force);    /* 0 ; -1 place libre ; -2 c'est moi (appeler quitter()) */
+int memoire_libre(int *t, int max);   /* places libres, fenêtres libres, blocs de 64 mots libres, plus grand morceau, pile du noyau */
+void depuis_depart(int *t);        /* jours, heures, minutes, secondes depuis le départ du noyau */
+int vers_parent(char *s, int n);   /* écrit dans ma sortie (peut rendre la main : pas de fichier ouvert) */
+int lire_enfant(int p, char *d, int max);   /* la sortie de l'enfant attaché p ; -1 si ce n'est pas le mien */
+int vers_enfant(int p, char *s, int n);     /* son entrée ; n = -1 : fin de l'entrée */
+int lire_parent(char *d, int max); /* mon entrée ; attend au moins un caractère ; 0 à la fin */
+int fin_enfant(int p, int *code);  /* 1 si l'enfant est fini et sa sortie lue : code reçu, place libérée */
+void detacher(int p);
+int fichier_op(int op, char *chemin, int *t);   /* 1 ouvrir, 2 créer, 3 supprimer, 4 décrire (t : taille haute, basse, attributs) */
+int lister(char *chemin, int n, char *nom, int *t);
+int renommer(char *de, char *vers);
+int place_carte(int *t);
+int changer_dossier(char *chemin);          /* 53 à 56 : -11 (« pas encore ») avant la version 0x0802 */
+int dossier_courant(char *d, int max);
+int creer_dossier(char *chemin);
+int enlever_dossier(char *chemin);
 int rvb(int r, int v, int b);      /* composantes de 0 à 255 -> RGB565 */
 
-#ifndef IRX_NOYAU
 #include "libirx.c"
 #endif
 #endif

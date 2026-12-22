@@ -105,6 +105,19 @@ int gsurface(struct surface *s, int large, int haut) {   /* 0 = plus de place */
     return 1;
 }
 
+/* Les blocs libres de la carte (n° 41) : leur nombre, et le plus grand morceau d'un seul tenant. */
+void glibres(int *total, int *plus) {
+    int i;
+    unsigned t, g;
+    t = g = 0;
+    for (i = 0; i < nlib; i++) {
+        t += libn[i];
+        if (libn[i] > g) g = libn[i];
+    }
+    *total = t;
+    *plus = g;
+}
+
 void grend(struct surface *s) {
     unsigned d, n;
     int i, j;

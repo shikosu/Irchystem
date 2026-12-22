@@ -36,3 +36,24 @@
         .word _n_envoyer        ; 33
         .word _n_tenue          ; 34 : rapport 07
         .word _n_souris         ; 35
+        .word _n_lancer_avec       ; 36 : rapport 08
+        .word _n_lire_arguments    ; 37
+        .word _n_ma_place          ; 38
+        .word _n_info_place        ; 39
+        .word _n_terminer          ; 40
+        .word _n_memoire_libre     ; 41
+        .word _n_depuis_depart     ; 42
+        .word _n_vers_parent       ; 43
+        .word _n_lire_enfant       ; 44
+        .word _n_vers_enfant       ; 45
+        .word _n_lire_parent       ; 46
+        .word _n_fin_enfant        ; 47
+        .word _n_detacher          ; 48
+        .word _n_fichier_op        ; 49 : lot 1B (fat.c) ; 53 à 56 rendent -11 jusqu'à la version 0x0802
+        .word _n_lister            ; 50
+        .word _n_renommer          ; 51
+        .word _n_place_carte       ; 52
+        .word _n_changer_dossier   ; 53
+        .word _n_dossier_courant   ; 54
+        .word _n_creer_dossier     ; 55
+        .word _n_enlever_dossier   ; 56

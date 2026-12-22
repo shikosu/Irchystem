@@ -53,7 +53,7 @@ def verifie(nom, ok, info=''):
 
 
 def construit():
-    src = [os.path.join(ICI, 'mac_essai.c')] + [os.path.join(RACINE, 'os', n) for n in ('noyau.c', 'fenetres.c', 'entrees.c', 'gpu.c', 'lancer.c', 'sd.c', 'outil.c', 'mac.h')]
+    src = [os.path.join(ICI, 'mac_essai.c')] + [os.path.join(RACINE, 'os', n) for n in ('noyau.c', 'fenetres.c', 'entrees.c', 'gpu.c', 'lancer.c', 'sd.c', 'fat.c', 'moniteur.h', 'outil.c', 'mac.h')]
     if not os.path.exists(PROG) or max(os.path.getmtime(s) for s in src) > os.path.getmtime(PROG):
         subprocess.run(['clang', '-std=gnu99', '-O1', '-g', '-fsanitize=address,undefined', '-Wall', '-Wno-parentheses', '-Werror',
                         '-I', os.path.join(RACINE, 'os'), '-I', os.path.join(RACINE, 'lib'), '-o', PROG, src[0]], check=True)

@@ -697,23 +697,87 @@ Les arguments sont courts ; je les détaillerai dans `choix_pour_contre.md` si t
 
 | # | Choix | Autres possibilités | Pour | Contre | Conseil | Décision de Téo |
 |---|---|---|---|---|---|---|
-| T1 | Sous-dossiers par le **noyau** (voie N, §6.1) | par le moniteur (voie M) | pas de ROM ni de `.fs` ; en C ; n'attend pas la réparation ; s'essaie sur le Mac | deux écrivains de FAT32 ; couplage avec 8 adresses du moniteur ; l'invite `>` ne voit pas les dossiers | voie N || ok, conseil gardé (22/12) |
-| T2 | Un dossier courant **par programme**, hérité du lanceur | un seul pour tout Irchystem ; seulement dans le Terminal | comme Unix ; un programme compilé dans `/P` y trouve ses fichiers ; deux Terminaux indépendants | un peu plus de noyau (≈ 40 mots, banque 41) | par programme || ok, conseil gardé (22/12) |
-| T3 | L'invite montre le dossier hors de la racine : `irchystem /JEUX> ` | toujours `irchystem> ` ; `pwd` pour savoir | on voit où l'on est | la place pour taper diminue : 52 caractères dans `/A/B/C/D` au lieu de 60 | montrer le dossier || ok, conseil gardé (22/12) |
-| T4 | `NOM` attend la fin du programme, ou qu'il ouvre une fenêtre ; `NOM &` n'attend pas | n'attend jamais (aujourd'hui) ; attend toujours, même `vague` | `printf`, codes de retour et scripts marchent ; `vague` rend la main comme avant | un programme sans fenêtre qui tourne longtemps bloque le Terminal (Échap ou `&`) | attendre jusqu'à la fin ou la fenêtre || ok, conseil gardé (22/12) |
-| T5 | Les programmes écrivent et lisent dans le Terminal (`printf`, `getchar`, fonctions 43 à 48) | pas de programmes texte : ils doivent ouvrir une fenêtre | « bonjour monde » en C comme partout ; plus de `getchar()` qui fige tout ; permet de sortir `grep` du Terminal si la place manque | 6 fonctions de plus ; la règle des fichiers ouverts s'étend à `printf` au-delà de 512 caractères | oui || ok, conseil gardé (22/12) |
-| T6 | Guillemets doubles `"…"` seulement | aucun ; `"…"` et `'…'` | `grep "int main"`, `echo "a  b"` | ≈ 30 mots | `"…"` seulement || ok, conseil gardé (22/12) |
-| T7 | Variables `NOM=valeur`, `$NOM`, `set` pour lister | `set NOM valeur` | comme `sh` | l'erreur `NOM= valeur` (espace) surprend | `NOM=valeur` || ok, conseil gardé (22/12) |
-| T8 | Un script s'arrête à la première commande qui rend un code ≠ 0 | il continue, comme `sh` | sans `if`, c'est la seule garde : un `cc` raté n'est pas suivi du lancement de l'ancien `.IRX` | `grep` qui ne trouve rien (code 1) arrête aussi | s'arrêter || ok, conseil gardé (22/12) |
-| T9 | Échap tenue interrompt | Ctrl+C | `tenue()` le lit déjà, même pendant une commande | pas l'habitude d'Unix ; Ctrl+C demanderait de lire Ctrl hors des événements (noyau) | Échap || ok, conseil gardé (22/12) |
-| T10 | Les formats d'affichage du §4 : `ls` avec `NOM/` et ` <DOS>`, `ls -l`, `ps`, `mem`, `uptime`, `df`, `hexdump` | à ton goût | tiennent dans 73 colonnes ; les bancs en ont besoin au caractère près | — | ceux du §4 || ok, conseil gardé (22/12) |
-| T11 | Le vidage hexadécimal s'appelle `hexdump` | `xxd` ; `od` ; `xd` | nom Unix connu | 7 lettres à taper ; le format n'est pas exactement `hexdump -C` (73 colonnes) | `hexdump` || ok, conseil gardé (22/12) |
-| T12 | `kill N` et `kill NOM` ; doux par défaut (`FERMER`), `-9` force | numéro seul, toujours forcé | on ferme proprement un programme à fenêtre ; `kill vague` sans `ps` | un peu plus de code (≈ 30 mots) | numéro et nom, doux puis `-9` || ok, conseil gardé (22/12) |
-| T13 | `cp` et `mv` remplacent un fichier qui existe | refuser (`existe déjà`) | comme Unix et comme `>` | on peut écraser par erreur, sans corbeille | remplacer || ok, conseil gardé (22/12) |
-| T14 | `aide` : liste courte dans le Terminal, détail dans `AIDE.TXT` | toute l'aide dans le Terminal | ≈ 1 500 mots de moins dans `TERMINAL.IRX` ; aide modifiable sans recompiler | sans `AIDE.TXT` sur la carte, pas de détail | `AIDE.TXT` || ok, conseil gardé (22/12) |
-| T15 | `bureau N` compte de 1 à 4 | de 0 à 3, comme `bureau()` | plus naturel à taper | différent des numéros du noyau | 1 à 4 || ok, conseil gardé (22/12) |
-| T16 | Touches de l'éditeur : Ctrl+S, Ctrl+Q, Ctrl+F, Ctrl+G, Ctrl+K/C/V, et F2, F3, F5, F6, F10 (§5.2) | celles de `nano` (Ctrl+O, Ctrl+X, Ctrl+W, Ctrl+K, Ctrl+U) | habitudes du Mac et de Windows ; F écrites dans la ligne d'état | Ctrl+C copie une ligne, pas une sélection | celles du §5.2 || ok, conseil gardé (22/12) |
-| T17 | Texte de l'éditeur dans les banques : **416 lignes de 255** caractères | 832 lignes de 127 ; ou 6 000 caractères sans banques (plus simple, mais `terminal.c` et `lune.c` ne s'ouvrent pas) | tous les `.c` et `.h` d'aujourd'hui s'ouvrent | un fichier de plus de 416 lignes est refusé | 416 × 255 || ok, conseil gardé (22/12) |
-| T18 | Ce qu'on voit dans l'éditeur : 80 × 30, ligne d'état, décalage de 40 colonnes, tabulation d'une case, Tab = 4 espaces, retrait automatique, enregistré en LF (§5.1, §5.3) | numéros de ligne à gauche ; Tab = tabulation ; garder les CRLF | simple ; `cc` lit LF et CRLF | les tabulations d'un fichier du Mac paraissent étroites | celui du §5 || ok, conseil gardé (22/12) |
-| T19 | F5 compile depuis l'éditeur (curseur sur la 1re erreur), F6 lance | compiler seulement au Terminal | écrire, compiler, corriger sans changer de fenêtre | ≈ 150 mots ; l'écran figé pendant `cc` | F5 et F6 || ok, conseil gardé (22/12) |
-| T20 | Jokers `*` et `?` | pas de jokers dans ce contrat | `rm *.S`, `grep x *.C` | ≈ 200 mots ; `cp` et `mv` devraient accepter plusieurs sources vers un dossier | plus tard, après la phase 4 || ok, conseil gardé (22/12) |
+| T1 | Sous-dossiers par le **noyau** (voie N, §6.1) | par le moniteur (voie M) | pas de ROM ni de `.fs` ; en C ; n'attend pas la réparation ; s'essaie sur le Mac | deux écrivains de FAT32 ; couplage avec 8 adresses du moniteur ; l'invite `>` ne voit pas les dossiers | voie N | ok, conseil gardé (22/12) |
+| T2 | Un dossier courant **par programme**, hérité du lanceur | un seul pour tout Irchystem ; seulement dans le Terminal | comme Unix ; un programme compilé dans `/P` y trouve ses fichiers ; deux Terminaux indépendants | un peu plus de noyau (≈ 40 mots, banque 41) | par programme | ok, conseil gardé (22/12) |
+| T3 | L'invite montre le dossier hors de la racine : `irchystem /JEUX> ` | toujours `irchystem> ` ; `pwd` pour savoir | on voit où l'on est | la place pour taper diminue : 52 caractères dans `/A/B/C/D` au lieu de 60 | montrer le dossier | ok, conseil gardé (22/12) |
+| T4 | `NOM` attend la fin du programme, ou qu'il ouvre une fenêtre ; `NOM &` n'attend pas | n'attend jamais (aujourd'hui) ; attend toujours, même `vague` | `printf`, codes de retour et scripts marchent ; `vague` rend la main comme avant | un programme sans fenêtre qui tourne longtemps bloque le Terminal (Échap ou `&`) | attendre jusqu'à la fin ou la fenêtre | ok, conseil gardé (22/12) |
+| T5 | Les programmes écrivent et lisent dans le Terminal (`printf`, `getchar`, fonctions 43 à 48) | pas de programmes texte : ils doivent ouvrir une fenêtre | « bonjour monde » en C comme partout ; plus de `getchar()` qui fige tout ; permet de sortir `grep` du Terminal si la place manque | 6 fonctions de plus ; la règle des fichiers ouverts s'étend à `printf` au-delà de 512 caractères | oui | ok, conseil gardé (22/12) |
+| T6 | Guillemets doubles `"…"` seulement | aucun ; `"…"` et `'…'` | `grep "int main"`, `echo "a  b"` | ≈ 30 mots | `"…"` seulement | ok, conseil gardé (22/12) |
+| T7 | Variables `NOM=valeur`, `$NOM`, `set` pour lister | `set NOM valeur` | comme `sh` | l'erreur `NOM= valeur` (espace) surprend | `NOM=valeur` | ok, conseil gardé (22/12) |
+| T8 | Un script s'arrête à la première commande qui rend un code ≠ 0 | il continue, comme `sh` | sans `if`, c'est la seule garde : un `cc` raté n'est pas suivi du lancement de l'ancien `.IRX` | `grep` qui ne trouve rien (code 1) arrête aussi | s'arrêter | ok, conseil gardé (22/12) |
+| T9 | Échap tenue interrompt | Ctrl+C | `tenue()` le lit déjà, même pendant une commande | pas l'habitude d'Unix ; Ctrl+C demanderait de lire Ctrl hors des événements (noyau) | Échap | ok, conseil gardé (22/12) |
+| T10 | Les formats d'affichage du §4 : `ls` avec `NOM/` et ` <DOS>`, `ls -l`, `ps`, `mem`, `uptime`, `df`, `hexdump` | à ton goût | tiennent dans 73 colonnes ; les bancs en ont besoin au caractère près | — | ceux du §4 | ok, conseil gardé (22/12) |
+| T11 | Le vidage hexadécimal s'appelle `hexdump` | `xxd` ; `od` ; `xd` | nom Unix connu | 7 lettres à taper ; le format n'est pas exactement `hexdump -C` (73 colonnes) | `hexdump` | ok, conseil gardé (22/12) |
+| T12 | `kill N` et `kill NOM` ; doux par défaut (`FERMER`), `-9` force | numéro seul, toujours forcé | on ferme proprement un programme à fenêtre ; `kill vague` sans `ps` | un peu plus de code (≈ 30 mots) | numéro et nom, doux puis `-9` | ok, conseil gardé (22/12) |
+| T13 | `cp` et `mv` remplacent un fichier qui existe | refuser (`existe déjà`) | comme Unix et comme `>` | on peut écraser par erreur, sans corbeille | remplacer | ok, conseil gardé (22/12) |
+| T14 | `aide` : liste courte dans le Terminal, détail dans `AIDE.TXT` | toute l'aide dans le Terminal | ≈ 1 500 mots de moins dans `TERMINAL.IRX` ; aide modifiable sans recompiler | sans `AIDE.TXT` sur la carte, pas de détail | `AIDE.TXT` | ok, conseil gardé (22/12) |
+| T15 | `bureau N` compte de 1 à 4 | de 0 à 3, comme `bureau()` | plus naturel à taper | différent des numéros du noyau | 1 à 4 | ok, conseil gardé (22/12) |
+| T16 | Touches de l'éditeur : Ctrl+S, Ctrl+Q, Ctrl+F, Ctrl+G, Ctrl+K/C/V, et F2, F3, F5, F6, F10 (§5.2) | celles de `nano` (Ctrl+O, Ctrl+X, Ctrl+W, Ctrl+K, Ctrl+U) | habitudes du Mac et de Windows ; F écrites dans la ligne d'état | Ctrl+C copie une ligne, pas une sélection | celles du §5.2 | ok, conseil gardé (22/12) |
+| T17 | Texte de l'éditeur dans les banques : **416 lignes de 255** caractères | 832 lignes de 127 ; ou 6 000 caractères sans banques (plus simple, mais `terminal.c` et `lune.c` ne s'ouvrent pas) | tous les `.c` et `.h` d'aujourd'hui s'ouvrent | un fichier de plus de 416 lignes est refusé | 416 × 255 | ok, conseil gardé (22/12) |
+| T18 | Ce qu'on voit dans l'éditeur : 80 × 30, ligne d'état, décalage de 40 colonnes, tabulation d'une case, Tab = 4 espaces, retrait automatique, enregistré en LF (§5.1, §5.3) | numéros de ligne à gauche ; Tab = tabulation ; garder les CRLF | simple ; `cc` lit LF et CRLF | les tabulations d'un fichier du Mac paraissent étroites | celui du §5 | ok, conseil gardé (22/12) |
+| T19 | F5 compile depuis l'éditeur (curseur sur la 1re erreur), F6 lance | compiler seulement au Terminal | écrire, compiler, corriger sans changer de fenêtre | ≈ 150 mots ; l'écran figé pendant `cc` | F5 et F6 | ok, conseil gardé (22/12) |
+| T20 | Jokers `*` et `?` | pas de jokers dans ce contrat | `rm *.S`, `grep x *.C` | ≈ 200 mots ; `cp` et `mv` devraient accepter plusieurs sources vers un dossier | plus tard, après la phase 4 | ok, conseil gardé (22/12) |
+
+---
+
+## 12. Écarts et mesures
+
+### Phase 1 (22/12/2026) : le noyau, fonctions 36 à 56
+
+**Vérification du coordinateur**, faite sur deux copies propres de l'arbre de travail :
+
+| Suite | Carte 9 | Carte 10 | v2 | v2 avec `LINE_V` |
+|---|---|---|---|---|
+| `tests/noyau` (scénarios, `mac_essai`) | 0 échec | 0 échec | 0 échec | 0 échec |
+| `tests/os` | 407/407 | 407/407 | 416/416 | 416/416 |
+| `tests/apps` | 210/210 | 210/210 | 210/210 | 210/210 |
+| `tests/3d` | 268/268 | 327/327 | 268/268 | 327/327 |
+| exemples | | 0 échec | | |
+| S80 et S81 (`tests/terminal`) | | 390/390 | | 390/390 |
+
+**Les tailles** :
+- le noyau fait 15 492 mots de code et 11 145 de variables, contre 11 481 et 11 167 avant ;
+- `__end` vaut 0x780D, donc la pile dispose de 1 010 mots ;
+- après les essais, `memoire_libre` donne `t[4]` = 875 mots jamais touchés, que le scénario écrive beaucoup ou non ;
+- `CC.IMX` et `AS.IMX` sont identiques octet pour octet à ceux d'avant ;
+- les `.IRX` ne changent pas.
+
+**Lot 1A** (programmes) :
+- 36 à 48, la table 36 à 56, la version 0x0801, la pile peinte et `putchar`/`getchar` des `.IRX` sont faits ;
+- `courante` est remontée avant les `#include` : `fat.c` s'en sert ;
+- dans `irx.h`, la table et les prototypes sont maintenant sous `#ifndef IRX_NOYAU` ;
+- le lot fait environ 1 250 mots de code, au lieu des 900 estimés au §7.
+
+**Lot 1B** (fichiers) :
+- 49 à 52 écrivent vraiment sur la carte, à la racine ; 53 à 56 rendent −11 jusqu'au lot 4A ;
+- `sd.c` sait maintenant écrire un secteur (CMD24) ;
+- le tampon de secteur `sdb` et les petits tampons de `fat.c` sont rangés dans `tdem`, mots 0 à 370 : il ne sert qu'au départ. **Si le lot 4A réutilise `tdem` après le départ, il faut remettre `sdok = 0`** ;
+- `fat.c` fait environ 2 340 mots de code ;
+- le banc sur le Mac a joué 6 250 opérations au hasard sur 5 géométries de carte, avec `fsck.fat -n` après chacune : 0 échec. Il a aussi passé 11 cas dirigés, et attrapé 13 des 14 mutants : le seul raté ne change que la vitesse ;
+- moniteur et noyau écrivant sur la même carte, dans l'émulateur : 0 échec.
+
+**Lot 1C** (bancs) : S80 a 225 cas, S81 en a 165. `API8` et 10 programmes d'essai sont dans `tests/terminal/c/`.
+
+**Écarts au contrat, et ce qui a été tranché** :
+1. **Blocs libres au départ** : 31 612, et non 32 636. Le noyau ne met pas de fenêtre au-dessus de 0x3F0000 (`BLOC1`). Le §8 et le contrat 05 §4 sont corrigés.
+2. **`cc.mac`** : ses tables de noms sont plus grandes sur le Mac (4 000 noms, 16 000 mots de texte), sinon le noyau ne compile plus. Les limites de l'IM-1 ne changent pas (commit b3da44b).
+3. **Les bancs S14 et S79** acceptent 0x0801 et 0x0802.
+4. **Ce que le contrat ne disait pas.** Le coordinateur garde le comportement du noyau :
+   - `lire_arguments` rend la longueur copiée ;
+   - `vers_enfant` vers un enfant fini rend n, et le texte est jeté ;
+   - `terminer` sur une place `FINI` rend 0 ;
+   - `info_place` sur une place libre n'écrit rien ;
+   - `lancer_avec` sans `.IRX` rend −1.
+5. **Les écritures du noyau sont plus prudentes que le contrat.** Le noyau :
+   - efface aussi les noms longs quand il renomme, déplace ou supprime ;
+   - refuse (−4) un nom pris par un fichier caché ;
+   - écrit toutes les copies de la FAT ;
+   - ne touche à rien si la géométrie a changé (−8) ;
+   - prend une chaîne abîmée pour −8, sans rien écrire ;
+   - accepte `renommer(f, f)` (0) pour un fichier, et le refuse (−10) pour un dossier.
+6. **`depuis_depart`** compte sur `TIMER_MS` en 16 bits, relu à chaque image. Une `outil()` de plus de 65 s lui fait perdre du temps, comme à l'heure.
+
+**Risques pour la vraie microSD** :
+- une écriture qui rate au milieu d'une opération laisse au pire un cluster perdu, ou deux entrées pendant un déplacement ;
+- le noyau ne voit pas une carte changée à chaud par une carte de même géométrie ;
+- avant le premier essai sur la carte de Téo, il faut faire **une image complète de la microSD** (`dd`).

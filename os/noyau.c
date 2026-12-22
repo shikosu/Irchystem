@@ -15,14 +15,15 @@
 #include "mac.h"
 #endif
 #include "irx.h"
+int courante = -1;                 /* place du programme qui tourne ; -1 : le noyau (avant les #include : fat.c s'en sert) */
 #include "gpu.c"
 #include "fenetres.c"
 #include "entrees.c"
 #include "lancer.c"
 #include "sd.c"
+#include "fat.c"                   /* fonctions 49 à 56 (rapport 08 §2.1) : lot 1B puis 4A */
 #include "outil.c"
 
-int courante = -1;                 /* place du programme qui tourne ; -1 : le noyau */
 int ctxn[6];                       /* le contexte du noyau pendant qu'un programme tourne */
 int sortie, sortie_n;              /* « Quitter Irchystem » : images qui restent avant l'arrêt forcé */
 int lents;                         /* tours de plus de 100 ms (pour les essais) */
@@ -49,7 +50,7 @@ void changer(int *de, int *vers) { (void)de; (void)vers; }   /* sur le Mac : pas
 int mien(int f) { return f >= 0 && f < NFEN && fens[f].prise && fens[f].place == courante; }
 
 /* ---- les fonctions de la table (§6) ---- */
-int n_version(void) { return 0x0701; }   /* étape 7 (rapport 07 §2) */
+int n_version(void) { return 0x0801; }   /* étape 8, fonctions 36 à 52 (rapport 08 §2.7) */
 
 int n_fenetre(char *t, int l, int h) {
     int f;
@@ -125,21 +126,187 @@ void n_place(int n) {
 int n_ms(void) { return temps(); }
 int n_lancer(char *nom) { return lancer(nom); }
 
-/* La place p s'arrête : ses fenêtres se ferment, ses banques sont rendues (rien à faire : elles
-   resservent au prochain programme de la place). */
-void finit(int p) {
-    int f;
+/* L'enfant attaché q continue seul : sa sortie est jetée, son entrée est finie, sa place se libère à sa fin (§2.2).
+   S'il est déjà fini, sa place se libère tout de suite. */
+void detache(int q) {
+    parent[q] = -1;
+    if (etat[q] == FINI) etat[q] = LIBRE;
+    else {
+        ocnt[q] = 0;
+        ifin[q] = 1;
+    }
+}
+
+/* La place p s'arrête avec ce code : ses fenêtres se ferment, ses enfants sont détachés, ses banques sont rendues (rien à
+   faire : elles resservent au prochain programme de la place). Attachée, elle reste prise (FINI) jusqu'à ce que son parent
+   ait lu sa sortie et appelé fin_enfant() (§2.2). */
+void finit(int p, int code) {
+    int f, q;
     for (f = 0; f < NFEN; f++) if (fens[f].prise && fens[f].place == p) ferme(f);
-    etat[p] = LIBRE;
+    for (q = 0; q < NPLACE; q++) if (q != p && etat[q] != LIBRE && parent[q] == p) detache(q);
+    if (etat[p] != LIBRE && parent[p] >= 0) {
+        etat[p] = FINI;
+        code_fin[p] = code;
+    } else etat[p] = LIBRE;
 }
 
 void n_quitter(int code) {
     int p;
     p = courante;
     if (p < 0) return;
-    finit(p);
+    finit(p, code);
     changer(ctx[p], ctxn);         /* ne revient jamais : la place est libre */
 }
+
+/* ---- rapport 08 §2 : programmes, arguments, sorties et entrées (fonctions 36 à 48) ---- */
+void maj_heure(void);             /* plus bas */
+int dj, dh, dm, ds;                /* depuis le départ du noyau (rapport 08 §2.1, n° 42) : jours, heures, minutes, secondes */
+unsigned dms;
+int n_lancer_avec(char *nom, char *ligne, int lien) { return lancer_arg(nom, ligne, lien); }
+
+int n_lire_arguments(char *d, int max) {
+    char a[NARGS + 1];
+    int n;
+    if (max < 1) return 0;
+    n = 0;
+    if (courante >= 0) {
+        bk_lit(B_ARGS, 128 * courante, a, NARGS + 1);
+        while (n < max - 1 && n < NARGS && a[n]) { d[n] = a[n]; n++; }
+    }
+    d[n] = 0;
+    return n;
+}
+
+int n_ma_place(void) { return courante; }
+
+int nb_fenetres(int p) {
+    int f, n;
+    n = 0;
+    for (f = 0; f < NFEN; f++) if (fens[f].prise && fens[f].place == p) n++;
+    return n;
+}
+
+int n_info_place(int p, char *nom, int *t) {
+    if (p < 0 || p >= NPLACE) return -1;
+    if (etat[p] == LIBRE) return 0;
+    copie_nom(nom, nomp[p], NOMFIC);
+    t[0] = nb_fenetres(p);
+    t[1] = cpus[p];
+    t[2] = mots[p];
+    t[3] = parent[p];
+    t[4] = etat[p] - PRET;         /* 0 prêt, 1 attend un événement, 2 attend de pouvoir écrire, 3 attend son entrée, 4 fini */
+    return 1;
+}
+
+int n_terminer(int p, int force) {
+    int f, n;
+    if (p < 0 || p >= NPLACE || etat[p] == LIBRE) return -1;
+    if (p == courante) return -2;
+    if (etat[p] == FINI) return 0; /* déjà fini : son parent n'a qu'à lire son code */
+    n = 0;
+    if (!force)
+        for (f = 0; f < NFEN; f++)
+            if (fens[f].prise && fens[f].place == p) { poste(f, FERMER, 0, 0, 0, 0, 0); n++; }
+    if (!n) finit(p, -1);
+    return 0;
+}
+
+/* La pile du noyau (celle de main, tours et compose ; les fonctions n_... tournent sur celle des programmes) : main la
+   peint d'un motif de __end jusqu'à 64 mots sous sa propre pile ; on compte les mots qui l'ont encore, depuis le bas. */
+enum { MOTIF = 0x5AA5 };
+unsigned *pile_haut;               /* la fin de ce qui a été peint */
+#ifdef IM1
+extern unsigned _end[];            /* __end : fin des variables du noyau */
+void peint_pile(unsigned *haut, int marge) {
+    unsigned *q;
+    haut -= marge;
+    pile_haut = haut;
+    for (q = _end; q < haut; q++) *q = MOTIF;
+}
+int pile_libre(void) {
+    unsigned *q;
+    for (q = _end; q < pile_haut && *q == MOTIF; q++) ;
+    return q - _end;
+}
+#else
+int pile_libre(void) { return 0; }
+#endif
+
+int n_memoire_libre(int *t, int max) {
+    int v[5], i, n, f;
+    n = 0;
+    for (i = 0; i < NPLACE; i++) n += etat[i] == LIBRE;
+    v[0] = n;
+    n = 0;
+    for (f = 0; f < NFEN; f++) n += fens[f].prise == 0;
+    v[1] = n;
+    glibres(v + 2, v + 3);
+    v[4] = pile_libre();
+    for (i = 0; i < 5 && i < max; i++) t[i] = v[i];
+    return i;
+}
+
+void n_depuis_depart(int *t) {
+    maj_heure();
+    t[0] = dj; t[1] = dh; t[2] = dm; t[3] = ds;
+}
+
+int enfant(int p) {                /* p est un enfant attaché de l'appelant */
+    return courante >= 0 && p >= 0 && p < NPLACE && etat[p] != LIBRE && parent[p] == courante;
+}
+
+int n_vers_parent(char *s, int n) {
+    int p, a;
+    p = courante;
+    if (n <= 0) return 0;
+    if (p < 0 || parent[p] < 0) return n;          /* pas attaché : jeté */
+    for (a = 0; a < n; ) {
+        if (parent[p] < 0) return n;               /* détaché pendant l'attente : le reste est jeté */
+        a += an_met(B_SORTIE, TSORTIE, p, orp + p, ocnt + p, s + a, n - a);
+        if (a < n) {               /* sortie pleine : on attend que le parent lise */
+            etat[p] = ATT_ECR;
+            changer(ctx[p], ctxn);
+        }
+    }
+    return n;
+}
+
+int n_lire_enfant(int p, char *d, int max) {
+    if (!enfant(p)) return -1;
+    return an_prend(B_SORTIE, TSORTIE, p, orp + p, ocnt + p, d, max);
+}
+
+int n_vers_enfant(int p, char *s, int n) {
+    if (!enfant(p)) return -1;
+    if (n < 0) {                   /* fin de l'entrée */
+        ifin[p] = 1;
+        return 0;
+    }
+    if (ifin[p] || etat[p] == FINI) return n;      /* plus personne ne lira : accepté et jeté */
+    return an_met(B_ENTREE, TENTREE, p, irp + p, icnt + p, s, n);
+}
+
+int n_lire_parent(char *d, int max) {
+    int p;
+    p = courante;
+    if (p < 0 || parent[p] < 0 || max <= 0) return 0;
+    while (!icnt[p] && !ifin[p]) {
+        etat[p] = ATT_ENT;
+        changer(ctx[p], ctxn);
+    }
+    return an_prend(B_ENTREE, TENTREE, p, irp + p, icnt + p, d, max);
+}
+
+int n_fin_enfant(int p, int *code) {
+    if (!enfant(p)) return -1;
+    if (etat[p] != FINI || ocnt[p]) return 0;
+    *code = code_fin[p];
+    etat[p] = LIBRE;
+    parent[p] = -1;
+    return 1;
+}
+
+void n_detacher(int p) { if (enfant(p)) detache(p); }
 
 int n_banque(int n) { return n < 0 || n > 13 || courante < 0 ? -1 : 66 + 16 * courante + n; }
 int n_ecran_large(void) { return ECRAN_L; }
@@ -163,14 +330,26 @@ void seconde(void) {
     if (++hh == 24) hh = 0;
 }
 
+void seconde_dep(void) {
+    if (++ds < 60) return;
+    ds = 0;
+    if (++dm < 60) return;
+    dm = 0;
+    if (++dh < 24) return;
+    dh = 0;
+    dj++;
+}
+
 void maj_heure(void) {
     unsigned t, d;
     t = temps();
     d = t - hder;
     hder = t;
-    while (d >= 1000) { d -= 1000; seconde(); }
+    while (d >= 1000) { d -= 1000; seconde(); seconde_dep(); }
     hms += d;
+    dms += d;
     if (hms >= 1000) { hms -= 1000; seconde(); }
+    if (dms >= 1000) { dms -= 1000; seconde_dep(); }
 }
 
 void n_heure(int *h, int *m, int *s) {
@@ -180,6 +359,7 @@ void n_heure(int *h, int *m, int *s) {
 
 void n_regler_heure(int h, int m, int s) {
     if (h < 0 || h > 23 || m < 0 || m > 59 || s < 0 || s > 59) return;
+    maj_heure();                   /* le temps depuis le départ ne doit rien perdre */
     hh = h; hm = m; hs = s;
     hms = 0;
     hder = temps();
@@ -315,7 +495,9 @@ void menu_choisit(int i) {
 void tours(void) {
     int p, t;
     for (p = 0; p < NPLACE; p++) {
-        if (etat[p] == LIBRE || (etat[p] == ATTEND && cherche(p, attend_f[p]) < 0)) continue;
+        if (etat[p] == LIBRE || etat[p] == FINI || (etat[p] == ATTEND && cherche(p, attend_f[p]) < 0)) continue;
+        if (etat[p] == ATT_ECR && ocnt[p] >= TSORTIE && parent[p] >= 0) continue;     /* sa sortie est toujours pleine */
+        if (etat[p] == ATT_ENT && !icnt[p] && !ifin[p]) continue;                     /* rien à lire encore */
         courante = p;
         etat[p] = PRET;
         t = temps();
@@ -323,6 +505,8 @@ void tours(void) {
         changer(ctxn, ctx[p]);
         t = temps() - t - pause_ms;
         courante = -1;
+        cpum[p] += t;              /* temps de processeur de la place (info_place) ; t < 1 000 le plus souvent */
+        while (cpum[p] >= 1000) { cpum[p] -= 1000; cpus[p]++; }
         if (glibrecmd) {           /* il a parlé à la carte lui-même */
             glibrecmd = 0;
             glibre = 0;
@@ -347,7 +531,7 @@ void tours(void) {
 int vivants(void) {
     int p, n;
     n = 0;
-    for (p = 0; p < NPLACE; p++) if (etat[p] != LIBRE) n++;
+    for (p = 0; p < NPLACE; p++) if (etat[p] != LIBRE && etat[p] != FINI) n++;
     return n;
 }
 
@@ -366,6 +550,7 @@ void une_image(void) {
 #ifdef IM1
 int main(void) {
     int v, p;
+    peint_pile((unsigned *)&v, 64);
     if (!gdebut()) {
         puts("Irchystem : pas de carte graphique (ou elle ne repond pas)\n");
         return 1;
@@ -380,7 +565,7 @@ int main(void) {
         une_image();
         while (GFX_VFRAME == v) ;  /* l'image suivante (tout de suite si ce tour en a duré plus d'une) */
     }
-    for (p = 0; p < NPLACE; p++) if (etat[p] != LIBRE) finit(p);
+    for (p = 0; p < NPLACE; p++) if (etat[p] != LIBRE) finit(p, -1);
     gfin();
     return 0;
 }

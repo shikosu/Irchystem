@@ -5,13 +5,108 @@
    (0x15, lecture en flux, ops 1, 6 et 7), directement dans la banque de code de la place, vue par
    BANK1 le temps de la lecture. */
 
-enum { NPLACE = 16, LIBRE = 0, PRET, ATTEND };
+enum { NPLACE = 16, LIBRE = 0, PRET, ATTEND, ATT_ECR, ATT_ENT, FINI };   /* info_place() rend etat - 1 (rapport 08 §2.1) */
 enum { NOMFIC = 12 };
 
-int etat[NPLACE];                  /* LIBRE, PRET (pas encore parti, ou à reprendre), ATTEND (dans evenement()) */
+int etat[NPLACE];                  /* LIBRE, PRET (pas encore parti, ou à reprendre), ATTEND (dans evenement()), ATT_ECR (attend
+                                      de la place dans sa sortie), ATT_ENT (attend son entrée), FINI (enfant attaché fini, code
+                                      et sortie pas encore lus par son parent) */
 int attend_f[NPLACE];              /* la fenêtre qu'il attend (-1 : n'importe laquelle des siennes) */
 int ctx[NPLACE][6];                /* R4 R5 R6 R7 BANK0 BANK1 : changer.s */
 char nomp[NPLACE][NOMFIC + 1];     /* nom du fichier, pour les messages */
+
+/* ---- rapport 08 §2.2 à §2.6 : arguments, sortie et entrée des programmes texte, parent ----
+   La sortie (512 caractères) et l'entrée (256) de chaque place sont des anneaux en SDRAM (banques 42 et 43, un caractère
+   par mot) ; les arguments (63 caractères au plus) sont dans la banque 41, en 128 p. Les index restent en RAM. */
+enum { B_ARGS = 41, B_SORTIE = 42, B_ENTREE = 43, TSORTIE = 512, TENTREE = 256, NARGS = 63 };
+int parent[NPLACE];                /* place du parent si le programme est attaché, sinon -1 (valable si etat != LIBRE) */
+int code_fin[NPLACE];              /* son code, quand il est fini */
+int ocnt[NPLACE], orp[NPLACE];     /* sortie : caractères en attente, index de lecture */
+int icnt[NPLACE], irp[NPLACE];     /* entrée : de même */
+int ifin[NPLACE];                  /* 1 : l'entrée est finie (le parent l'a dit, ou s'est détaché) */
+unsigned cpus[NPLACE], cpum[NPLACE];   /* temps de processeur : secondes, et millisecondes en plus */
+int mots[NPLACE];                  /* mots de code lus au lancement */
+
+/* Copie de n mots entre la RAM et une banque de SDRAM (b), vue par BANK1 le temps de la copie : d et s ne sont jamais dans
+   la banque de code de l'appelant (les chaînes des programmes sont recopiées avant). */
+#ifdef IM1
+void bk_lit(int b, int adr, char *d, int n) {
+    int b1, i;
+    b1 = BANK1;
+    BANK1 = b;
+    for (i = 0; i < n; i++) d[i] = FENETRE1[adr + i];
+    BANK1 = b1;
+}
+void bk_ecrit(int b, int adr, char *s, int n) {
+    int b1, i;
+    b1 = BANK1;
+    BANK1 = b;
+    for (i = 0; i < n; i++) FENETRE1[adr + i] = s[i];
+    BANK1 = b1;
+}
+#else
+unsigned mbanc[3][8192];           /* sur le Mac : les banques 41 à 43 */
+void bk_lit(int b, int adr, char *d, int n) { int i; for (i = 0; i < n; i++) d[i] = mbanc[b - B_ARGS][adr + i]; }
+void bk_ecrit(int b, int adr, char *s, int n) { int i; for (i = 0; i < n; i++) mbanc[b - B_ARGS][adr + i] = s[i]; }
+#endif
+
+/* Ajoute à l'anneau de la place p (banque b, taille t, une puissance de 2) au plus n caractères de s ; rend le nombre mis. */
+int an_ecrit(int b, int t, int p, int *rp, int *cnt, char *s, int n) {
+    int m, w, k;
+    m = t - *cnt;
+    if (n < m) m = n;
+    w = (*rp + *cnt) & (t - 1);
+    k = t - w;
+    if (k > m) k = m;
+    bk_ecrit(b, t * p + w, s, k);
+    if (m > k) bk_ecrit(b, t * p, s + k, m - k);
+    *cnt += m;
+    return m;
+}
+
+/* Retire de l'anneau au plus n caractères, dans d ; rend le nombre lu. */
+int an_lit(int b, int t, int p, int *rp, int *cnt, char *d, int n) {
+    int m, r, k;
+    m = *cnt;
+    if (n < m) m = n;
+    r = *rp;
+    k = t - r;
+    if (k > m) k = m;
+    bk_lit(b, t * p + r, d, k);
+    if (m > k) bk_lit(b, t * p, d + k, m - k);
+    *rp = (r + m) & (t - 1);
+    *cnt -= m;
+    return m;
+}
+
+/* Les deux ci-dessous passent par un tampon de 32 caractères : s et d sont ceux d'un programme (s peut être dans sa banque
+   de code, que bk_lit et bk_ecrit ne dérangent qu'un instant). an_met rend le nombre de caractères acceptés (la place peut
+   manquer), an_prend le nombre lus. */
+int an_met(int b, int t, int p, int *rp, int *cnt, char *s, int n) {
+    char c[32];
+    int a, k, m, i;
+    for (a = 0; a < n; a += m) {
+        k = n - a;
+        if (k > 32) k = 32;
+        for (i = 0; i < k; i++) c[i] = s[a + i] & 255;
+        m = an_ecrit(b, t, p, rp, cnt, c, k);
+        if (m < k) return a + m;   /* pleine */
+    }
+    return n;
+}
+
+int an_prend(int b, int t, int p, int *rp, int *cnt, char *d, int max) {
+    char c[32];
+    int a, k, m, i;
+    for (a = 0; a < max; a += m) {
+        k = max - a;
+        if (k > 32) k = 32;
+        m = an_lit(b, t, p, rp, cnt, c, k);
+        for (i = 0; i < m; i++) d[a + i] = c[i];
+        if (m < k) return a + m;   /* vide */
+    }
+    return max;
+}
 
 void copie_nom(char *d, char *s, int n) {
     int i;
@@ -37,11 +132,15 @@ int lit_mots(int *a, int n) {
 
 int ouvre_lecture(char *nom) { return !apific(1, nom, 0, 0) && !apific(6, 0, 0, 0); }
 
-/* Lance le programme nom ; rend sa place, ou -1. */
-int lancer(char *nom) {
-    char n[NOMFIC + 1];
-    int p, b1, k, en_tete, x;
-    copie_nom(n, nom, NOMFIC);     /* nom peut être dans la banque de code de l'appelant */
+/* Lance le programme nom avec la ligne d'arguments (63 caractères au plus) ; lien = 1 : attaché à l'appelant (rapport 08
+   §2.2). Rend sa place, ou -1. nom et ligne peuvent être dans la banque de code de l'appelant : on les recopie d'abord. */
+int lancer_arg(char *nom, char *ligne, int lien) {
+    char n[NOMFIC + 1], a[NARGS + 1];
+    int p, b1, k, en_tete, x, nm;
+    for (k = 0; k <= NARGS && ligne[k]; k++) a[k] = ligne[k] & 255;
+    if (k > NARGS) return -1;      /* plus de 63 caractères : rien n'est lancé */
+    a[k] = 0;
+    copie_nom(n, nom, NOMFIC);
     for (p = 0; p < NPLACE && etat[p] != LIBRE; p++) ;
     if (p == NPLACE || !ouvre_lecture(n)) return -1;
     if (lit_mots(&en_tete, 1) != 1 || en_tete != 0xC000) return -1;
@@ -51,6 +150,7 @@ int lancer(char *nom) {
     if (k == 8192 && lit_mots(&x, 1) != 0) k = -1;           /* trop grand */
     BANK1 = b1;
     if (k <= 0) return -1;
+    nm = k;
     ctx[p][0] = ctx[p][1] = 0;
     ctx[p][2] = 0xBFFF;
     ctx[p][3] = 0xC000;
@@ -58,9 +158,17 @@ int lancer(char *nom) {
     ctx[p][5] = 64 + 16 * p;
     copie_nom(nomp[p], n, NOMFIC);
     for (k = 0; nomp[p][k]; k++) if (nomp[p][k] >= 'a' && nomp[p][k] <= 'z') nomp[p][k] -= 32;   /* les messages : HOG.IRX */
+    bk_ecrit(B_ARGS, 128 * p, a, NARGS + 1);
+    parent[p] = lien && courante >= 0 ? courante : -1;
+    code_fin[p] = 0;
+    ocnt[p] = orp[p] = icnt[p] = irp[p] = ifin[p] = 0;
+    cpus[p] = cpum[p] = 0;
+    mots[p] = nm;
     etat[p] = PRET;
     return p;
 }
+
+int lancer(char *nom) { return lancer_arg(nom, "", 0); }
 
 /* ---- DEMARRE.TXT : une ligne par programme, « VAGUE.IRX » ou « Vague=VAGUE.IRX » ----
    Lignes vides et lignes commençant par # ignorées. Le fichier est lu en entier avant de lancer
@@ -79,7 +187,8 @@ int lit_demarre(void) {            /* rend le nombre de caractères */
     return k;
 }
 #else
-int lancer(char *nom) { return -1; }
+int lancer_arg(char *nom, char *ligne, int lien) { (void)nom; (void)ligne; (void)lien; return -1; }
+int lancer(char *nom) { (void)nom; return -1; }
 int lit_demarre(void) { return 0; }
 int tdem[1];
 #endif

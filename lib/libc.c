@@ -59,9 +59,20 @@ enum { TLIRE = 256, TECRIRE = 256 };
 int tlire[TLIRE], *plire, *flire;
 int tecrire[TECRIRE], necrire, erfic;
 
+/* Un programme d'Irchystem (irx.h lu avant libc.c) ouvre, crée et supprime par le noyau (rapport 08 §2.1, fonction 49) :
+   noms vérifiés, dossier agrandi s'il est plein, rien d'écrit si un fichier est déjà ouvert en écriture. La lecture et
+   l'écriture restent au moniteur. Les programmes du moniteur (.IMX : cc, as) gardent l'API 0x15 seule : pour eux, le
+   code est celui d'avant, à l'octet près. */
+#ifdef IRX_H
+int fichier_op(int op, char *chemin, int *t);   /* irx.h la déclare aussi, mais après avoir lu libc.h */
+#endif
 int ouvrir(char *nom) {
     plire = flire = 0;
+#ifdef IRX_H
+    return !fichier_op(1, nom, 0);
+#else
     return !apific(1, nom, 0, 0) && !apific(6, 0, 0, 0);
+#endif
 }
 
 int lire(void) {
@@ -76,7 +87,11 @@ int lire(void) {
 
 int creer(char *nom) {
     necrire = erfic = 0;
+#ifdef IRX_H
+    return !fichier_op(2, nom, 0);
+#else
     return !apific(1, nom, 0, 0) && !apific(8, 0, 0, 0);
+#endif
 }
 
 void videfic(void) {
@@ -95,6 +110,10 @@ int fermer(void) {
     return !apific(10, 0, 0, 0) && !erfic;
 }
 
+#ifdef IRX_H
+int supprimer(char *nom) { return !fichier_op(3, nom, 0); }
+#else
 int supprimer(char *nom) { return !apific(1, nom, 0, 0) && !apific(5, 0, 0, 0); }
+#endif
 
 asm(".include \"libc.s\"");

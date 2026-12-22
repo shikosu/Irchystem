@@ -37,4 +37,36 @@ int fenetres(int *t, int max) { return NOYAU->fenetres(t, max); }
 void envoyer(int f, int n) { NOYAU->envoyer(f, n); }
 int tenue(int code) { return NOYAU->tenue(code); }
 int souris(int f, int *x, int *y) { return NOYAU->souris(f, x, y); }
+int lancer_avec(char *nom, char *ligne, int lien) { return NOYAU->lancer_avec(nom, ligne, lien); }
+int lire_arguments(char *d, int max) { return NOYAU->lire_arguments(d, max); }
+int ma_place(void) { return NOYAU->ma_place(); }
+int info_place(int p, char *nom, int *t) { return NOYAU->info_place(p, nom, t); }
+int terminer(int p, int force) { return NOYAU->terminer(p, force); }
+int memoire_libre(int *t, int max) { return NOYAU->memoire_libre(t, max); }
+void depuis_depart(int *t) { NOYAU->depuis_depart(t); }
+int vers_parent(char *s, int n) { return NOYAU->vers_parent(s, n); }
+int lire_enfant(int p, char *d, int max) { return NOYAU->lire_enfant(p, d, max); }
+int vers_enfant(int p, char *s, int n) { return NOYAU->vers_enfant(p, s, n); }
+int lire_parent(char *d, int max) { return NOYAU->lire_parent(d, max); }
+int fin_enfant(int p, int *code) { return NOYAU->fin_enfant(p, code); }
+void detacher(int p) { NOYAU->detacher(p); }
+int fichier_op(int op, char *chemin, int *t) { return NOYAU->fichier_op(op, chemin, t); }
+int lister(char *chemin, int n, char *nom, int *t) { return NOYAU->lister(chemin, n, nom, t); }
+int renommer(char *de, char *vers) { return NOYAU->renommer(de, vers); }
+int place_carte(int *t) { return NOYAU->place_carte(t); }
+int changer_dossier(char *chemin) { return NOYAU->changer_dossier(chemin); }
+int dossier_courant(char *d, int max) { return NOYAU->dossier_courant(d, max); }
+int creer_dossier(char *chemin) { return NOYAU->creer_dossier(chemin); }
+int enlever_dossier(char *chemin) { return NOYAU->enlever_dossier(chemin); }
+/* putchar() et getchar() des .IRX (irx.h les renomme avant libc.h) : la sortie et l'entrée du programme texte (rapport 08 §2.3) */
+void putchar_irx(int c) {
+    char ch;
+    ch = c;
+    NOYAU->vers_parent(&ch, 1);
+}
+int getchar_irx(void) {
+    char ch;
+    if (NOYAU->lire_parent(&ch, 1) < 1) return -1;
+    return ch;
+}
 int rvb(int r, int v, int b) { return (r & 0xF8) << 8 | (v & 0xFC) << 3 | (b >> 3 & 31); }
