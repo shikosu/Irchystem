@@ -3,9 +3,9 @@
 Dernière vérification : 22/12 09:22 — LE .md DE FIN EST SORTI (voir ci-dessous)
 
 ## 22/12 09:22 — 🔔 .md DE FIN SORTI
-- .md de fin : `ANNONCE_CARTE_GRAPHIQUE_V2.md` (racine d'IM-1-gfx, 08 h 59) et `rapports/18_carte_graphique_v2.md` (09 h 16). Téo a confirmé vers 10 h que la carte est finie.
+- .md de fin : `ANNONCE_CARTE_GRAPHIQUE_V2.md` (racine d'IM-1-gfx, 08 h 59) et `rapports/18_carte_graphique_v2.md` (08 h 59). Téo a confirmé vers 10 h que la carte est finie.
 - Changements : ANNONCE_CARTE_GRAPHIQUE_V2.md, rapports/18_carte_graphique_v2.md (nouveau), rapports/17_ameliorations_GPU.md, gfx/tri_gfx.v, build/syn17/_src/tri_gfx_commente.v, outils/__pycache__/gfx_model.cpython-310.pyc (cache, à ignorer).
-- gfx/tri_gfx.v : ce n'est PAS seulement le commentaire d'en-tête. `git diff --stat` : 797 insertions, 630 suppressions (réécriture : nouveau diviseur unique im1gfx_rdiv au lieu de 12 diviseurs série, module im1gfx_tri, texture ; l'en-tête passe à « version 2 »). À relire avant de dire que la v2 est figée.
+- gfx/tri_gfx.v : depuis la copie figée de 08 h 25 (build/v2_lignev/base d'IM-1-irchystem), seul le commentaire d'en-tête change (l. 47 : chiffres de la synthèse). Les 797 insertions et 630 suppressions de `git diff --stat` comptent toute la réécriture de la v2 depuis HEAD 1d2c237, déjà vue à 03:22. *Corrigé par l'agent principal après comparaison des deux arbres.*
 - Git : rien n'est commité dans IM-1-gfx ; HEAD 1d2c237.
 - Pour l'OS (rapport 18) : GFX_CAPS en 0xF0B4 (2 = v2, 0 = ancienne carte), GFX_ID reste 0x6F01 ; SET_TEXT 0x0A et GLYPH 0x0B pour le texte ; CALL 0x17 pour les listes en SDRAM ; GfxCard(etape=12) dans l'émulateur ; LINE_V non citée dans le rapport 18.
 - Synthèse 720p (rapport 18 §8) : 12 732 cases (61,4 %) sur 20 736, marge +0,68 ns à clk_core 78,2 MHz ; 480p : 12 661 cases, marge +1,92 ns. Pas encore essayée sur la carte.
