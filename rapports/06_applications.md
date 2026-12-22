@@ -1,6 +1,6 @@
 # Irchystem — Rapport 06 : les applications (Terminal, Horloge, Vague, Bureaux) et le démarrage
 
-> Contrat de l'étape 6. Statut : **v0.1 — 22/12/2026, écrit pendant la nuit, à valider par Téo** (choix au §8).
+> Contrat de l'étape 6. Statut : **v0.2 — 22/12/2026, écrit pendant la nuit, à valider par Téo** (choix au §8). v0.2 : onze points flous tranchés (§1 bis, §3, §4, §6, §7), d'après les bancs écrits sans lire le code.
 > Fini quand : **l'écran ressemble à la [maquette](../maquettes/bureau_1280x720.png)**, et l'on compile un programme C depuis le Terminal puis on le lance.
 > S'appuie sur le [rapport 05](05_noyau_et_fenetres.md) : même table, numéros à la suite.
 
@@ -17,9 +17,20 @@
 | 30 | `int bureau(void)` | bureau affiché (0 à 3) |
 | 31 | `void aller_bureau(int n)` | |
 | 32 | `int fenetres(int *t, int max)` | toutes les fenêtres, 6 mots chacune : numéro, x, y, largeur et hauteur **du cadre**, bureau ; rend le nombre |
-| 33 | `void envoyer(int f, int n)` | met la fenêtre *f* (de n'importe quel programme) sur le bureau *n* |
+| 33 | `void envoyer(int f, int n)` | met la fenêtre *f* (de n'importe quel programme) sur le bureau *n* ; *n* = −1 : sur **tous** les bureaux |
 
 **Quatre bureaux** : une fenêtre appartient à un bureau. Elle naît sur le bureau affiché. On ne voit et ne touche que les fenêtres du bureau affiché.
+
+### 1 bis. Précisions
+
+- **`dossier()`** : *n* part de **0**. Comptent les fichiers ordinaires du dossier racine, cachés et vides compris. Ne comptent pas les sous-dossiers, le nom du volume, les entrées effacées ni les morceaux de noms longs. Ordre : celui du répertoire. Nom en majuscules, `NOM.EXT`, ou `NOM` sans point s'il n'a pas d'extension.
+- **Bureaux** :
+  - une fenêtre envoyée sur −1 se voit sur les quatre bureaux. « Bureaux » s'y met elle-même au départ, pour qu'on puisse toujours revenir ;
+  - les programmes des bureaux cachés tournent toujours et reçoivent leurs `IMAGE` ; seul l'écran ne montre pas leurs fenêtres ;
+  - `aller_bureau(n)` hors de 0-3, `envoyer(f, n)` hors de −1 à 3 : rien ;
+  - une fenêtre créée, même par un programme lancé depuis un autre bureau, naît sur le bureau affiché ; la cascade (rapport 05 §7) compte toutes les fenêtres, tous bureaux confondus ;
+  - en changeant de bureau, la fenêtre la plus en avant parmi celles qu'on voit devient active ;
+  - `fenetres()` donne les fenêtres de tous les bureaux, du fond vers l'avant ; le 6e mot vaut −1 pour une fenêtre sur tous les bureaux.
 
 ## 2. `outil()` : `cc` et `as` depuis Irchystem
 
@@ -29,27 +40,40 @@
 2. Le relais efface l'écran texte (`0x8000`), écrit la ligne dans la ligne du moniteur (`0x0F10`, comme « run cc.imx vague.c »), charge `CC.IMX` en `0x1000` par l'API `0x15` (op. 1 et 3), puis l'appelle.
 3. `crt0` rend `BANK1` telle qu'il l'a reçue : le retour revient dans le relais. Le relais relit l'écran texte (ce que `cc` a écrit), remet la RAM du noyau, et revient dans `outil()`.
 
-Pendant ce temps, l'écran garde la dernière image et la souris ne bouge pas. Compter 12 s pour compiler `cc.c` lui-même ; un programme de 100 lignes, environ 1 s.
+Pendant ce temps, l'écran garde la dernière image et la souris ne bouge pas. Les touches et les clics de ce moment sont perdus. Compter 12 s pour compiler `cc.c` lui-même ; un programme de 100 lignes, environ 1 s.
 
 ## 3. Terminal
 
 - **Zone utile** de 600 × 340, dessinée comme `terminal()` de `bureau.py` : fond `BLANC`, marge grise de 10 px avec un trait noir, texte noir 8 × 16 à partir de x = 15.
-- Invite `irchystem> `. Curseur : un pavé noir de 8 × 15. Quand l'écran est plein, tout remonte d'une ligne (`copie()`, puis la dernière ligne effacée).
-- **Édition** : caractères Latin-1, ← efface, Entrée valide, ↑ et ↓ rappellent les 8 lignes d'avant.
+- Invite `irchystem> `. Curseur : un pavé noir de 8 × 15. **21 lignes** de 73 colonnes (y = 2 + 16 × ligne). Quand l'écran est plein, le texte remonte d'une ligne (`copie()` de la partie à droite de la marge, puis la dernière ligne effacée) ; la marge ne bouge pas. Une ligne écrite de plus de 73 colonnes continue sur la suivante.
+- **Édition** :
+  - caractères Latin-1, **60 au plus** par commande (les autres sont ignorés) ; Retour arrière (8) efface ; Entrée valide ; les flèches ← et → ne font rien en v1 ;
+  - ↑ et ↓ rappellent les 8 commandes d'avant ; ↑ s'arrête sur la plus ancienne, ↓ après la plus récente donne une ligne vide ;
+  - `efface` vide la zone et remet l'invite en ligne 0.
+- Les commandes et les noms de fichiers s'écrivent en minuscules ou en majuscules ; le Terminal les met en majuscules pour la carte SD.
 
 | Commande | Effet |
 |---|---|
-| `ls` | les fichiers, nom et taille, comme la maquette |
+| `ls` | les fichiers dans l'ordre de `dossier()`, **deux par ligne** : nom sur 12 colonnes à gauche, taille sur 6 colonnes à droite, 3 espaces entre les deux (la maquette, à une espace près). La taille est celle de `dossier()` (65 535 pour un fichier plus grand) |
 | `cat NOM` | affiche un fichier texte |
 | `rm NOM` | supprime |
-| `cc NOM.C`, `as NOM.S` | `outil()` ; affiche ce que l'outil a écrit |
-| `NOM` ou `NOM &` | lance `NOM.IRX` (les deux font pareil : le Terminal n'attend pas) |
-| `heure` / `heure HH:MM` | affiche, ou règle l'horloge |
+| `cc NOM.C` | compile **et** assemble, comme dans la maquette : `outil("cc.imx -t 0xC000 -d 0xA000 -s IRX0.S NOM.C")`, puis, s'il rend 0, `outil("as.imx NOM.S NOM.IRX")`. Affiche ce que les deux outils ont écrit |
+| `as NOM.S` | `outil("as.imx NOM.S NOM.IRX")` |
+| `NOM` ou `NOM &` | lance `NOM.IRX` (les deux font pareil : le Terminal n'attend pas). Rien n'est écrit si le lancement réussit |
+| `heure` / `heure HH:MM` / `heure HH:MM:SS` | affiche `HH:MM:SS`, ou règle l'horloge (secondes à 0 sans `:SS`) |
 | `efface`, `aide` | |
+
+**Messages d'erreur** : `NOM : commande inconnue`, `NOM : fichier introuvable`, `NOM.IRX : pas de place` (16 programmes déjà lancés), `heure : de 00:00 à 23:59` (rien n'est changé). Quand ni la commande ni `NOM.IRX` n'existe, c'est `commande inconnue`.
+
+**La carte SD** d'Irchystem contient, en plus des programmes, `CC.IMX`, `AS.IMX` et les fichiers de `lib/` dont ils ont besoin pour un `.IRX` (`IRX.H`, `LIBIRX.C`, `IRX0.S`, `LIBC.H`…), en majuscules : `os/faire.sh` les y met.
 
 ## 4. Horloge
 
-Zone utile de 170 × 170, dessinée comme `horloge()` de `bureau.py` : 12 traits bleus, aiguilles noires, plus une trotteuse rouge. Elle se redessine quand la seconde change (`images(f, 1)`, puis rien tant que `heure()` donne la même seconde).
+Zone utile de 170 × 170, dessinée comme `horloge()` de `bureau.py` : ses **60 traits** bleus (12 longs, 48 courts) et ses deux aiguilles noires, mêmes longueurs et mêmes épaisseurs, plus une trotteuse.
+- Angles : 0 = midi, sens des aiguilles d'une montre. Grande aiguille : 6° par minute (elle ne bouge pas avec les secondes). Petite : 30° par heure + 0,5° par minute.
+- Trotteuse : un trait de 1 px, couleur `ROUGE` = rvb(220, 30, 30), du centre à 0,80 × r, 6° par seconde.
+- Ordre du dessin : fond, traits, petite aiguille, grande, trotteuse.
+- Elle se redessine quand la seconde change (`images(f, 1)`, puis rien tant que `heure()` donne la même seconde).
 
 ## 5. Vague
 
@@ -60,15 +84,17 @@ Zone utile de 170 × 170, dessinée comme `horloge()` de `bureau.py` : 12 traits
 ## 6. Bureaux
 
 Zone utile de 200 × 118, comme `bureaux()` de `bureau.py` : quatre carrés, les fenêtres de chaque bureau en petits rectangles blancs bordés de noir, le bureau affiché en `GRIS` et les autres en `SOMBRE`.
+- Carrés : bureau 0 en haut à gauche, 1 en haut à droite, 2 en bas à gauche, 3 en bas à droite.
+- Petits rectangles : la règle de `bureaux()` (x·w/(2·W), 3 px au moins), décalée dans le carré de leur bureau, dessinés du fond vers l'avant. Les fenêtres sur tous les bureaux, « Bureaux » comprise, ne sont pas dessinées.
 - Clic dans un carré : `aller_bureau()`.
 - Glisser un petit rectangle dans un autre carré : `envoyer()`.
-- Elle se redessine deux fois par seconde.
+- Elle se redessine toutes les 30 images, et tout de suite après un clic ou un glisser.
 
 ## 7. Démarrage automatique
 
 Le moniteur est en ROM dans le bitstream de la carte CPU, qu'on refait de toute façon pour le nouveau cœur.
 
-- Au reset, le moniteur lance `IRCHYS.IMX` s'il est sur la carte SD, **sauf** si Échap est tenue ou si un octet arrive sur l'UART dans la première seconde (pour garder la main avec `im1send.py`).
+- Au reset, une fois son message d'accueil écrit, le moniteur attend **1 seconde**. Puis il lance `IRCHYS.IMX` s'il est sur la carte SD, **sauf** si, pendant cette seconde, Échap a été appuyée (ou était déjà enfoncée) ou un octet est arrivé sur l'UART (pour garder la main avec `im1send.py`). Sans `IRCHYS.IMX`, ou s'il ne le lance pas, il donne son invite comme aujourd'hui.
 - `DEMARRE.TXT` de la maquette : `Bureaux=BUREAUX.IRX`, `Horloge=HORLOGE.IRX`, `Terminal=TERMINAL.IRX`, `Vague=VAGUE.IRX`.
 - Ce changement touche le moniteur d'IM-1 (`mk_monitor_uart.py` ou l'extension `0x9000`) : il passe par la suite complète d'IM-1 avant d'aller sur la carte.
 
