@@ -32,7 +32,7 @@ def etape(e):
     s = im1emu.Session('monitor_uart.hex', carte)
     sortie = 'x' + att[att.index('.'):]
     t = time.time()
-    o = s.line(f'run {prog} {e} {sortie}', 2_000_000_000)
+    o = s.line(f'run {prog} -o {sortie} {e}' if prog.startswith('cc') else f'run {prog} {e} {sortie}', 2_000_000_000)
     dump_card(carte, img, 0, os.path.getsize(img) // 512)
     f = fat_img.load(img)
     r = f.read(sortie.upper()) if sortie.upper() in f.names() else b''

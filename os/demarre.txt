@@ -1,0 +1,4 @@
+# DEMARRE.TXT d'essai : un programme par ligne, « Nom=FICHIER.IRX » ou « FICHIER.IRX »
+Carré=CARRE.IRX
+Écho=ECHO.IRX
+Compteur=COMPTEUR.IRX

@@ -33,7 +33,7 @@ def lit(nom, defaut=''):
 def compile(src, b, *options):
     for f in (b + '.s', b + '.imx'):
         if os.path.exists(f): os.unlink(f)
-    r = subprocess.run([CC, *options, '-I', LIB, '-I', C, src, b + '.s'], capture_output=True, text=True)
+    r = subprocess.run([CC, *options, '-I', LIB, '-I', C, '-o', b + '.s', src], capture_output=True, text=True)
     if r.returncode or r.stdout or r.stderr: return r.stdout + r.stderr
     r = subprocess.run([AS, '-I', LIB, b + '.s', b + '.imx'], capture_output=True, text=True)
     if r.returncode: return r.stdout + r.stderr
@@ -146,6 +146,30 @@ def erreurs():
     open(os.path.join(T, 'inc.h'), 'w').write('int a;\n\nint b = z;\n')
     verif('erreur dans un #include', 'inc.h:3: ' in compile(b + '.c', b, '-I', T))
 
+def sorties():
+    """Le fichier produit : programme.s ou -o ; jamais un fichier d'entrée (un second argument n'est plus la sortie :
+    « cc prog.c autre.s » écrasait autre.s)."""
+    b = os.path.join(T, 'sortie')
+    open(b + '.c', 'w').write('int main(void) { return 0; }\n')
+    autre = os.path.join(T, 'autre.s')
+    open(autre, 'w').write('; a garder\n')
+    for f in (b + '.s', os.path.join(T, 'x.s')):
+        if os.path.exists(f): os.unlink(f)
+    lance = lambda *a: subprocess.run([CC, '-I', LIB, *a], capture_output=True, text=True)
+    r = lance(b + '.c', autre)
+    verif('cc prog.c autre.s : refusé, autre.s intact', r.returncode != 0 and open(autre).read() == '; a garder\n'
+          and not os.path.exists(b + '.s'), r.stdout + r.stderr)
+    r = lance(b + '.c')
+    verif('cc prog.c : prog.s', r.returncode == 0 and os.path.exists(b + '.s'), r.stdout + r.stderr)
+    r = lance('-o', os.path.join(T, 'x.s'), b + '.c')
+    verif('cc -o x.s prog.c : x.s', r.returncode == 0 and os.path.exists(os.path.join(T, 'x.s')), r.stdout + r.stderr)
+    r = lance('-o', b + '.c', b + '.c')
+    verif('cc -o prog.c prog.c : refusé, prog.c intact', r.returncode != 0 and 'return 0' in open(b + '.c').read(), r.stdout + r.stderr)
+    r = lance('-o', b.upper()[:-6] + 'SORTIE.C', b + '.c')
+    verif('cc -o PROG.C prog.c (majuscules, FAT32) : refusé', r.returncode != 0 and 'return 0' in open(b + '.c').read(), r.stdout + r.stderr)
+    r = lance('-s', autre, '-o', autre, b + '.c')
+    verif('cc -s autre.s -o autre.s : refusé', r.returncode != 0 and open(autre).read() == '; a garder\n', r.stdout + r.stderr)
+
 if __name__ == '__main__':
     a = [x for x in sys.argv[1:] if x[0] != '-']
     os.makedirs(T, exist_ok=True)
@@ -154,7 +178,7 @@ if __name__ == '__main__':
     print(f'{len(faits)} programmes compilés sur {len(noms)}')
     faits = programmes(noms, '-a')
     print(f'{len(faits)} programmes compilés avec -a (ancien cœur) sur {len(noms)}')
-    if not a: erreurs(); print(f'{len(ERREURS) + 2} erreurs essayées')
+    if not a: erreurs(); print(f'{len(ERREURS) + 2} erreurs essayées'); sorties()
     if '-r' not in sys.argv: moniteur(faits)
     print(f'{nb - ko}/{nb} vérifications de cc')
     sys.exit(ko != 0)

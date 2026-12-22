@@ -8,7 +8,7 @@ GARDE = r'^ return|^ *\w+(\+\+|--);|break;'       # sans ces lignes le résultat
 R = os.path.join(BUILD, 'reduit')
 
 def sortie(o):
-    for c in ([CC, '-x', o, '-I', os.path.join(RACINE, 'lib'), R + '.c', R + '.s'], [AS, '-I', os.path.join(RACINE, 'lib'), R + '.s', R + '.imx']):
+    for c in ([CC, '-x', o, '-I', os.path.join(RACINE, 'lib'), '-o', R + '.s', R + '.c'], [AS, '-I', os.path.join(RACINE, 'lib'), R + '.s', R + '.imx']):
         if subprocess.run(c, capture_output=True).returncode: return None
     r = subprocess.run([EMU, '-n', '3000000', R + '.imx'], capture_output=True, text=True, errors='replace')
     return None if r.returncode and 'instructions' in r.stderr else r.stdout

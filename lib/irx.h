@@ -1,0 +1,103 @@
+/* irx.h : ce qu'un programme d'Irchystem appelle (rapport 05 §6).
+
+   Un programme .IRX est compilé par
+       cc -t 0xC000 -d 0xA000 -s irx0.s prog.c      puis      as prog.s PROG.IRX
+   Son code tourne dans sa banque de code (BANK1, 0xC000), ses variables et sa pile dans sa banque
+   de données (BANK0, 0xA000-0xBFFF). Il appelle le noyau par la table de 0x1040.
+
+   Règles :
+   - un programme garde la main jusqu'à son prochain evenement() : la boucle d'un programme est
+         f = fenetre("Titre", 300, 200);
+         while (evenement(f, &e) != FERMER) { ...dessiner..., montrer(f); }
+         quitter(0);                     (ou sortir de main)
+   - rect, ligne, texte, copie, effacer et les fonctions 3D dessinent dans la SURFACE de la fenêtre :
+     rien ne paraît à l'écran avant montrer(f) ;
+   - pas d'evenement() avec un fichier ouvert (le moniteur n'en ouvre qu'un en lecture à la fois) ;
+   - matrice() et sommets() ne restent pas d'un tour à l'autre : un autre programme a pu s'en servir.
+     On les redonne avant ses sommets, à chaque image. */
+#ifndef IRX_H
+#define IRX_H
+#ifndef IRX_NOYAU                  /* le noyau (os/noyau.c) ne prend que les déclarations */
+#include "libc.h"
+#endif
+
+struct evt { int type, f, x, y, boutons, touche, mods; };
+
+enum {                             /* types d'événements (§8) */
+    FERMER = 1, IMAGE, BOUGE, APPUI, LACHE, TOUCHE, ACTIVE, INACTIVE
+};
+enum { B_GAUCHE = 1, B_DROIT = 2, B_MILIEU = 4 };          /* boutons */
+enum {                             /* touches spéciales : 0x100 + code HID */
+    T_ENTREE = 13, T_ECHAP = 27, T_ARRIERE = 8, T_TAB = 9,
+    T_F1 = 0x13A, T_F12 = 0x145, T_INSER = 0x149, T_DEBUT = 0x14A, T_PGHAUT = 0x14B, T_SUPPR = 0x14C,
+    T_FIN = 0x14D, T_PGBAS = 0x14E, T_DROITE = 0x14F, T_GAUCHE = 0x150, T_BAS = 0x151, T_HAUT = 0x152
+};
+enum {                             /* couleurs du bureau (RGB565, maquettes/bureau.py) */
+    NOIR = 0, BLANC = 0xFFFF, GRIS = 0xCE79, CLAIR = 0xFFFF, SOMBRE = 0x6B6D, FOND = 0x4518, BLEU = 0x29FB
+};
+
+/* La table du noyau en 0x1040 : un pointeur par fonction, dans l'ordre du §6 (numéros définitifs). */
+struct noyau {
+    int (*version)(void);                                          /* 0 */
+    int (*fenetre)(char *titre, int large, int haut);              /* 1 */
+    void (*fermer_fenetre)(int f);                                 /* 2 */
+    void (*titre)(int f, char *s);                                 /* 3 */
+    void (*placer)(int f, int x, int y);                           /* 4 */
+    int (*evenement)(int f, struct evt *e);                        /* 5 */
+    void (*images)(int f, int oui);                                /* 6 */
+    void (*montrer)(int f);                                        /* 7 */
+    void (*effacer)(int f, int c);                                 /* 8 */
+    void (*rect)(int f, int x, int y, int l, int h, int c);        /* 9 */
+    void (*ligne)(int f, int x0, int y0, int x1, int y1, int c);   /* 10 */
+    void (*texte)(int f, int x, int y, char *s, int encre, int papier);   /* 11 */
+    void (*copie)(int f, int sx, int sy, int l, int h, int x, int y);     /* 12 */
+    void (*cible)(int f);                                          /* 13 */
+    void (*place)(int n);                                          /* 14 */
+    int (*ms)(void);                                               /* 15 */
+    int (*lancer)(char *nom);                                      /* 16 */
+    void (*quitter)(int code);                                     /* 17 */
+    int (*banque)(int n);                                          /* 18 */
+    int (*ecran_large)(void);                                      /* 19 */
+    int (*ecran_haut)(void);                                       /* 20 */
+    int (*carte)(void);                                            /* 21 */
+    void (*sommets)(int f, int vue_x, int vue_y, int focale);      /* 22 */
+    void (*matrice)(int *m9, int *t3);                             /* 23 */
+    void (*sommet)(int i, int x, int y, int z, int c);             /* 24 */
+    void (*lignes)(int i0, int i1, int i2);                        /* 25 */
+};
+#define NOYAU ((struct noyau *)0x1040)
+
+int version(void);
+int fenetre(char *titre, int large, int haut);
+void fermer_fenetre(int f);
+void titre(int f, char *s);
+void placer(int f, int x, int y);
+int evenement(int f, struct evt *e);
+void images(int f, int oui);
+void montrer(int f);
+void effacer(int f, int c);
+void rect(int f, int x, int y, int l, int h, int c);
+void ligne(int f, int x0, int y0, int x1, int y1, int c);
+void texte(int f, int x, int y, char *s, int encre, int papier);   /* papier -1 : transparent. Sur 16 bits, BLANC
+                                   (0xFFFF) vaut -1 : un papier BLANC est donc transparent ; pour du blanc opaque, BLANC_ */
+enum { BLANC_ = 0xFFDF };          /* presque blanc (31, 62, 31) : un papier blanc qui n'est pas transparent */
+void copie(int f, int sx, int sy, int l, int h, int x, int y);
+void cible(int f);
+void place(int n);
+int ms(void);
+int lancer(char *nom);
+void quitter(int code);
+int banque(int n);
+int ecran_large(void);
+int ecran_haut(void);
+int carte(void);
+void sommets(int f, int vue_x, int vue_y, int focale);
+void matrice(int *m9, int *t3);
+void sommet(int i, int x, int y, int z, int c);
+void lignes(int i0, int i1, int i2);
+int rvb(int r, int v, int b);      /* composantes de 0 à 255 -> RGB565 */
+
+#ifndef IRX_NOYAU
+#include "libirx.c"
+#endif
+#endif

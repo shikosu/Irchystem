@@ -1,0 +1,245 @@
+/* entrees.c : souris, clavier et files d'événements des fenêtres (rapport 05 §8), et ce que fait le
+   gestionnaire de fenêtres d'un appui : activer, passer devant, glisser par le cadre, bouton du menu
+   (FERMER), menu du fond. */
+
+enum { BOUGE_LIBRES = 17 };       /* un BOUGE qui ne remplace pas le dernier n'entre que s'il reste 17 places (§8) */
+
+/* ---- files d'événements : une par fenêtre, 32 places, la plus ancienne d'abord ; seq numérote dans l'ordre ---- */
+unsigned seqg;
+
+void retire(struct fen *w, int i) {
+    w->nev--;
+    for (; i < w->nev; i++) {
+        w->ev[i] = w->ev[i + 1];
+        w->seq[i] = w->seq[i + 1];
+    }
+    if (!w->nev) w->plein = 0;
+}
+
+void file_pleine(int place);      /* noyau.c : le message sur l'UART */
+
+void poste(int f, int type, int x, int y, int b, int t, int m) {
+    struct fen *w;
+    struct evt *e;
+    int i, n;
+    w = fens + f;
+    if (f < 0 || !w->prise) return;
+    n = w->nev;
+    if (type == BOUGE && n && w->ev[n - 1].type == BOUGE && w->ev[n - 1].boutons == b) {
+        e = w->ev + n - 1;         /* remplace le BOUGE en dernier dans la file */
+        e->x = x; e->y = y;
+        w->seq[n - 1] = seqg++;    /* et prend sa place dans l'ordre */
+        return;
+    }
+    if (type == IMAGE) {
+        for (i = 0; i < n; i++) if (w->ev[i].type == IMAGE) return;   /* un seul en attente */
+        if (n == NEVT) return;
+    } else if (type == BOUGE) {
+        if (NEVT - n < BOUGE_LIBRES) return;
+    } else if (n == NEVT) {        /* file pleine : perdu */
+        if (!w->plein) {
+            w->plein = 1;
+            file_pleine(w->place);
+        }
+        return;
+    }
+    w->nev = n + 1;
+    e = w->ev + n;
+    e->type = type; e->f = f; e->x = x; e->y = y; e->boutons = b; e->touche = t; e->mods = m;
+    w->seq[n] = seqg++;
+}
+
+/* Le plus ancien événement de la place p pour la fenêtre f (-1 : toutes ses fenêtres) ; rend sa fenêtre, ou -1. */
+int cherche(int p, int f) {
+    int i, k;
+    struct fen *w;
+    if (f >= 0) return fens[f].prise && fens[f].place == p && fens[f].nev ? f : -1;
+    k = -1;
+    for (i = 0; i < NFEN; i++) {
+        w = fens + i;
+        if (w->prise && w->place == p && w->nev && (k < 0 || (int)(w->seq[0] - fens[k].seq[0]) < 0)) k = i;
+    }
+    return k;
+}
+
+/* ---- l'état de la souris ---- */
+int sx, sy, sb;                    /* derniers SOU_X, SOU_Y, boutons */
+int prise_f = -1;                  /* fenêtre qui a reçu un APPUI : BOUGE et LACHE vont à elle tant qu'un bouton est tenu */
+int glisse_f = -1, glisse_b, gox, goy;   /* fenêtre que l'on glisse par son cadre */
+int menu_appui, mpx, mpy;          /* le menu du fond vient de s'ouvrir par un appui en (mpx, mpy) */
+
+void activer(int f) {
+    if (f == active) return;
+    if (active >= 0) {
+        poste(active, INACTIVE, 0, 0, 0, 0, 0);
+        abime_barre(fens + active);
+    }
+    active = f;
+    if (f >= 0) {
+        poste(f, ACTIVE, 0, 0, 0, 0, 0);
+        abime_barre(fens + f);
+    }
+}
+
+/* Ferme la fenêtre f : la plus en avant des autres prend le clavier. */
+void ferme(int f) {
+    enleve(f);
+    if (prise_f == f) prise_f = -1;
+    if (glisse_f == f) glisse_f = -1;
+    if (active == f) {
+        active = -1;
+        if (nordre) activer(ordre[nordre - 1]);
+    }
+}
+
+void menu_change(int ouvert) {
+    if (menu_ouvert || ouvert) abime(mx, my, ml, mh);
+    menu_ouvert = ouvert;
+    if (ouvert) {
+        mx = px; my = py;
+        menu_place();
+        mchoix = menu_ligne(px, py);
+        abime(mx, my, ml, mh);
+    }
+}
+
+void menu_choisit(int i);          /* noyau.c : lancer ou quitter */
+
+void appui(int bit) {
+    int f, x, y;
+    struct fen *w;
+    if (menu_ouvert) {             /* menu resté ouvert : un appui choisit, ou le ferme sans rien faire */
+        f = menu_ligne(px, py);
+        menu_change(0);
+        menu_appui = 0;
+        if (f >= 0) menu_choisit(f);
+        return;
+    }
+    f = fen_sous(px, py);
+    if (f < 0) {                   /* sur le fond : le bouton droit ouvre le menu des programmes */
+        if (bit != 2) return;
+        menu_change(1);
+        menu_appui = 1;
+        mpx = px; mpy = py;
+        return;
+    }
+    w = fens + f;
+    activer(f);
+    devant(f);
+    x = px - w->x; y = py - w->y;
+    if (dans_zone(w, px, py)) {
+        poste(f, APPUI, x - BORD, y - BARRE, bit, 0, 0);
+        prise_f = f;
+    } else if (x >= 8 && x < 22 && y >= 5 && y < 18) poste(f, FERMER, 0, 0, 0, 0, 0);   /* bouton du menu (C2) */
+    else if (glisse_f < 0) {
+        glisse_f = f; glisse_b = bit;
+        gox = x; goy = y;
+    }
+}
+
+void lache(int bit, int boutons) {
+    int i;
+    struct fen *w;
+    if (menu_ouvert && menu_appui) {
+        menu_appui = 0;
+        if (abs(px - mpx) <= 4 && abs(py - mpy) <= 4) return;     /* un clic : il reste ouvert */
+        i = menu_ligne(px, py);    /* appuyé, glissé, lâché sur une ligne : elle est choisie */
+        menu_change(0);
+        if (i >= 0) menu_choisit(i);
+        return;
+    }
+    if (glisse_f >= 0 && bit == glisse_b) glisse_f = -1;
+    if (prise_f >= 0) {
+        w = fens + prise_f;
+        poste(prise_f, LACHE, px - w->x - BORD, py - w->y - BARRE, bit, 0, 0);
+        if (!boutons) prise_f = -1;
+    }
+}
+
+void bouge(int boutons) {
+    int f, i;
+    struct fen *w;
+    if (glisse_f >= 0) deplace(glisse_f, px - gox, py - goy);
+    if (menu_ouvert) {
+        i = menu_ligne(px, py);
+        if (i != mchoix) { mchoix = i; abime(mx, my, ml, mh); }
+        return;
+    }
+    f = prise_f;
+    if (f < 0) {
+        f = fen_sous(px, py);
+        if (f >= 0 && !dans_zone(fens + f, px, py)) f = -1;
+    }
+    if (f >= 0) {
+        w = fens + f;
+        poste(f, BOUGE, px - w->x - BORD, py - w->y - BARRE, boutons, 0, 0);
+    }
+}
+
+/* Un relevé de la souris : déplacement, boutons tenus, appuis vus depuis le relevé d'avant
+   (SOU_ETAT[6:4] : un bouton appuyé puis lâché entre deux images compte). */
+void souris_releve(int dx, int dy, int b, int ap) {
+    int bit;
+    if (dx || dy) {
+        abime(px, py, CURS_L, CURS_H);
+        px += dx; py += dy;
+        if (px < 0) px = 0;
+        if (py < 0) py = 0;
+        if (px > ECRAN_L - 1) px = ECRAN_L - 1;
+        if (py > ECRAN_H - 1) py = ECRAN_H - 1;
+        abime(px, py, CURS_L, CURS_H);
+        bouge(b);
+    }
+    /* §8 : un APPUI par bouton (gauche, droit, milieu), puis un LACHE par bouton relâché, dans le même ordre */
+    for (bit = 1; bit < 8; bit <<= 1)
+        if (sb & ap & bit) { sb &= ~bit; lache(bit, sb); }   /* tenu, lâché puis appuyé de nouveau : l'ancien appui finit */
+    for (bit = 1; bit < 8; bit <<= 1)
+        if (!(sb & bit) && (b | ap) & bit) { sb |= bit; appui(bit); }
+    for (bit = 1; bit < 8; bit <<= 1)
+        if (sb & ~b & bit) { sb &= ~bit; lache(bit, sb); }   /* (un clic plus court qu'une image : APPUI puis LACHE) */
+}
+
+/* ---- clavier : la table du moniteur (TAB_N et TAB_S, deux caractères par mot) ---- */
+#ifdef IM1
+#define TAB_N ((unsigned *)0x0E9A)
+#define TAB_S ((unsigned *)0x0ECD)
+#else
+unsigned TAB_N[51], TAB_S[51];     /* sur le Mac : remplies par l'essai s'il en a besoin */
+#endif
+/* Le caractère de la touche c (code HID) avec les modificateurs m : la table du moniteur, Maj (bits 1 et 5) pour
+   la seconde ; AltGr, Ctrl, Alt ne changent rien (§8). Touches spéciales : 0x100 + code HID. */
+int car(int c, int m) {
+    unsigned v;
+    if (c >= 0x66 || (c >= 0x39 && c <= 0x53)) return 0x100 + c;   /* F1-F12, flèches, Inser, Suppr... */
+    v = (m & 0x22 ? TAB_S : TAB_N)[c >> 1];
+    v = c & 1 ? v & 255 : v >> 8;
+    return v ? v : 0x100 + c;
+}
+
+void touche_lue(int d) {
+    if (menu_ouvert && (d & 255) == 0x29) {    /* Échap ferme le menu du fond (et ne va à personne) */
+        menu_change(0);
+        menu_appui = 0;
+        return;
+    }
+    if (active >= 0) poste(active, TOUCHE, 0, 0, 0, car(d & 255, d >> 8 & 255), d >> 8 & 255);
+}
+
+#ifdef IM1
+void entrees_debut(void) {
+    sb = SOU_ETAT & 7;
+    sx = SOU_X; sy = SOU_Y;
+    while (KBD_STATUS & 1) KBD_DATA;
+}
+
+void lire_entrees(void) {
+    int e, x, y;
+    e = SOU_ETAT;
+    if (e & SOU_PRETE) {
+        x = SOU_X; y = SOU_Y;
+        souris_releve(x - sx, y - sy, e & 7, e >> 4 & 7);
+        sx = x; sy = y;
+    }
+    while (KBD_STATUS & 1) touche_lue(KBD_DATA);
+}
+#endif

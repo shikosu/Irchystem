@@ -228,3 +228,54 @@ apps/ programmes d'essai de l'étape 5 (au moins : « Carré » qui suit la sour
 | C4 | double tampon (2 × 921 600 mots) | un seul écran (moins de mémoire, mais on verrait les fenêtres se dessiner) |
 | C5 | 16 places de programme, 16 banques chacune | |
 | C6 | l'extension `.IRX` | garder `.IMX` (mais `RUN` du moniteur les lancerait par erreur) |
+
+## 14. Écarts et mesures du noyau v1 (22/12/2026)
+
+Le noyau de `os/` suit la v0.3. Ce qui suit précise ce que le contrat ne disait pas, ou s'en écarte un peu.
+
+**Écarts**
+- **`papier = −1` et `BLANC`** : sur 16 bits, `BLANC` (0xFFFF) vaut −1. Un texte sur papier `BLANC` est donc transparent : sur un fond blanc, cela ne se voit pas. Pour un papier blanc opaque, `irx.h` donne `BLANC_` = 0xFFDF, un blanc à peine plus sombre.
+- **Zone utile neuve** : blanche (`effacer(f, BLANC)` à la création).
+- **Le cadre n'a pas de surface** : il est dessiné directement dans l'écran caché, coupé au rectangle abîmé et sans la zone utile, que la copie de la surface recouvre. L'image est la même que celle de `fenetre()` de `bureau.py`, au pixel près.
+- **Rectangles abîmés** : deux rectangles dont l'union ne coûte pas plus que les deux (en cases de 16 × 16) n'en font qu'un. Les listes de cette image et de l'image d'avant sont fusionnées avant le dessin : une fenêtre glissée se redessine une fois par image, pas quatre.
+- **Bouton du menu** : `FERMER` part à l'appui, pas au lâcher. **Glisser** : par toute partie du cadre hors de la zone utile et du bouton (barre, bords, coins), avec n'importe quel bouton.
+- **Menu du fond** :
+  - un clic droit sans bouger (4 px au plus) le laisse ouvert ;
+  - appuyer, glisser, puis lâcher sur une ligne la choisit aussi ;
+  - les touches autres qu'Échap vont à la fenêtre active pendant qu'il est ouvert.
+- **`DEMARRE.TXT`** :
+  - les lignes vides et celles qui commencent par `#` sont sautées, et les espaces au bout des lignes enlevés ;
+  - le fichier est lu en entier avant le premier lancement (2 048 caractères au plus) ;
+  - un nom de menu fait 24 caractères au plus, un nom de fichier 12.
+- **`evenement(f, e)` sur une fenêtre qui n'est pas (ou plus) à l'appelant** : rend `FERMER` tout de suite, au lieu d'attendre pour toujours. Les fonctions de dessin sur une telle fenêtre ne font rien.
+- **« file pleine »** : le message est écrit une fois par fenêtre, puis à nouveau seulement après que sa file s'est vidée.
+- **`mods` de `TOUCHE`** : l'octet haut de `KBD_DATA`, c'est-à-dire `TOUCHES[7]` au moment de l'appui.
+- **`lancer()`** se sert du flux de lecture du moniteur : un programme ne doit pas l'appeler avec un fichier ouvert en lecture. Le nom du fichier est mis en majuscules pour les messages.
+- **Banques rendues** : la place redevient libre, et le programme suivant de la place reprend ses banques telles quelles (sans remise à zéro).
+- **`cible()` puis `gfx()`** : jusqu'à la fin du tour du programme, le noyau ne suppose plus rien de la cible, de la source ni de la clé de la carte. Il relit `GFX_FREE` avant chacune de ses commandes.
+- **3D** : `sommets()` envoie `SET_VIEW` avec K = 256 et NEAR = 1. Sans `LINE_V` (`carte()` bit 0 à 0), le noyau garde la matrice, la vue et les 256 sommets projetés, avec les calculs exacts du rapport 16 §11.1 sur 32 bits. Il trace par `LINE` comme `LINE_V` (§29). L'image est la même au pixel près, vérifiée sur la carte de l'étape 9 contre celle de l'étape 10.
+- **Fenêtres** : 20 au plus en tout, numérotées de 0 à 19 (la première place libre). Les surfaces sont prises par blocs de 64 mots à partir de 0x202100, avec une liste des blocs libres (48 morceaux), recollés quand on les rend.
+
+**Mesures** (émulateur : `im1rapide` en timing « nouveau », carte de l'étape 10 ; `tests/noyau/scenarios.py`) :
+
+| Ce qui bouge | Carte par image | Mots par image |
+|---|---|---|
+| le pointeur seul, sur le fond | 0,024 ms (au plus 0,041) | 44 |
+| le pointeur seul, sur une fenêtre | 0,019 ms (au plus 0,022) | 40 |
+| « Compteur » animé (240 × 96) | 0,58 ms | 79 |
+| deux « Compteur » animés qui se chevauchent | 1,72 ms | 460 |
+| « Grand » : 520 × 520 redessinée à chaque image | 7,46 ms (au plus 7,50) | 249 |
+| « Grand » glissée en se redessinant | 10,6 ms (au plus 11,0) | 545 |
+| première image (les deux écrans effacés) | 28 ms | 1 208 |
+
+Les plafonds du §7 sont tenus : 2 ms pour le pointeur seul, 16 ms pour une fenêtre de 520 × 520.
+
+**Taille du noyau** : 8 902 mots de code, constantes et données (`0x1000`-`0x32C5`), plus 10 859 mots de variables (jusqu'à `0x5D31`). La pile a donc `0x5D31`-`0x7BFF`, soit 7 886 mots. Le départ (`crt0_noyau.s`) tient sous `0x1040`.
+
+**Vérifications faites** :
+- **Sur le Mac** (`tests/noyau/mac_essai.py`, clang avec `-fsanitize`) : 40 suites au hasard de créations, fermetures, placements, glisser, clics, dessins et pointeur. Après chaque image, l'écran rejoué dans `gfx_model` est égal au pixel près à l'image refaite par `fenetre()` de `bureau.py`. Puis 40 suites de files d'événements, contre un modèle du §8 écrit d'après le contrat.
+- **Dans l'émulateur**, avec le vrai moniteur (`tests/noyau/scenarios.py`) :
+  - créer, activer, glisser, taper, menu du fond, deux programmes animés, fermer par le bouton, « Quitter Irchystem » ;
+  - l'écran est comparé au pixel près à la même référence à 9 étapes du scénario ;
+  - la 3D avec et sans `LINE_V`.
+- **Les bancs indépendants** (`tests/os/scenarios.py`) passent tous.

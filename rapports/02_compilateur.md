@@ -13,7 +13,7 @@
 
 - `cc.c` et `as.c` sont écrits dans le C qu'ils compilent. **Le même source** marche sur le Mac (compilé par `clang`) et sur l'IM-1, avec la même sortie octet pour octet.
 - Sur l'IM-1 : `run cc.imx hello.c`, puis `run as.imx hello.s`. Sur le Mac : `cc hello.c`, `as hello.s`.
-- `cc [-c] [-a] [-t code] [-d variables] [-s depart.s] [-I dossier] prog.c [prog.s]` (`-a` : ancien cœur, ISA v1.1, sans `LWX SWX SLLI SRLI SRAI`) ; `as [-s] [-I dossier] prog.s [prog.imx]` (`-s` : table des étiquettes ; `-I` sur le Mac seulement). Noms de fichiers 8.3 sur l'IM-1.
+- `cc [-c] [-a] [-t code] [-d variables] [-s depart.s] [-I dossier] [-o prog.s] prog.c` (`-a` : ancien cœur, ISA v1.1, sans `LWX SWX SLLI SRLI SRAI` ; un seul `.c` ; la sortie est `prog.s`, ou celle de `-o` ; cc refuse d'écrire sur un de ses fichiers d'entrée) ; `as [-s] [-I dossier] prog.s [prog.imx]` (`-s` : table des étiquettes ; `-I` sur le Mac seulement). Noms de fichiers 8.3 sur l'IM-1.
 - **Écart** : `cc.c` est coupé en plusieurs fichiers inclus (`cclex.c ccexp.c ccgen.c ccopt.c ccreg.c ccsor.c ccdecl.c`) ; `commun.c` (lecture, noms, erreurs, fichiers) sert à `cc` et à `as`.
 - Le texte `.S` reste lisible, avec chaque ligne de C en commentaire (option `-c`).
 - **Preuve finale** : dans l'émulateur, `CC.IMX` et `AS.IMX` se recompilent et donnent des fichiers identiques.
@@ -97,7 +97,7 @@ Coûts **du nouveau cœur** ([rapport 03](03_processeur.md) §1, §1 bis et §3)
 
 **Mesure** : `tests/c/perf/` contient une dizaine de programmes (boucle de copie, crible, tri, Bresenham, projection d'un point 3D, envoi de lignes à la carte graphique…), chacun avec sa version assembleur écrite à la main. Le banc affiche le rapport des cycles. **Objectif : 1,5 fois l'assembleur au plus en moyenne**, sans tricher sur les versions à la main.
 
-**Écart (mesure, v1.2)** : `outils/perf.py` mesure les deux cœurs dans `build/emu`. Ancien cœur : C par `cc -a`, assembleur `nom.s`, `emu -a`. Nouveau cœur v1.2 avec les deux caches : C par `cc`, assembleur `nom_v12.s` quand les cinq instructions y gagnent (`bresenham crc16 crible hachage matrice nombres`), sinon `nom.s`. Rapport C / assembleur, en cycles de `noyau()` :
+**Écart (mesure, v1.2)** : `outils/perf.py` mesure les deux cœurs dans `build/emu`. Ancien cœur : C par `cc -a`, assembleur `nom.s`, `emu -a`. Nouveau cœur v1.2 avec les deux caches : C par `cc`, assembleur `nom_v12.s` quand les cinq instructions y gagnent (`bresenham crc16 crible hachage matrice nombres`), sinon `nom.s`. Rapport C / assembleur, en cycles de `noyau()` (durées des caches mesurées sur le Verilog, contrat 03 v1.2 : ligne absente 10 cycles, SDRAM occupée 5 cycles après une écriture ; les rapports sont les mêmes qu'avec les estimations 12 et 6 d'avant) :
 
 | programme | ancien cœur | nouveau v1.2 | | programme | ancien cœur | nouveau v1.2 |
 |---|---|---|---|---|---|---|
@@ -109,7 +109,7 @@ Coûts **du nouveau cœur** ([rapport 03](03_processeur.md) §1, §1 bis et §3)
 | fibo | 1,05 | 1,04 | | tri | 1,27 | 1,12 |
 | **moyenne** | **1,15** | **1,12** | | | | |
 
-Le même C va 2,6 fois plus vite sur le nouveau cœur que sur l'ancien (1,9 à 3,4 selon le programme). `cc.c` → `cc.s` dans `build/emu` : 764 M cycles sur l'ancien cœur (`CC_A.IMX`, 30 s à 25,2 MHz), 305 M sur le nouveau (12 s), dont 9,4 M pour 787 000 lignes absentes du cache de données.
+Le même C va 2,6 fois plus vite sur le nouveau cœur que sur l'ancien (1,9 à 3,4 selon le programme). `cc.c` → `cc.s` dans `build/emu` : 767 M cycles sur l'ancien cœur (`CC_A.IMX`, 30 s à 25,2 MHz), 304 M sur le nouveau (12 s), dont 7,9 M pour 792 000 lignes absentes du cache de données.
 
 ---
 
@@ -162,4 +162,4 @@ Le même C va 2,6 fois plus vite sur le nouveau cœur que sur l'ancien (1,9 à 3
 3. Tests d'erreur : chaque message sort avec le bon numéro de ligne.
 4. `cc` et `as` compilés par eux-mêmes, dans l'émulateur : fichiers identiques.
 
-**Écart (outils, v1.2)** : `test_cc.py` lance chaque programme deux fois dans `build/emu` (compilé par `cc`, puis par `cc -a` dans `emu -a`), puis la version `-a` avec le vrai moniteur dans `im1emu.py` (ancien cœur) ; `alea.py -a` passe `-a` à `cc` et à `emu` (le test aléatoire se fait sur les deux cœurs) ; `test_isa12.py` compare les cinq instructions de `build/emu` à un modèle Python et vérifie qu'`emu -a` s'arrête dessus ; `test_as.py` compare leur codage à `im1asm.py`. `build/emu` compte les cycles des deux cœurs ; celui du nouveau comprend les deux caches du rapport 03 §3 (lignes de 8 mots, une seule place ; ligne absente 12 cycles ; écriture en SDRAM 1 cycle, puis la SDRAM est occupée 6 cycles), réglables par `-c`.
+**Écart (outils, v1.2)** : `test_cc.py` lance chaque programme deux fois dans `build/emu` (compilé par `cc`, puis par `cc -a` dans `emu -a`), puis la version `-a` avec le vrai moniteur dans `im1emu.py` (ancien cœur) ; `alea.py -a` passe `-a` à `cc` et à `emu` (le test aléatoire se fait sur les deux cœurs) ; `test_isa12.py` compare les cinq instructions de `build/emu` à un modèle Python et vérifie qu'`emu -a` s'arrête dessus ; `test_as.py` compare leur codage à `im1asm.py`. `build/emu` compte les cycles des deux cœurs ; celui du nouveau comprend les deux caches du rapport 03 §3 (lignes de 8 mots, une seule place ; ligne absente 10 cycles ; écriture en SDRAM 1 cycle, puis la SDRAM est occupée 5 cycles : valeurs mesurées sur le Verilog), réglables par `-c`.

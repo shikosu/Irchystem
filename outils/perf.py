@@ -21,7 +21,7 @@ def mesure(nom, asm, ancien):
     open(b + '.c', 'w', encoding='utf-8').write(('#define ASM 1\n' if asm else '') + src)
     inc = ['-I', os.path.join(RACINE, 'lib'), '-I', P]
     a = ['-a'] if ancien else []
-    for c in ([CC, *a, *inc, b + '.c', b + '.s'], [AS, *inc, b + '.s', b + '.imx']):
+    for c in ([CC, *a, *inc, '-o', b + '.s', b + '.c'], [AS, *inc, b + '.s', b + '.imx']):
         r = subprocess.run(c, capture_output=True, text=True)
         if r.returncode: sys.exit(f'{nom} : {r.stdout}{r.stderr}')
     k = ['-c', os.environ['EMU_COUTS']] if 'EMU_COUTS' in os.environ else []

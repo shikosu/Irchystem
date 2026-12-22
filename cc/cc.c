@@ -1,12 +1,13 @@
 /* cc.c : le compilateur C de l'IM-1, écrit dans le C qu'il compile.
 
-   cc [-c] [-a] [-t adresse] [-d adresse] [-s depart.s] [-I dossier] programme.c [sortie.s]
+   cc [-c] [-a] [-t adresse] [-d adresse] [-s depart.s] [-I dossier] [-o sortie.s] programme.c
 
      -c   recopie chaque ligne de C en commentaire
      -a   ancien cœur : ni LWX, SWX, ni SLLI, SRLI, SRAI (ISA v1.1)
      -t   adresse du code (défaut 0x1000)
      -d   adresse des variables, si elles ne suivent pas le code
      -s   fichier de départ (défaut crt0.s)
+     -o   fichier produit (défaut : programme.s) ; un seul programme .c, et cc n'écrit jamais sur un fichier d'entrée
 
    Chemin d'une fonction :
      cclex.c   caractères -> mots du langage ; #define, #include, #ifdef
@@ -186,6 +187,17 @@ int adr(char *s) {
     return nbv;
 }
 
+int memenom(char *a, char *b) {    /* même nom de fichier, sans regarder les majuscules (FAT32) */
+    int x, y;
+    do {
+        x = *a++; y = *b++;
+        if (x >= 'a' && x <= 'z') x -= 32;
+        if (y >= 'a' && y <= 'z') y -= 32;
+        if (x != y) return 0;
+    } while (x);
+    return 1;
+}
+
 int main(int argc, char **argv) {
     int i, c;
     char *a, *sortie, *dep, *org, *dat;
@@ -194,7 +206,10 @@ int main(int argc, char **argv) {
     b1(B_INS);
     for (i = 1; i < argc; i++) {
         c = argv[i][0] == '-' ? argv[i][1] : 0;
-        if (!c) { if (a) sortie = argv[i]; else a = argv[i]; }
+        if (!c) {
+            if (a) { aff("cc : un seul .c (sortie : -o)\n"); return 1; }
+            a = argv[i];
+        }
         else if (c == 'c') comment = 1;
         else if (c == 'a') isa12 = 0;
         else if (i + 1 < argc) {
@@ -202,15 +217,17 @@ int main(int argc, char **argv) {
             if (c == 't') org = argv[i];
             else if (c == 'd') dat = argv[i];
             else if (c == 's') dep = argv[i];
+            else if (c == 'o') sortie = argv[i];
 #ifndef IM1
             else if (c == 'I' && ndos < 9) dossier[ndos++] = argv[i];
             else if (c == 'x') sans = atoi(argv[i]);
 #endif
         }
     }
-    if (!a) { aff("usage : cc [-c] [-t code] [-d variables] programme.c [sortie.s]\n"); return 1; }
+    if (!a) { aff("usage : cc [-c] [-a] [-t code] [-d variables] [-s depart.s] [-o sortie.s] programme.c\n"); return 1; }
     copnom(fnom[0], a, 0);
     if (sortie) copnom(fsor, sortie, 0); else copnom(fsor, a, ".s");
+    if (memenom(fsor, fnom[0]) || memenom(fsor, dep)) { aff(fsor); aff(" : c'est une entree\n"); return 1; }
     if (!ouvrir(fnom[0])) erreur("fichier introuvable");
     if (!creer(fsor)) erreur("ecriture impossible");
     fscree = 1;

@@ -26,7 +26,7 @@ c += ['int main(void) {'] + [f' f{k}();' for k in range(len(DIV))] + [' return 0
 b = os.path.join(BUILD, 'divc')
 open(b + '.c', 'w').write('\n'.join(c) + '\n')
 lib = os.path.join(RACINE, 'lib')
-subprocess.run([CC, '-I', lib, b + '.c', b + '.s'], check=True)
+subprocess.run([CC, '-I', lib, '-o', b + '.s', b + '.c'], check=True)
 subprocess.run([AS, '-I', lib, b + '.s', b + '.imx'], check=True, capture_output=True)
 r = subprocess.run([EMU, '-n', '4000000000', b + '.imx'], capture_output=True, text=True)
 o = r.stdout.split('\n')[:-1]

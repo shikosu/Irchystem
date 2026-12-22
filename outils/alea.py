@@ -517,7 +517,7 @@ def essai(graine, options=()):
     def lance(*a):
         try: return subprocess.run(a, capture_output=True, text=True, timeout=60)
         except subprocess.TimeoutExpired: return subprocess.CompletedProcess(a, 98, '', 'trop long')
-    r = lance(CC, *options, '-I', os.path.join(RACINE, 'lib'), b + '.c', b + '.s')
+    r = lance(CC, *options, '-I', os.path.join(RACINE, 'lib'), '-o', b + '.s', b + '.c')
     if r.returncode == 1 and ('trop longue' in r.stdout or 'trop grande' in r.stdout): return graine, None, r.stdout
     if r.returncode: return graine, False, 'cc : ' + (r.stdout + r.stderr)[:300]
     r = lance(AS, '-I', os.path.join(RACINE, 'lib'), b + '.s', b + '.imx')

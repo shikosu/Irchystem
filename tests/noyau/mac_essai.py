@@ -1,0 +1,318 @@
+#!/usr/bin/env python3
+"""mac_essai.py : essai du noyau sur le Mac (rapport 05 §12.1), sans émulateur.
+
+Le noyau est compilé par clang (tests/noyau/mac_essai.c inclut os/noyau.c sans IM1) avec les vérifications d'adresses
+(-fsanitize) ; des suites d'ordres tirées au hasard (fenêtres créées, fermées, placées, glissées et activées à la souris,
+dessins dans les zones, pointeur) le font travailler ; le journal des commandes de la carte est rejoué dans gfx_model
+(le modèle exact de la carte d'IM-1), et après chaque image l'écran affiché est comparé au pixel près à l'image refaite
+par fenetre() de maquettes/bureau.py, d'après la liste des fenêtres que CE script tient (scenarios.Bureau).
+
+Puis les files d'événements : des suites au hasard de poste/prendre (avec des rafales qui remplissent les files), contre
+un modèle des règles du §8 (v0.2) écrit ici d'après le contrat : chaque événement rendu doit être celui du modèle.
+
+Lancer :  PYTHONDONTWRITEBYTECODE=1 ../IM-1/.venv/bin/python tests/noyau/mac_essai.py [graine] [suites]"""
+import os, random, subprocess, sys
+sys.dont_write_bytecode = True
+ICI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, ICI)
+import numpy as np
+from scenarios import Bureau, reference, png565, BARRE, BORD, RACINE, B
+import gfx_model as gm
+
+PROG = os.path.join(B, 'mac_essai')
+POLICE = gm.load_font(os.path.join(RACINE, 'build', 'im1k', 'font_ref.hex'))
+CURSEUR = ['X           ', 'XX          ', 'X.X         ', 'X..X        ', 'X...X       ', 'X....X      ', 'X.....X     ',
+           'X......X    ', 'X.......X   ', 'X........X  ', 'X.....XXXXX ', 'X..X..X     ', 'X.X X..X    ', 'XX  X..X    ',
+           'X    X..X   ', '     X..X   ', '      XX    ']
+echecs = 0
+
+
+def verifie(nom, ok, info=''):
+    global echecs
+    echecs += not ok
+    if not ok or os.environ.get('BAVARD'):
+        print(('OK    ' if ok else 'ECHEC ') + nom + ('' if ok else '  ' + info), flush=True)
+    return ok
+
+
+def construit():
+    src = [os.path.join(ICI, 'mac_essai.c')] + [os.path.join(RACINE, 'os', n) for n in ('noyau.c', 'fenetres.c', 'entrees.c', 'gpu.c', 'lancer.c', 'mac.h')]
+    if not os.path.exists(PROG) or max(os.path.getmtime(s) for s in src) > os.path.getmtime(PROG):
+        subprocess.run(['clang', '-std=gnu99', '-O1', '-g', '-fsanitize=address,undefined', '-Wall', '-Wno-parentheses', '-Werror',
+                        '-I', os.path.join(RACINE, 'os'), '-I', os.path.join(RACINE, 'lib'), '-o', PROG, src[0]], check=True)
+
+
+class Rejoue:
+    """Le journal du noyau dans gfx_model : l'écran affiché après chaque image."""
+
+    def __init__(self):
+        self.mem = np.zeros(1 << 22, dtype=np.uint16)
+        self.m = gm.Moteur(self.mem)
+        self.vue = 0
+
+    def ligne(self, l):
+        p = l.split()
+        if p[0] == 'P':
+            h, lo, encre, papier = (int(v, 16) for v in p[1:])
+            a = h << 16 | lo
+            img = np.full((256, 128), papier, dtype=np.uint16)
+            for c in range(256):
+                for y in range(16):
+                    o = POLICE[c * 16 + y]
+                    for x in range(8):
+                        if o >> (7 - x) & 1:
+                            img[(c >> 4) * 16 + y, (c & 15) * 8 + x] = encre
+            self.mem[a:a + 128 * 256] = img.reshape(-1)
+        elif p[0] == 'M':
+            a = int(p[1], 16) << 16 | int(p[2], 16)
+            for j, r in enumerate(CURSEUR):
+                for i, ch in enumerate(r):
+                    self.mem[a + 12 * j + i] = {'X': 0xFFFF, '.': 0, ' ': 0xF81F}[ch]
+        elif p[0] == 'C':
+            return True
+        else:
+            w = [int(v, 16) for v in p]
+            self.m.execute(w)
+            if w[0] >> 8 == 0x07:
+                self.vue = w[1] << 16 | w[2]
+        return False
+
+    def ecran(self):
+        return self.mem[self.vue:self.vue + 1280 * 720].reshape(720, 1280).copy()
+
+
+class Noyau:
+    """Le programme mac_essai : on lui écrit des ordres, il répond ; le journal est relu au fur et à mesure."""
+
+    def __init__(self):
+        self.j = os.path.join(B, 'mac_journal.txt')
+        self.p = subprocess.Popen([PROG, self.j], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+        self.r = Rejoue()
+        self.lu = 0
+        self.surf = {}                             # fenêtre -> (adresse de la surface, largeur paire)
+
+    def ordre(self, o, reponse=False):
+        self.p.stdin.write(o + '\n')
+        self.p.stdin.flush()
+        if reponse:
+            return self.p.stdout.readline().split()
+
+    def image(self):
+        """Une composition ; rend l'écran affiché, d'après le journal."""
+        self.ordre('C')
+        r = self.ordre('Q', True)               # attend que l'ordre C soit fait
+        with open(self.j) as f:
+            f.seek(self.lu)
+            while True:
+                l = f.readline()
+                if not l:
+                    break
+                if not l.endswith('\n'):
+                    break
+                self.lu = f.tell()
+                self.r.ligne(l)
+        return r
+
+    def fin(self):
+        self.p.stdin.close()
+        self.p.wait()
+        return self.p.returncode
+
+
+# ---- le modèle du test pour la souris : ce qu'un appui fait (rapport 05 §7, §8 et les choix du noyau, voir Écarts) ----
+def borne(f):
+    f.x = min(max(f.x, 32 - f.W), 1280 - 32)
+    f.y = min(max(f.y, 0), 720 - BARRE)
+
+
+def suite(graine, n=60):
+    rnd = random.Random(graine)
+    no = Noyau()
+    bu = Bureau()
+    ids = {}                                       # numéro du noyau -> Fen du test
+    no.ordre('Q', True)
+    k = 0
+    glisse = None
+    ok = True
+    for pas in range(n):
+        o = rnd.random()
+        vivantes = list(ids)
+        if o < 0.2 and len(ids) < 8:
+            w, h = rnd.choice([(rnd.randint(1, 600), rnd.randint(1, 400)), (rnd.randint(1, 40), rnd.randint(1, 30))])
+            titre = f'F{k}' + 'x' * rnd.randint(0, 12)
+            k += 1
+            r = no.ordre(f'N 0 {w} {h} {titre}', True)
+            f = int(r[1])
+            if f < 0:
+                ok &= verifie(f'{graine}/{pas} : fenetre refusee', False, ' '.join(r))
+                break
+            ids[f] = bu.cree(titre, w, h)
+            no.surf[f] = (int(r[2]), int(r[3]))
+        elif o < 0.3 and vivantes:
+            f = rnd.choice(vivantes)
+            no.ordre(f'X {f}')
+            if glisse is ids[f]:
+                glisse = None
+            bu.ferme(ids.pop(f))
+        elif o < 0.4 and vivantes:
+            f = rnd.choice(vivantes)
+            x, y = rnd.randint(-700, 1400), rnd.randint(-300, 800)
+            no.ordre(f'D {f} {x} {y}')
+            ids[f].x, ids[f].y = x, y
+            borne(ids[f])
+        elif o < 0.55 and vivantes:
+            f = rnd.choice(vivantes)
+            no.ordre(f'R {f} {rnd.randint(-20, 300)} {rnd.randint(-20, 200)} {rnd.randint(1, 200)} {rnd.randint(1, 120)} {rnd.randint(0, 65535)}')
+        elif o < 0.75:                             # le pointeur bouge (avec le bouton s'il est tenu)
+            dx, dy = rnd.randint(-127, 127), rnd.randint(-127, 127)
+            b = 1 if glisse else 0
+            no.ordre(f'S {dx} {dy} {b} 0')
+            bu.px = min(max(bu.px + dx, 0), 1279)
+            bu.py = min(max(bu.py + dy, 0), 719)
+            if glisse:
+                glisse[0].x, glisse[0].y = bu.px - glisse[1], bu.py - glisse[2]
+                borne(glisse[0])
+        elif glisse:                               # on lâche
+            no.ordre('S 0 0 0 0')
+            glisse = None
+        elif vivantes:                             # appui sur une fenêtre (jamais sur le fond : le menu n'est pas dans bureau.py)
+            f = rnd.choice(vivantes)
+            w = ids[f]
+            x, y = rnd.randint(w.x, w.x + w.W - 1), rnd.randint(w.y, w.y + w.H - 1)
+            if not (0 <= x < 1280 and 0 <= y < 720):
+                continue
+            no.ordre(f'S {x - bu.px} {y - bu.py} 0 0')
+            bu.px, bu.py = x, y
+            dessous = bu.sous(x, y)
+            no.ordre('S 0 0 1 1')
+            bu.clic(x, y)
+            lx, ly = x - dessous.x, y - dessous.y
+            dans_zone = BORD <= lx < BORD + dessous.w and BARRE <= ly < BARRE + dessous.h
+            bouton = 8 <= lx < 22 and 5 <= ly < 18
+            if not dans_zone and not bouton:
+                glisse = (dessous, lx, ly)
+            else:
+                no.ordre('S 0 0 0 0')
+        q = no.image()
+        vu = no.r.ecran()
+        att_ordre = [int(v) for v in q[3:3 + int(q[2])]]
+        inv = {id(w): f for f, w in ids.items()}
+        ok &= verifie(f'{graine}/{pas} : ordre', att_ordre == [inv[id(w)] for w in bu.fen], f'{att_ordre} au lieu de {[inv[id(w)] for w in bu.fen]}')
+        ok &= verifie(f'{graine}/{pas} : active', int(q[1]) == (inv[id(bu.active)] if bu.active else -1), f'{q[1]}')
+        ok &= verifie(f'{graine}/{pas} : pointeur', (int(q[-2]), int(q[-1])) == (bu.px, bu.py), f'{q[-2:]} au lieu de {(bu.px, bu.py)}')
+        if not ok:
+            break
+        zones = zones_de(no, ids)
+        att = reference(bu, zones)
+        d = vu != att
+        if d.any():
+            ys, xs = np.nonzero(d)
+            png565(os.path.join(B, 'mac_vu.png'), vu)
+            png565(os.path.join(B, 'mac_attendu.png'), att)
+            ok &= verifie(f'{graine}/{pas} : ecran', False, f'{int(d.sum())} pixels de ({xs.min()}, {ys.min()}) a ({xs.max()}, {ys.max()}) ; '
+                          f'fenetres {[(w.titre, w.x, w.y, w.W, w.H) for w in bu.fen]}')
+            break
+    verifie(f'{graine} : sortie du programme', no.fin() == 0)
+    return ok
+
+
+def zones_de(no, ids):
+    """Contenu des zones utiles : dans la mémoire rejouée, aux adresses que le noyau a données à la création."""
+    z = {}
+    for f, w in ids.items():
+        a, lw = no.surf[f]
+        z[w.titre] = no.r.mem[a:a + lw * w.h].reshape(w.h, lw)
+    return z
+
+
+# ---- files d'événements (§8) ----
+FERMER, IMAGE, BOUGE, APPUI, LACHE, TOUCHE, ACTIVE, INACTIVE = range(1, 9)
+
+
+class Files:
+    """Les files du §8 (v0.2), écrites d'après le contrat : 32 places par fenêtre ; BOUGE remplace le BOUGE en dernier s'il a
+    les mêmes boutons, sinon il n'entre que s'il reste 17 places ; un seul IMAGE ; les autres tant qu'il reste une place."""
+
+    def __init__(self):
+        self.q = {}
+        self.n = 0
+
+    def poste(self, f, t, k, b):
+        q = self.q.setdefault(f, [])
+        self.n += 1
+        if t == BOUGE and q and q[-1][0] == BOUGE and q[-1][2] == b:
+            q[-1] = (BOUGE, k, b, self.n)
+        elif t == IMAGE:
+            if not any(e[0] == IMAGE for e in q) and len(q) < 32:
+                q.append((t, k, b, self.n))
+        elif t == BOUGE:
+            if 32 - len(q) >= 17:
+                q.append((t, k, b, self.n))
+        elif len(q) < 32:
+            q.append((t, k, b, self.n))
+        else:
+            return 'perdu'
+
+    def prend(self, fs):
+        c = [f for f in fs if self.q.get(f)]
+        if not c:
+            return None
+        f = min(c, key=lambda f: self.q[f][0][3])
+        return (f,) + self.q[f].pop(0)[:3]
+
+
+def files(graine, n=400):
+    rnd = random.Random(graine)
+    no = Noyau()
+    fs = [int(no.ordre(f'N {p} 20 20 E{i}', True)[1]) for i, p in enumerate((0, 0, 1))]
+    for p in (0, 1):                               # les ACTIVE / INACTIVE de la création, vidés
+        while no.ordre(f'G {p} -1', True)[1] != '-1':
+            pass
+    mo = Files()
+    k = 0
+    ok = True
+    rafale = 0
+    for pas in range(n):
+        if rafale:                                 # parfois beaucoup d'événements sans rien reprendre (file pleine)
+            rafale -= 1
+        elif rnd.random() < 0.03:
+            rafale = rnd.randint(10, 45)
+        f = rnd.choice(fs)
+        if rafale or rnd.random() < 0.6:
+            t = rnd.choice([BOUGE] * 5 + [IMAGE] * 3 + [TOUCHE, APPUI, LACHE, FERMER, ACTIVE, INACTIVE])
+            b = rnd.choice([0, 0, 1])
+            k += 1
+            no.ordre(f'E {f} {t} {k} {pas} {b}')
+            mo.poste(f, t, k, b)
+        else:
+            p = 0 if f != fs[2] else 1
+            g = rnd.choice([-1, f])
+            r = no.ordre(f'G {p} {g}', True)
+            mine = fs[:2] if p == 0 else fs[2:]
+            att = mo.prend([x for x in mine if g in (-1, x)])
+            vu = None if r[1] == '-1' else (int(r[1]), int(r[2]), int(r[3]), int(r[5]))
+            ok &= verifie(f'files {graine}/{pas} : evenement', vu == att, f'{vu} au lieu de {att}')
+        if not ok:
+            break
+    verifie(f'files {graine} : sortie du programme', no.fin() == 0)
+    return ok
+
+
+def principal():
+    construit()
+    graine = int(sys.argv[1]) if len(sys.argv) > 1 else 1
+    n = int(sys.argv[2]) if len(sys.argv) > 2 else 20
+    bons = 0
+    for g in range(graine, graine + n):
+        bons += suite(g)
+    print(f'fenetres : {bons} suites sur {n} au pixel pres')
+    bons = 0
+    for g in range(graine, graine + n):
+        bons += files(g)
+    print(f'files d\'evenements : {bons} suites sur {n}')
+    print('ECHECS :', echecs)
+    return echecs
+
+
+if __name__ == '__main__':
+    sys.exit(principal() != 0)

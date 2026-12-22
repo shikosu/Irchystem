@@ -33,7 +33,7 @@ static uint16_t mem[65536], r[8], bank[2] = {0, 1};
 static uint16_t *sd;
 static uint64_t cyc, cyn, ins, maxi = 4000000000ull;
 static uint64_t prof[65536];
-static int K[9] = {1, 1, 1, 1, 3, 18, 1, 12, 6};
+static int K[9] = {1, 1, 1, 1, 3, 18, 1, 10, 5};   /* LIGNE 10, ECR 5 : mesurés sur le Verilog (contrat 03 v1.2) */
 enum { ALU, SAUT, PRIS, SW_, LW_, DIV_, DIV0, LIGNE, ECR };
 static int ancien;                   /* -a : ISA v1.1 seulement */
 static uint32_t itag[256], dtag[128];/* caches : numéro de ligne réelle + 1, 0 = vide */
@@ -184,8 +184,14 @@ int main(int argc, char **argv) {
         a++;
     }
     fclose(f);
+    /* La ligne que le moniteur aurait reçue : « run nom.imx arguments » (le nom sans son dossier, comme sur la carte SD).
+       Coupée à la taille de lg : un chemin long ne doit pas déborder (snprintf rend la longueur voulue, pas écrite). */
     n = snprintf(lg, sizeof lg, "run");
-    for (; i < argc; i++) n += snprintf(lg + n, sizeof lg - n, " %s", strrchr(argv[i], '/') && !strstr(argv[i], "imx") ? argv[i] : argv[i]);
+    for (int p = i; i < argc && n < (int)sizeof lg - 1; i++) {
+        char *s = argv[i], *b = i == p && strrchr(s, '/') ? strrchr(s, '/') + 1 : s;
+        n += snprintf(lg + n, sizeof lg - n, " %s", b);
+    }
+    if (n > (int)sizeof lg - 1) n = sizeof lg - 1;
     for (n = 0; lg[n]; n++) mem[0x0F10 + n] = lg[n];
     mem[0x0F10 + n] = 0;
     r[1] = 0x1111; r[2] = 0x2222; r[3] = 0x3333; r[4] = 0x4444; r[5] = 0x5555; r[6] = 0x7FE0; r[7] = 0x0FFF;

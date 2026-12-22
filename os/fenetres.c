@@ -1,0 +1,357 @@
+/* fenetres.c : les fenêtres d'Irchystem (rapport 05 §7) : liste et ordre, cadres, rectangles abîmés,
+   composition de l'écran caché, menu du fond. Aucun accès direct à la carte : tout passe par gpu.c.
+
+   Le cadre est exactement celui de fenetre() dans maquettes/bureau.py, dessiné directement à l'écran
+   et coupé au rectangle que l'on recompose (au lieu d'une surface à lui : même image, moins de mémoire). */
+
+enum { BARRE = 22, BORD = 5, NFEN = 20, NEVT = 32, NDMG = 24, NTITRE = 40 };
+enum { GRIS_ = 0xCE79, CLAIR_ = 0xFFFF, SOMBRE_ = 0x6B6D, FOND_ = 0x4518 };
+
+struct fen {
+    int prise;                     /* 0 = place libre */
+    int place;                     /* programme qui l'a créée */
+    int x, y;                      /* coin haut gauche du cadre à l'écran */
+    int w, h;                      /* zone utile demandée */
+    int W, H;                      /* cadre */
+    struct surface s;              /* zone utile (largeur paire) */
+    char titre[NTITRE + 1];
+    int images;                    /* 1 : un IMAGE à chaque image */
+    int nev;                       /* événements en attente (32 places, §8), le plus ancien d'abord */
+    int plein;                     /* « file pleine » déjà écrit sur l'UART (jusqu'à ce que la file se vide) */
+    struct evt ev[NEVT];
+    unsigned seq[NEVT];
+};
+struct fen fens[NFEN];
+void coin(int x, int y);
+void copie_titre(struct fen *w, char *s);
+int ordre[NFEN], nordre;           /* du fond vers l'avant */
+int active = -1;                   /* fenêtre qui a le clavier */
+int casx = 40, casy = 40;          /* prochaine place en cascade */
+
+/* ---- rectangles abîmés : ceux de cette image (liste dcur), ceux de l'image d'avant (l'autre : double
+   tampon), et la liste 2 que compose() dessine (les deux, fusionnées) ---- */
+int dx0[3][NDMG], dy0[3][NDMG], dx1[3][NDMG], dy1[3][NDMG], ndmg[3];
+int dcur;                          /* liste de l'image en cours */
+
+int blocs(int x0, int y0, int x1, int y1) { return (x1 - x0 + 15 >> 4) * (y1 - y0 + 15 >> 4); }   /* aire en cases de 16 x 16 */
+
+/* Ajoute (x, y) - (x1, y1) à la liste k. Deux rectangles dont l'union ne coûte pas plus que les deux
+   (en cases de 16 x 16) n'en font qu'un : un rectangle dans un autre, le pointeur ou une fenêtre qui
+   bouge un peu. */
+void ajoute(int k, int x, int y, int x1, int y1) {
+    int i, n, a, b, c, d;
+    n = ndmg[k];
+    i = 0;
+    while (i < n) {
+        a = x < dx0[k][i] ? x : dx0[k][i];
+        b = y < dy0[k][i] ? y : dy0[k][i];
+        c = x1 > dx1[k][i] ? x1 : dx1[k][i];
+        d = y1 > dy1[k][i] ? y1 : dy1[k][i];
+        if (blocs(a, b, c, d) <= blocs(x, y, x1, y1) + blocs(dx0[k][i], dy0[k][i], dx1[k][i], dy1[k][i])) {
+            x = a; y = b; x1 = c; y1 = d;          /* on fusionne, et on recommence : il a grandi */
+            n--;
+            dx0[k][i] = dx0[k][n]; dy0[k][i] = dy0[k][n]; dx1[k][i] = dx1[k][n]; dy1[k][i] = dy1[k][n];
+            i = 0;
+        } else i++;
+    }
+    if (n == NDMG) {               /* liste pleine : le dernier grandit */
+        n--;
+        if (dx0[k][n] < x) x = dx0[k][n];
+        if (dy0[k][n] < y) y = dy0[k][n];
+        if (dx1[k][n] > x1) x1 = dx1[k][n];
+        if (dy1[k][n] > y1) y1 = dy1[k][n];
+    }
+    dx0[k][n] = x; dy0[k][n] = y; dx1[k][n] = x1; dy1[k][n] = y1;
+    ndmg[k] = n + 1;
+}
+
+void abime(int x, int y, int l, int h) {
+    int x1, y1;
+    x1 = x + l; y1 = y + h;
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    if (x1 > ECRAN_L) x1 = ECRAN_L;
+    if (y1 > ECRAN_H) y1 = ECRAN_H;
+    if (x < x1 && y < y1) ajoute(dcur, x, y, x1, y1);
+}
+
+void abime_cadre(struct fen *w) { abime(w->x, w->y, w->W, w->H); }
+void abime_barre(struct fen *w) { abime(w->x, w->y, w->W, BARRE); }
+void abime_zone(struct fen *w) { abime(w->x + BORD, w->y + BARRE, w->s.large, w->h); }
+
+/* ---- dessin coupé au rectangle (kx0, ky0) - (kx1, ky1) de l'écran ---- */
+int kx0, ky0, kx1, ky1;
+int ox, oy;                        /* origine de ce que l'on dessine (coin du cadre) */
+
+void krect(int x, int y, int l, int h, int c) {
+    int x1, y1;
+    x += ox; y += oy;
+    x1 = x + l; y1 = y + h;
+    if (x < kx0) x = kx0;
+    if (y < ky0) y = ky0;
+    if (x1 > kx1) x1 = kx1;
+    if (y1 > ky1) y1 = ky1;
+    if (x < x1 && y < y1) grect(x, y, x1 - x, y1 - y, c);
+}
+
+void kblit(int cle, int sx, int sy, int l, int h, int x, int y) {   /* la source est déjà choisie */
+    int x1, y1;
+    x += ox; y += oy;
+    x1 = x + l; y1 = y + h;
+    if (x < kx0) { sx += kx0 - x; x = kx0; }
+    if (y < ky0) { sy += ky0 - y; y = ky0; }
+    if (x1 > kx1) x1 = kx1;
+    if (y1 > ky1) y1 = ky1;
+    if (x < x1 && y < y1) gblit(cle, sx, sy, x1 - x, y1 - y, x, y);
+}
+
+void ktexte(int x, int y, char *s, int n, struct surface *pol) {   /* n caractères au plus, sur fond transparent */
+    int c;
+    gsource(pol);
+    gcle(CLE);
+    while (n-- > 0 && (c = *s++ & 255)) {
+        kblit(1, (c & 15) << 3, c & 0xF0, 8, 16, x, y);
+        x += 8;
+    }
+}
+
+/* Comme krect, sans la zone utile (zx0, zy0) - (zx1, zy1) que la copie de la surface recouvrira :
+   même image, bien moins de pixels. */
+int zx0, zy0, zx1, zy1;
+void khors(int x, int y, int l, int h, int c) {
+    int x1, y1, a, b;
+    x1 = x + l; y1 = y + h;
+    if (x >= zx1 || x1 <= zx0 || y >= zy1 || y1 <= zy0) { krect(x, y, l, h, c); return; }
+    if (y < zy0) krect(x, y, l, zy0 - y, c);          /* bandes du haut et du bas, toute la largeur */
+    if (y1 > zy1) krect(x, zy1, l, y1 - zy1, c);
+    a = y > zy0 ? y : zy0;         /* côtés, à la hauteur de la zone */
+    b = y1 < zy1 ? y1 : zy1;
+    if (x < zx0) krect(x, a, zx0 - x, b - a, c);
+    if (x1 > zx1) krect(zx1, a, x1 - zx1, b - a, c);
+}
+
+int coupe(int x, int y, int l, int h) {      /* resserre le rectangle de dessin ; 0 = rien à dessiner */
+    if (kx0 < x) kx0 = x;
+    if (ky0 < y) ky0 = y;
+    if (kx1 > x + l) kx1 = x + l;
+    if (ky1 > y + h) ky1 = y + h;
+    return kx0 < kx1 && ky0 < ky1;
+}
+
+/* Le cadre et la zone utile de w, dans le rectangle de dessin : fenetre() de bureau.py. */
+void dessine_fen(struct fen *w) {
+    int W, H, i, n, x;
+    if (!coupe(w->x, w->y, w->W, w->H)) return;
+    ox = w->x; oy = w->y;
+    W = w->W; H = w->H;
+    if (kx0 < ox + BORD || ky0 < oy + BARRE || kx1 > ox + BORD + w->s.large || ky1 > oy + BARRE + w->h) {
+        zx0 = BORD; zy0 = BARRE; zx1 = BORD + w->s.large; zy1 = BARRE + w->h;
+        khors(0, 0, W, H, 0);
+        khors(1, 1, W - 2, H - 2, GRIS_);
+        krect(1, 1, W - 2, 1, CLAIR_);
+        krect(1, 1, 1, H - 2, CLAIR_);
+        coin(1, 1); coin(W - 13, 1); coin(1, H - 13); coin(W - 13, H - 13);
+        krect(4, 4, W - 8, BARRE - 5, GRIS_);
+        krect(8, 5, 14, 13, SOMBRE_);
+        krect(8, 5, 13, 12, CLAIR_);
+        krect(9, 6, 12, 11, GRIS_);
+        for (i = 0; i < 4; i++) krect(11 + i, 9 + i, 8 - 2 * i, 1, SOMBRE_);
+        n = strlen(w->titre);
+        x = W - 8 * n >> 1;                             /* (W - 8 n) // 2 : >> arrondit vers le bas */
+        if (8 * n > W - 36) {      /* trop long (§7 bis) : ce qui tient entre x = 23, après le bouton, et le coin (x < W - 13) */
+            n = W < 36 ? 0 : (W - 36) >> 3;
+            x = 23;
+        }
+        ktexte(x, 3, w->titre, n, gpol);
+        if (w == fens + active) ktexte(x + 1, 3, w->titre, n, gpol);   /* gras : deux copies */
+        khors(BORD - 1, BARRE - 1, w->w + 2, w->h + 2, 0);
+    }
+    gsource(&w->s);
+    kblit(0, 0, 0, w->s.large, w->h, BORD, BARRE);
+}
+
+void coin(int x, int y) {          /* un coin de redimensionnement */
+    krect(x, y, 12, 1, 0);
+    krect(x, y + 11, 12, 1, 0);
+    krect(x, y, 1, 12, 0);
+    krect(x + 11, y, 1, 12, 0);
+}
+
+/* ---- le menu du fond (§7 bis) : une ligne par programme de DEMARRE.TXT, puis « Quitter Irchystem » ---- */
+enum { NMENU = 17, MLIGNE = 18, NOMMENU = 24 };   /* 16 programmes au plus (§7 bis), puis « Quitter Irchystem » */
+int menu_ouvert, mx, my, ml, mh, mnb, mchoix = -1;
+char *mtextes[NMENU];
+
+void menu_place(void) {
+    int i, n;
+    ml = 0;
+    for (i = 0; i < mnb; i++) {
+        n = 8 * strlen(mtextes[i]) + 16;
+        if (n > ml) ml = n;
+    }
+    mh = 4 + MLIGNE * mnb + 4;
+    if (mx + ml > ECRAN_L) mx = ECRAN_L - ml;
+    if (my + mh > ECRAN_H) my = ECRAN_H - mh;
+    if (mx < 0) mx = 0;
+    if (my < 0) my = 0;
+}
+
+void dessine_menu(void) {
+    int i;
+    if (!coupe(mx, my, ml, mh)) return;
+    ox = mx; oy = my;
+    krect(0, 0, ml, mh, 0);
+    krect(1, 1, ml - 2, mh - 2, GRIS_);
+    krect(1, 1, ml - 2, 1, CLAIR_);
+    krect(1, 1, 1, mh - 2, CLAIR_);
+    for (i = 0; i < mnb; i++) {
+        if (i == mchoix) {
+            krect(4, 4 + MLIGNE * i, ml - 8, MLIGNE, SOMBRE_);
+            ktexte(8, 5 + MLIGNE * i, mtextes[i], NOMMENU, gpol + 1);
+        } else ktexte(8, 5 + MLIGNE * i, mtextes[i], NOMMENU, gpol);
+    }
+}
+
+int menu_ligne(int x, int y) {     /* ligne du menu sous (x, y), ou -1 */
+    if (x < mx + 4 || x >= mx + ml - 4) return -1;
+    y -= my + 4;
+    if (y < 0 || y >= MLIGNE * mnb) return -1;
+    return y / MLIGNE;
+}
+
+/* ---- composition ---- */
+int px, py;                        /* le pointeur */
+
+void dessine_rect(int x0, int y0, int x1, int y1) {
+    int i, k;
+    struct fen *w;
+    k = -1;                        /* la fenêtre la plus en avant qui couvre tout le rectangle */
+    for (i = nordre - 1; i >= 0 && k < 0; i--) {
+        w = fens + ordre[i];
+        if (w->x <= x0 && w->y <= y0 && w->x + w->W >= x1 && w->y + w->H >= y1) k = i;
+    }
+    if (k < 0) {
+        grect(x0, y0, x1 - x0, y1 - y0, FOND_);
+        k = 0;
+    }
+    for (i = k; i < nordre; i++) {
+        kx0 = x0; ky0 = y0; kx1 = x1; ky1 = y1;
+        dessine_fen(fens + ordre[i]);
+    }
+    if (menu_ouvert) {
+        kx0 = x0; ky0 = y0; kx1 = x1; ky1 = y1;
+        dessine_menu();
+    }
+    kx0 = x0; ky0 = y0; kx1 = x1; ky1 = y1;
+    ox = oy = 0;
+    gsource(&gcurs);
+    gcle(CLE);
+    kblit(1, 0, 0, CURS_L, CURS_H, px, py);
+}
+
+/* Recompose l'écran caché et le montre ; rend 0 s'il n'y avait rien à refaire. L'écran caché a manqué
+   les rectangles de l'image d'avant (dessinés dans l'autre) : on refait les deux listes, fusionnées. */
+int compose(void) {
+    int a, i;
+    a = dcur ^ 1;
+    if (!ndmg[0] && !ndmg[1]) return 0;
+    ndmg[2] = 0;
+    for (i = 0; i < ndmg[dcur]; i++) ajoute(2, dx0[dcur][i], dy0[dcur][i], dx1[dcur][i], dy1[dcur][i]);
+    for (i = 0; i < ndmg[a]; i++) ajoute(2, dx0[a][i], dy0[a][i], dx1[a][i], dy1[a][i]);
+    gcible(gcache());
+    for (i = 0; i < ndmg[2]; i++) dessine_rect(dx0[2][i], dy0[2][i], dx1[2][i], dy1[2][i]);
+    gechange();
+    dcur = a;                      /* la liste courante devient celle d'avant, l'autre repart à vide */
+    ndmg[a] = 0;
+    return 1;
+}
+
+/* ---- la liste des fenêtres ---- */
+int fen_sous(int x, int y) {       /* fenêtre la plus en avant sous (x, y), ou -1 */
+    int i;
+    struct fen *w;
+    for (i = nordre - 1; i >= 0; i--) {
+        w = fens + ordre[i];
+        if (x >= w->x && y >= w->y && x < w->x + w->W && y < w->y + w->H) return ordre[i];
+    }
+    return -1;
+}
+
+int dans_zone(struct fen *w, int x, int y) {
+    x -= w->x + BORD;
+    y -= w->y + BARRE;
+    return x >= 0 && y >= 0 && x < w->w && y < w->h;
+}
+
+void devant(int f) {               /* passe devant les autres */
+    int i;
+    if (nordre && ordre[nordre - 1] == f) return;
+    for (i = 0; ordre[i] != f; i++) ;
+    for (; i < nordre - 1; i++) ordre[i] = ordre[i + 1];
+    ordre[i] = f;
+    abime_cadre(fens + f);
+}
+
+void borne(struct fen *w) {        /* au moins 32 pixels de la barre restent à l'écran */
+    if (w->x > ECRAN_L - 32) w->x = ECRAN_L - 32;
+    if (w->x < 32 - w->W) w->x = 32 - w->W;
+    if (w->y > ECRAN_H - BARRE) w->y = ECRAN_H - BARRE;
+    if (w->y < 0) w->y = 0;
+}
+
+void deplace(int f, int x, int y) {
+    struct fen *w;
+    w = fens + f;
+    abime_cadre(w);
+    w->x = x;
+    w->y = y;
+    borne(w);
+    abime_cadre(w);
+}
+
+/* Nouvelle fenêtre : rend son numéro, ou -1. */
+int nouvelle(int place, char *titre, int l, int h) {
+    int f;
+    struct fen *w;
+    if (l < 1 || h < 1 || l > ECRAN_L - 2 * BORD - 1 || h > ECRAN_H - BARRE - BORD) return -1;
+    for (f = 0; f < NFEN && fens[f].prise; f++) ;
+    if (f == NFEN) return -1;
+    w = fens + f;
+    if (!gsurface(&w->s, l, h)) return -1;
+    w->prise = 1;
+    w->place = place;
+    w->w = l; w->h = h;
+    w->W = (l + 2 * BORD + 1) & -2;
+    w->H = h + BARRE + BORD;
+    copie_titre(w, titre);
+    w->images = 0;
+    w->nev = 0;
+    if (casx + w->W > ECRAN_L || casy + w->H > ECRAN_H) casx = casy = 40;
+    w->x = casx; w->y = casy;
+    casx += 24; casy += 24;
+    gcible(&w->s);
+    gefface(0xFFFF);               /* zone utile neuve : blanche */
+    ordre[nordre++] = f;
+    abime_cadre(w);
+    return f;
+}
+
+void copie_titre(struct fen *w, char *s) {
+    int i;
+    for (i = 0; i < NTITRE && s[i]; i++) w->titre[i] = s[i] & 255;
+    w->titre[i] = 0;
+}
+
+void enleve(int f) {               /* ferme la fenêtre f (sans prévenir son programme) */
+    int i;
+    struct fen *w;
+    w = fens + f;
+    if (!w->prise) return;
+    abime_cadre(w);
+    grend(&w->s);
+    w->prise = 0;
+    w->nev = 0;
+    for (i = 0; ordre[i] != f; i++) ;
+    nordre--;
+    for (; i < nordre; i++) ordre[i] = ordre[i + 1];
+}
