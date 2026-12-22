@@ -2,7 +2,10 @@
 
 Pendant la nuit, j'ai dû trancher 16 points pour avancer. Ils sont dans les contrats 05 (§13), 06 (§8) et 07 (§6). Pour chacun, tu as ici ce qu'il fait gagner, ce qu'il coûte, et mon conseil. Réponds point par point quand tu veux. Un « ok » garde le choix ; sinon, dis lequel tu préfères.
 
-**Ce qui est déjà décidé :** L6 (le module de Lune garde ses 25 px, le 22/12).
+**Décidé par Téo le 22/12/2026 :**
+- C2 et C3 sont changés : un petit menu « Mettre en arrière », « Fermer » sur le bouton de la fenêtre, et les autres `.IRX` de la carte dans le menu du fond (contrat 05 v0.7) ;
+- L6 : le module de Lune garde ses 25 px ;
+- tous les autres choix sont gardés, comme conseillé.
 
 ---
 

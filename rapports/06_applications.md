@@ -1,6 +1,6 @@
 # Irchystem — Rapport 06 : les applications (Terminal, Horloge, Vague, Bureaux) et le démarrage
 
-> Contrat de l'étape 6. Statut : **v0.3 — 22/12/2026, écrit pendant la nuit, à valider par Téo** (choix au §8). v0.2 : onze points flous tranchés (§1 bis, §3, §4, §6, §7), d'après les bancs écrits sans lire le code. v0.3 : n'importe quelle touche annule le démarrage automatique (§7).
+> Contrat de l'étape 6. Statut : **v0.3 — 22/12/2026, écrit pendant la nuit ; choix du §8 validés par Téo le 22/12**. v0.2 : onze points flous tranchés (§1 bis, §3, §4, §6, §7), d'après les bancs écrits sans lire le code. v0.3 : n'importe quelle touche annule le démarrage automatique (§7).
 > Fini quand : **l'écran ressemble à la [maquette](../maquettes/bureau_1280x720.png)**, et l'on compile un programme C depuis le Terminal puis on le lance.
 > S'appuie sur le [rapport 05](05_noyau_et_fenetres.md) : même table, numéros à la suite.
 
@@ -100,7 +100,7 @@ Le moniteur est en ROM dans le bitstream de la carte CPU, qu'on refait de toute 
 - `DEMARRE.TXT` de la maquette : `Bureaux=BUREAUX.IRX`, `Horloge=HORLOGE.IRX`, `Terminal=TERMINAL.IRX`, `Vague=VAGUE.IRX`.
 - Ce changement touche le moniteur d'IM-1 (`mk_monitor_uart.py` ou l'extension `0x9000`) : il passe par la suite complète d'IM-1 avant d'aller sur la carte.
 
-## 8. Choix faits sans Téo (à valider)
+## 8. Choix faits sans Téo (validés le 22/12/2026, voir [choix_pour_contre.md](choix_pour_contre.md))
 
 | # | Choix | Autre possibilité |
 |---|---|---|

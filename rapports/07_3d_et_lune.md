@@ -1,6 +1,6 @@
 # Irchystem — Rapport 07 : la bibliothèque 3D en C, et Lune
 
-> Contrat de l'étape 7. Statut : **v0.4 — 22/12/2026, écrit pendant la nuit, à valider par Téo** (choix au §6). v0.2 : conventions exactes (repère, matrices, caméra, `LINE_V`), deux fonctions du noyau pour les touches et les boutons tenus, règles de Lune chiffrées, d'après les bancs écrits sans lire le code. v0.3 : pas de jeu au temps réel (Lune ne ralentit plus à côté de Vague), plafond en haut, taille du module à trancher (L6). v0.4 : une seconde sans relance après la fin d'une partie.
+> Contrat de l'étape 7. Statut : **v0.4 — 22/12/2026, écrit pendant la nuit ; choix du §6 validés par Téo le 22/12**. v0.2 : conventions exactes (repère, matrices, caméra, `LINE_V`), deux fonctions du noyau pour les touches et les boutons tenus, règles de Lune chiffrées, d'après les bancs écrits sans lire le code. v0.3 : pas de jeu au temps réel (Lune ne ralentit plus à côté de Vague), plafond en haut, taille du module à trancher (L6). v0.4 : une seconde sans relance après la fin d'une partie.
 > Fini quand : **un nouvel objet 3D s'ajoute en quelques lignes de C**, et l'on pose le module de Lune à la souris ou au clavier.
 
 ---
@@ -108,7 +108,7 @@ Dans l'émulateur, nouveau cœur et carte de l'étape 10 :
 - Dans l'émulateur : l'image d'un cube vu sous 8 angles, comparée au pixel près à `gfx_model.py` qui reçoit les mêmes commandes ; Lune jouée par script (descente libre → « Écrasé » au bout de 30 s ± 1 s ; descente pilotée → posé, score).
 - Bancs écrits par quelqu'un qui n'a pas lu le code, comme aux rapports 05 et 06.
 
-## 6. Choix faits sans Téo (à valider)
+## 6. Choix faits sans Téo (validés le 22/12/2026, voir [choix_pour_contre.md](choix_pour_contre.md))
 
 | # | Choix | Autre possibilité |
 |---|---|---|
