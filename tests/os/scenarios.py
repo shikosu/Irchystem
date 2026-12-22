@@ -660,6 +660,33 @@ def S07_menu_fond(noyau):
     return e
 
 
+def S07b_menu_25_lignes(noyau):
+    """DEMARRE.TXT de 30 lignes : le menu n'en prend que les 16 premières (plus « Quitter Irchystem ») : comme les 16 places."""
+    lignes = ['L%02d=ABSENT.IRX' % k for k in range(1, 31)]
+    e = Essai('S07b_menu_25', noyau, lignes)
+    try:
+        e.banc.souris(0, 0, 0)
+        e.banc.images(1)
+        e.banc.demarrer(max_images=900)
+    except TimeoutError as ex:
+        e.ok('le noyau démarre avec un DEMARRE.TXT de 30 lignes dont les fichiers manquent', False, str(ex)[:300])
+        return e
+    e.ok('le noyau démarre avec un DEMARRE.TXT de 30 lignes dont les fichiers manquent', True)
+    e.banc.images(30)
+    e.p = e.pointeur_mesure()
+    e.vers(100, 40)
+    e.banc.images(2)
+    e.banc.clic(2)
+    e.banc.images(8)
+    trouves = {}
+    for lib in ('L01', 'L12', 'L16', 'L17', 'L30', 'Quitter Irchystem'):
+        trouves[lib] = e.chercher_texte(lib)
+    e.ok('§7 bis : le menu montre L01, L12 et L16', all(trouves[k] for k in ('L01', 'L12', 'L16')), str({k: bool(v) for k, v in trouves.items()}))
+    e.ok('§7 bis : il ne montre ni L17 ni L30 (16 lignes au plus, comme les 16 places)', not trouves['L17'] and not trouves['L30'], str({k: bool(v) for k, v in trouves.items()}))
+    e.ok('… puis « Quitter Irchystem » en dernier', bool(trouves['Quitter Irchystem']) and trouves['L16'] and trouves['Quitter Irchystem'][0][1] > trouves['L16'][0][1], str(trouves))
+    return e
+
+
 def S08_deux_animes(noyau):
     """Deux programmes animés par IMAGE en même temps dans leurs fenêtres."""
     e = Essai('S08_deux_animes', noyau, ['ANIM.IRX', 'ANIM2.IRX'])
@@ -821,8 +848,17 @@ def S09_souris_evenements(noyau):
     e.banc.souris(0, 0, 0)
     e.banc.images(4)
     ev = e.evts('ECHO', m)
-    ap = sorted(t[4] for t in ev if t[0] == 4)
-    e.note('gauche puis droit dans la même image (rapports 1, 3, 0) : APPUI avec boutons %s, LACHE %s' % (ap, sorted(t[4] for t in ev if t[0] == 5)))
+    e.ok('§8 (v0.3) : gauche puis droit dans la même image : APPUI gauche, APPUI droit, puis LACHE gauche, LACHE droit',
+         [(t[0], t[4]) for t in ev if t[0] in (4, 5)] == [(4, 1), (4, 2), (5, 1), (5, 2)], str([(t[0], t[4]) for t in ev]))
+    m = e.marque()
+    e.banc.souris(0, 0, 4)
+    e.banc.souris(0, 0, 6)
+    e.banc.souris(0, 0, 7)
+    e.banc.souris(0, 0, 0)
+    e.banc.images(4)
+    ev = e.evts('ECHO', m)
+    e.ok('§8 (v0.3) : trois boutons dans la même image : APPUI gauche, droit, milieu, puis LACHE dans le même ordre',
+         [(t[0], t[4]) for t in ev if t[0] in (4, 5)] == [(4, 1), (4, 2), (4, 4), (5, 1), (5, 2), (5, 4)], str([(t[0], t[4]) for t in ev]))
     # sur le cadre (hors zone utile) pas de BOUGE
     m = e.marque()
     e.vers(a.x + 2, a.y + 3)
@@ -881,7 +917,7 @@ def S10_clavier(noyau):
     ev, _ = tape(BA.hid_lettre('a'), (0xE5,))
     e.ok('§8 : Maj droite + a : touche 65, mods 0x20', [t[5:] for t in ev] == [(65, 0x20)], str(ev))
     ev, _ = tape(BA.hid_lettre('e'), (0xE6,))
-    e.note('AltGr + e : touche=%s mods=%s (table AltGr du moniteur)' % (ev[0][5] if ev else None, ev[0][6] if ev else None))
+    e.ok('§8 (v0.3) : AltGr + e (sans caractère AltGr) : touche 101, mods 64', [t[5:] for t in ev] == [(101, 64)], str(ev))
     # ordre de frappe
     mm = e.marque()
     for c in 'bonjour':
@@ -1286,7 +1322,7 @@ def S17b_quitter_sourd(noyau):
     e.ok('§9 : SOURD a reçu FERMER et l\'a ignoré', any(x[0] == 'SOURD' and x[1] == 'IGNORE' for x in e.msgs(None, m)), str(e.msgs('SOURD', m)[-3:]))
     e.ok('§9 : ECHO a reçu FERMER et a fini (FIN 3)', any(x[0] == 'ECHO' and x[1] == 'FIN' and x[2] == '3' for x in e.msgs(None, m)), str(e.msgs('ECHO', m)[-3:]))
     e.ok('§9 : SOURD n\'a pas fini de lui-même (arrêté de force : pas de FIN)', not any(x[0] == 'SOURD' and x[1] == 'FIN' for x in e.msgs(None, m)), '')
-    e.ok('§9 : un programme qui ignore FERMER est arrêté 60 images (± 6) après le FERMER', kf is not None and 54 <= kf <= 66, 'images entre le FERMER et le retour : %s' % kf)
+    e.ok('§9 (v0.3) : un programme qui ignore FERMER est arrêté 60 images (± 1) après l\'image du FERMER', kf is not None and 59 <= kf <= 61, 'images entre le FERMER et le retour : %s' % kf)
     st = e.banc.etat_affichage()
     e.ok('retour : GFX_DISP = 0, DISP_W/H = 640 x 360', st['disp'] & 3 == 0 and (e.banc.gfx.disp_w, e.banc.gfx.disp_h) == (640, 360), str(st))
     e.banc.images(30)
@@ -1349,8 +1385,8 @@ def S19_titre_et_bourrage(noyau):
     if trouve:
         n, x0 = trouve
         e.note('titre « %s » (%d car.) dans un cadre de %d px : %d caractères affichés, en x = %d (le contrat dit : entre le bouton du menu et le coin droit)' % (tit, len(tit), w, n, x0))
-        e.ok('§7 bis : le texte reste entre le bouton du menu (x ≥ 22) et le coin droit (x + 8n ≤ largeur - 4)', x0 >= 22 and x0 + 8 * n <= w - 4, 'x0=%d n=%d w=%d' % (x0, n, w))
-        e.ok('§7 bis : c\'est le DERNIER caractère entier qui tient : un de plus ne tiendrait pas entre le bouton du menu (x = 22) et le coin droit (x = largeur - 13)', 8 * (n + 1) > (w - 13) - 22, 'n=%d w=%d' % (n, w))
+        e.ok('§7 bis (v0.3) : le titre coupé est écrit à partir de x = 23', x0 == 23, 'x0=%d' % x0)
+        e.ok('§7 bis (v0.3) : il garde le dernier caractère entier qui tient avant x = largeur - 13 : n = (largeur - 13 - 23) // 8 = %d' % ((w - 36) // 8), n == (w - 36) // 8, 'n=%d w=%d' % (n, w))
         a.titre = tit[:n]                       # le modèle de la barre de IMPAIR : on teste ensuite le reste de l'écran avec ce titre
         a.titre_pos = x0
     # le reste de la fenêtre IMPAIR (hors barre de titre) : pixel pour pixel, y compris la colonne de bourrage
@@ -1366,11 +1402,11 @@ def S19_titre_et_bourrage(noyau):
     return e
 
 
-SCENARIOS = [S01_demarrage, S02_pointeur, S03_clic_active, S04_deplacer, S05_empiler, S06_fermer_menu, S07_menu_fond, S08_deux_animes,
+SCENARIOS = [S01_demarrage, S02_pointeur, S03_clic_active, S04_deplacer, S05_empiler, S06_fermer_menu, S07_menu_fond, S07b_menu_25_lignes, S08_deux_animes,
              S09_souris_evenements, S10_clavier, S11_effets_programme, S12_quitter_programme, S13a_file_12, S13b_file_pleine, S13c_bouge_17,
              S13d_bouge_limite, S13e_image_unique, S14_banques, S15_lenteur, S16_places, S17_quitter_irchystem, S17b_quitter_sourd, S18_cascade_apres_fermeture,
              S19_titre_et_bourrage]
-NOMS = ['S01_demarrage', 'S02_pointeur', 'S03_clic_active', 'S04_deplacer', 'S05_empiler', 'S06_fermer_menu', 'S07_menu_fond', 'S08_deux_animes',
+NOMS = ['S01_demarrage', 'S02_pointeur', 'S03_clic_active', 'S04_deplacer', 'S05_empiler', 'S06_fermer_menu', 'S07_menu_fond', 'S07b_menu_25', 'S08_deux_animes',
         'S09_souris_evenements', 'S10_clavier', 'S11_effets_programme', 'S12_quitter_programme', 'S13a_file_12', 'S13b_file_pleine', 'S13c_bouge_17', 'S13d_bouge_limite', 'S13e_image_unique', 'S14_banques',
         'S15_lenteur', 'S16_places', 'S17_quitter_irchystem', 'S17b_quitter_sourd', 'S18_cascade', 'S19_titre_bourrage']
 
