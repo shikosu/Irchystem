@@ -410,9 +410,11 @@ void n_envoyer(int f, int n) {
 
 /* ---- rapport 07 §2 : touches et boutons tenus ---- */
 int n_tenue(int code) {            /* code = 0x100 + code HID (0 à 0x7F) : le bit de TOUCHES (rapport 01) */
-    int c;
+    int c, p;
     c = code - 0x100;
-    if (c < 0 || c > 0x7F || active < 0 || !mien(active)) return 0;
+    p = courante;                  /* rapport 08 §3.8 : un programme attaché voit les touches de la fenêtre de son parent */
+    if (c < 0 || c > 0x7F || active < 0) return 0;
+    if (!mien(active) && !(p >= 0 && parent[p] >= 0 && fens[active].prise && fens[active].place == parent[p])) return 0;
     return TOUCHES[c >> 4] >> (c & 15) & 1;
 }
 

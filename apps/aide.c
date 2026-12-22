@@ -1,0 +1,43 @@
+/* aide.c : AIDE.IRX, « aide CMD » du Terminal (rapport 08 §4.5) sorti en programme texte (§7) : les lignes de AIDE.TXT qui suivent @CMD
+   jusqu'au prochain @. « aide » seul (la liste courte) reste dans le Terminal. Pas de section : « aide : pas d'aide pour CMD », code 1.
+   Pas de fichier : « AIDE.TXT : fichier introuvable », code 1. */
+#include "irx.h"
+
+char a[64], l[120], sor[2000];
+int ns;
+
+int lit(void) {                  /* une ligne de AIDE.TXT dans l ; 0 à la fin */
+    int c, n;
+    n = 0;
+    while ((c = lire()) >= 0 && c != '\n') if (n < 119) l[n++] = c;
+    l[n] = 0;
+    return c >= 0 || n;
+}
+
+int main(void) {
+    int ok, i, j;
+    if (!lire_arguments(a, 64)) {
+        puts("aide : il manque un argument");
+        return 2;
+    }
+    for (i = 0; a[i]; i++) if (a[i] >= 'a' && a[i] <= 'z') a[i] -= 32;
+    if (!ouvrir("AIDE.TXT")) {
+        puts("AIDE.TXT : fichier introuvable");
+        return 1;
+    }
+    ok = 0;                        /* 0 : cherche @CMD ; 1 : dans la section ; 2 : après */
+    while (lit()) {
+        if (l[0] == '@') {
+            if (ok == 1) ok = 2;
+            else if (!ok) {
+                for (j = 0; a[j] && (l[j + 1] >= 'a' && l[j + 1] <= 'z' ? l[j + 1] - 32 : l[j + 1]) == a[j]; j++) ;
+                for (i = j + 1; l[i] == ' '; i++) ;
+                if (!a[j] && !l[i]) ok = 1;
+            }
+        } else if (ok == 1) { for (i = 0; l[i]; i++) sor[ns++] = l[i]; sor[ns++] = '\n'; }
+    }
+    sor[ns] = 0;
+    if (ok) { for (i = 0; i < ns; i++) putchar(sor[i]); return 0; }
+    printf("aide : pas d'aide pour %s\n", a);
+    return 1;
+}

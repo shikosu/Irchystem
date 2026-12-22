@@ -1,0 +1,138 @@
+Aide détaillée du Terminal d'Irchystem, lue par « aide CMD » (rapport 08 §4.5).
+Une section : @CMD, puis ses lignes, jusqu'au @ suivant (73 colonnes au plus).
+Ce fichier est mis sur la carte en Latin-1 par os/faire.sh.
+@ls
+ls [-l] [CHEMIN]
+  Les fichiers et les dossiers, dans l'ordre du répertoire, deux par
+  ligne : le nom, puis la taille (65535 au plus). Un dossier : NOM/ et
+  <DOS>.
+  -l : un par ligne, avec la taille exacte et <dossier> pour un dossier.
+  CHEMIN : un dossier (son contenu) ou un fichier (sa seule ligne).
+@cat
+cat FICHIER...
+  Écrit les fichiers l'un après l'autre. Un fichier introuvable : un
+  message, puis le suivant, et le code 1 à la fin.
+@rm
+rm FICHIER...
+  Supprime les fichiers. Un dossier se supprime avec rmdir.
+@cp
+cp SOURCE DEST
+  Copie un fichier, octet pour octet. DEST est un dossier (la copie y
+  garde son nom) ou le nom de la copie. Si DEST existe, il est remplacé.
+@mv
+mv SOURCE DEST
+  Déplace ou renomme un fichier ou un dossier, sans le recopier. DEST est
+  un dossier (SOURCE y va) ou le nouveau nom. Un fichier DEST est
+  remplacé.
+@wc
+wc FICHIER...
+  Pour chaque fichier : lignes, mots et octets, puis son nom. Avec plus
+  d'un fichier, une ligne total à la fin. Un mot : des caractères sans
+  espace, tabulation, CR ni LF.
+@head
+head [-n N] FICHIER
+  Les N premières lignes (10 par défaut). N de 0 à 32767.
+@tail
+tail [-n N] FICHIER
+  Les N dernières lignes (10 par défaut). Le fichier est lu deux fois.
+@grep
+grep [-i] [-n] [-v] [-c] MOTIF FICHIER...
+  Les lignes qui contiennent MOTIF (un texte, pas une expression : entre
+  guillemets s'il a des espaces). Les 200 premiers caractères comptent.
+  -i : majuscules et minuscules confondues. -n : numéro de la ligne.
+  -v : les lignes qui ne le contiennent pas. -c : seulement leur nombre.
+  Avec plusieurs fichiers, chaque ligne commence par NOM:
+  Code 0 si une ligne au moins est choisie, 1 sinon, 2 en cas d'erreur.
+@hexdump
+hexdump [-n N] FICHIER
+  Les octets en hexadécimal, 16 par ligne : la position, les octets, puis
+  les caractères (. pour ceux qui ne s'écrivent pas). -n N : seulement
+  les N premiers octets.
+@df
+df
+  La place libre et la taille de la carte SD, en Ko. Échap l'arrête.
+@cd
+cd [CHEMIN]
+  Change de dossier. Sans CHEMIN : la racine /. L'invite montre le
+  dossier.
+@pwd
+pwd
+  Écrit le dossier courant, par exemple /PROJETS.
+@mkdir
+mkdir CHEMIN
+  Crée un dossier. Le dossier qui le contient doit exister.
+@rmdir
+rmdir CHEMIN
+  Enlève un dossier vide.
+@ps
+ps
+  Les programmes qui tournent : place, nom, fenêtres, mots de code, temps
+  de processeur (minutes:secondes) et, s'il y en a un, la place de son
+  parent.
+  Une * marque ce Terminal.
+@kill
+kill [-9] N
+kill [-9] NOM
+  Arrête le programme de la place N, ou tous ceux qui s'appellent NOM
+  (avec ou sans .IRX). Par défaut il reçoit FERMER, comme au menu de sa
+  fenêtre ; -9 l'arrête tout de suite. Pour fermer le Terminal : exit.
+@mem
+mem
+  Les places de programmes et les fenêtres prises, la carte graphique
+  libre (mots) et la pile du noyau jamais touchée (mots).
+@uptime
+uptime
+  L'heure, depuis combien de temps Irchystem est en marche (jours,
+  heures:minutes:secondes) et le nombre de programmes.
+@version
+version
+  La version d'Irchystem, du noyau et du Terminal.
+@carte
+carte
+  La carte graphique que le noyau a reconnue.
+@bureau
+bureau [N]
+  Sans N : le bureau où l'on est. Avec N (de 1 à 4) : va sur ce bureau.
+@heure
+heure [HH:MM[:SS]]
+  Écrit l'heure, ou la règle.
+@cc
+cc FICHIER.C
+  Compile et assemble : FICHIER.IRX. Les erreurs s'écrivent ici.
+@as
+as FICHIER.S
+  Assemble : FICHIER.IRX.
+@edit
+edit FICHIER
+  Ouvre l'éditeur de texte sur FICHIER. Ctrl+S enregistre, Ctrl+Q quitte,
+  F5 enregistre et compile.
+@echo
+echo [MOT...]
+  Écrit ses mots séparés par une espace. Les guillemets gardent les
+  espaces.
+@set
+set
+  Écrit les variables, NOM=valeur. Pour en créer une : NOM=valeur ;
+  $NOM donne sa valeur, $? le code de la dernière commande.
+@unset
+unset NOM
+  Retire une variable.
+@sh
+sh FICHIER [ARG...]
+  Fait les lignes du fichier, une par tour. $0 à $9 : le nom et les
+  arguments. Une erreur arrête le script. Échap l'arrête aussi.
+@exit
+exit [N]
+  Dans un script : le finit avec le code N. Sinon : ferme le Terminal.
+@efface
+efface
+  Vide le Terminal.
+@aide
+aide [CMD]
+  Sans CMD : la liste des commandes. Avec CMD : sa syntaxe, lue dans ce
+  fichier.
+@>
+COMMANDE > FICHIER    COMMANDE >> FICHIER
+  Écrit ce que la commande écrit dans FICHIER (> le remplace, >> ajoute).
+  Les messages d'erreur restent à l'écran. Une seule redirection par
+  ligne.

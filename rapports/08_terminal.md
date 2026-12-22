@@ -250,7 +250,7 @@ Hors script, `exit [N]` ferme le Terminal (`quitter(N)`).
 
 ### 3.8 Interrompre : Échap
 
-Pendant une commande, le Terminal regarde `tenue(0x129)` (Échap, code HID 0x29) avant chaque ligne qu'il lit ou écrit, et toutes les 256 lectures de mots pour `cp`, `wc` et `hexdump`. Échap tenue : la commande s'arrête, ferme ses fichiers, écrit `CMD : arrêté` et rend 130. Il n'y a pas de Ctrl+C (choix T9) : `tenue()` ne lit pas Ctrl.
+Pendant une commande, le Terminal regarde `tenue(0x129)` (Échap, code HID 0x29) avant chaque ligne qu'il lit ou écrit, et toutes les 256 lectures de mots pour `cp`, `wc` et `hexdump`. Un programme texte attaché voit les touches tenues de la fenêtre de son parent (le noyau le permet depuis la phase 2) : `wc`, `cp`, `grep`, `head`, `tail`, `hexdump` regardent eux-mêmes Échap à chaque bloc de 256 mots lus, et `df` entre deux appels de `place_carte`. Échap tenue : la commande s'arrête, ferme ses fichiers, écrit `CMD : arrêté` et rend 130. Il n'y a pas de Ctrl+C (choix T9) : `tenue()` ne lit pas Ctrl.
 
 ### 3.9 Messages d'erreur du shell
 
@@ -278,8 +278,9 @@ T = `TERMINAL.IRX`. Les nombres sont écrits sans espace entre les milliers, com
 
 | Commande | Syntaxe | Où | Lot |
 |---|---|---|---|
-| `aide` | `aide [CMD]` | T + `AIDE.TXT` | 2A |
-| `efface`, `heure` | comme aujourd'hui | T | 2A |
+| `aide` | `aide [CMD]` | T (sans argument) ; **`AIDE.IRX`** + `AIDE.TXT` (`aide CMD`) | 2A |
+| `efface` | comme aujourd'hui | T | 2A |
+| `heure` | comme aujourd'hui | **`HEURE.IRX`** | 2A |
 | `echo` | `echo [MOT…]` | T | 2A |
 | `set`, `unset`, `NOM=valeur` | §3.3 | T | 2A |
 | `sh`, `exit` | §3.7 | T | 2A |
@@ -288,18 +289,20 @@ T = `TERMINAL.IRX`. Les nombres sont écrits sans espace entre les milliers, com
 | `ls` | `ls [-l] [CHEMIN]` | T | 2B |
 | `cat` | `cat FICHIER…` | T | 2B |
 | `rm` | `rm FICHIER…` | T | 2B |
-| `cp` | `cp SOURCE DEST` | T | 2B |
-| `mv` | `mv SOURCE DEST` | T | 2B |
-| `wc` | `wc FICHIER…` | T | 2B |
-| `head`, `tail` | `head [-n N] FICHIER` | T | 2B |
-| `grep` | `grep [-i] [-n] [-v] [-c] MOTIF FICHIER…` | T | 2B |
-| `hexdump` (choix T11) | `hexdump [-n N] FICHIER` | T | 2B |
-| `df` | `df` | T | 2B |
+| `cp` | `cp SOURCE DEST` | **`CP.IRX`** | 2B |
+| `mv` | `mv SOURCE DEST` | **`MV.IRX`** | 2B |
+| `wc` | `wc FICHIER…` | **`WC.IRX`** | 2B |
+| `head`, `tail` | `head [-n N] FICHIER` | **`HEAD.IRX`**, **`TAIL.IRX`** | 2B |
+| `grep` | `grep [-i] [-n] [-v] [-c] MOTIF FICHIER…` | **`GREP.IRX`** | 2B |
+| `hexdump` (choix T11) | `hexdump [-n N] FICHIER` | **`HEXDUMP.IRX`** | 2B |
+| `df` | `df` | **`DF.IRX`** | 2B |
 | `ps`, `kill`, `mem`, `uptime`, `version`, `carte`, `bureau` | §4.2 | T | 2B |
 | `cd`, `pwd`, `mkdir`, `rmdir` | §4.4 | T | 4B |
 | `edit` | `edit FICHIER` | **`EDIT.IRX`** | 3A |
 
 Les options se donnent avant les noms ; plusieurs lettres peuvent se suivre (`-in`). `-n N` prend un nombre de 0 à 32767.
+
+En gras : les commandes sorties du Terminal en programmes texte à la phase 2, parce que `TERMINAL.IRX` dépassait 8 192 mots (§12). Elles se tapent pareil ; elles iront dans `/BIN` à la phase 4 (choix T21).
 
 ### 4.1 Fichiers
 
@@ -782,3 +785,41 @@ Les arguments sont courts ; je les détaillerai dans `choix_pour_contre.md` si t
 - une écriture qui rate au milieu d'une opération laisse au pire un cluster perdu, ou deux entrées pendant un déplacement ;
 - le noyau ne voit pas une carte changée à chaud par une carte de même géométrie ;
 - avant le premier essai sur la carte de Téo, il faut faire **une image complète de la microSD** (`dd`).
+
+### Phase 2 (22/12/2026) : le Terminal, le shell et les commandes
+
+**Vérification du coordinateur**, faite sur deux copies propres de l'arbre de travail :
+
+| Suite | Carte 9 | Carte 10 | v2 | v2 avec `LINE_V` |
+|---|---|---|---|---|
+| `tests/noyau` (scénarios, `mac_essai`) | 0 échec | 0 échec | 0 échec | 0 échec |
+| `tests/os` | 407/407 | 407/407 | 416/416 | 416/416 |
+| `tests/apps` | 210/210 | 210/210 | 210/210 | 210/210 |
+| `tests/3d` | 268/268 | 327/327 | 268/268 | 327/327 |
+| exemples | | 0 échec | | |
+| S80 et S81 | | 390/390 | | 390/390 |
+| S82 à S86 | | 609/609 | | 609/609 |
+| S85c (`carte`) | 4/4 | 4/4 | 4/4 | 4/4 |
+
+Deux cas de S84a (`cp A.TXT SOUS`) sont mis à part : le Terminal répond « pas encore », ils attendent la phase 4.
+
+**Les tailles** (mots de code, puis de variables) :
+- `TERMINAL.IRX` : 7 183 et 6 584. La limite est 8 192 et l'alerte 7 200 : il reste **17 mots**. La phase 4 (`cd`, `pwd`, `mkdir`, `rmdir`, l'invite avec le dossier, `/BIN`) devra sortir encore une commande ou gagner de la place ;
+- le noyau : 15 527 et 11 145 (35 mots de plus que la phase 1, pour `tenue`) ;
+- `CC.IMX` et `AS.IMX` sont identiques octet pour octet à ceux d'avant ;
+- les programmes texte : `WC.IRX` 1 143, `HEAD.IRX` 1 201, `TAIL.IRX` 1 267, `GREP.IRX` 1 359, `HEXDUMP.IRX` 1 279, `DF.IRX` 781, `CP.IRX` 1 121, `MV.IRX` 762, `HEURE.IRX` 435, `AIDE.IRX` 649.
+
+**Lot 2A** (Terminal et shell) : `apps/terminal.c` réécrit, `apps/term/shell.c` (mots, guillemets, variables, `$?`, `$0` à `$9`, `#`, `>` et `>>`, `sh`, programmes attachés, `&`), `apps/heure.c`, `apps/aide.c`, et `AIDE.TXT` mis sur la carte par `os/faire.sh`. `trouve_prog()` est le seul endroit où ajouter `/BIN` à la phase 4.
+
+**Lot 2B** (commandes) : `apps/term/fichiers.c` (`ls`, `cat`, `rm`), `apps/term/systeme.c` (`ps`, `kill`, `mem`, `uptime`, `version`, `carte`, `bureau`), `apps/term/texte.h` (le socle commun des programmes texte), les huit programmes texte et `os/aide.txt`.
+
+**Lot 2C** (bancs) : S82 à S86 (609 cas), dans `tests/terminal/scenarios8t.py`, avec les modèles de `modeles8t.py` et leurs 10 tests unitaires, le lanceur `lancer8t.sh` (et S89, la régression) et le programme d'essai `c/FENETR2.c`.
+
+**Écarts au contrat, et ce qui a été tranché** :
+1. **Des commandes sont sorties du Terminal.** Avec tout dedans, `TERMINAL.IRX` faisait 9 482 mots, au-delà de 8 192. Le coordinateur a fait sortir `hexdump`, `grep`, `wc`, `head`, `tail`, `df`, puis `cp`, `mv`, `heure` et `aide CMD` en programmes texte attachés (§3.6). Elles se tapent pareil. Elles iront dans `/BIN` à la phase 4 (choix T21) ; d'ici là elles restent à la racine. Le §4.0 est corrigé.
+2. **La sortie gardée en mémoire** d'un programme lancé et redirigé est dans la `banque(0)` du Terminal : 8 000 caractères au plus, puis `NOM : sortie coupée à 8000 caractères`. `cc` et `as` gardent 1 600 caractères (`outil()`).
+3. **Échap dans un programme texte.** S84h a montré qu'Échap n'arrêtait `wc` et `cp` sur un fichier de 3 Mo qu'au bout de 1 650 et 2 470 images : un programme qui n'écrit rien ne rend pas la main au Terminal. Corrigé par le coordinateur : `tenue()` du noyau répond aussi à un programme attaché quand la fenêtre active est celle de son parent ; `wc`, `cp`, `grep`, `head`, `tail` et `hexdump` regardent Échap à chaque bloc de 256 mots lus, et `df` entre deux appels de `place_carte`. Un `cp` arrêté efface sa copie. Échap arrête maintenant chacun en 5 images environ. Le §3.8 est complété.
+4. **`df`** n'affiche rien avant la fin de son compte : environ 8 s sur une carte de 32 Go (calcul du §7), mais Échap l'arrête.
+5. **Messages que le contrat ne donnait pas** : « trop de mots », « mot trop long », « ligne trop longue », « arguments trop longs (63 au plus) », « NOM.IRX : pas de place », « il manque le nom du fichier », « il manque un argument », « aide : pas d'aide pour CMD » (nom en majuscules).
+6. **Petits écarts gardés** : `ls -l` n'écrit pas de `/` après un dossier ; `cat`, `head` et `tail` ajoutent `\n` à une dernière ligne qui n'en a pas ; `uptime` écrit « programmes » même au singulier ; le TEMPS de `ps` reste à 0:00 pour un programme qui ne rend jamais la main ; `sh` dans un script donne deux messages ; une variable qui contient `>` ou `"` est relue après l'expansion.
+7. **Bancs** : S64 (`tests/apps`) reçoit `HEURE.IRX` sur sa carte, puisque `heure` est un programme. Le clavier AZERTY du moniteur n'a pas `#`, `|`, `~`, `\`, `@`, `[`, `]` : les scripts qui en ont besoin sont mis sur la carte par mtools. Quand le contrat est ambigu (§3.5 : code 1 ou 2 pour `grep` sur un fichier absent ; casse du nom dans `NOM : arrêté`), le banc accepte les deux formes et le note.

@@ -497,6 +497,9 @@ def S64_terminal_commandes(noyau):
     texte = b'Premiere ligne\r\nDeuxieme ligne\r\n' + b'L' * 100 + b'\r\nTroisieme\r\n'
     bj = os.path.join(P6.GEN, 'BONJOUR.IRX')
     extra = [('NOTES.TXT', texte), ('BONJOUR.IRX', open(bj, 'rb').read()), ('ZERO.TXT', b''), ('GRAND.BIN', b'g' * 70000)]
+    heure = os.path.join(IRCH, 'build', 'os', 'HEURE.IRX')    # contrat 08 phase 2 : heure est un programme texte
+    if os.path.exists(heure):
+        extra.append(('HEURE.IRX', open(heure, 'rb').read()))
     e = terminal_seul('S64', noyau, extra=extra)
     attendu = e.banc.attendu_dossier
     attendre_invite(e)

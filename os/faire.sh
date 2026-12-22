@@ -3,6 +3,7 @@
 #   IRCHYS.IMX     le noyau (os/noyau.c et ce qu'il inclut), en 0x1000
 #   *.IRX          les programmes de apps/ (et ceux des essais, tests/noyau/progs/), en 0xC000 (code) et 0xA000 (données)
 #   DEMARRE.TXT    os/demarre.txt, en Latin-1
+#   AIDE.TXT       os/aide.txt, en Latin-1 (s'il existe) : l'aide détaillée du Terminal (rapport 08 §4.5)
 #   irchys.img     une image de carte SD FAT32 avec tout cela, plus CC.IMX, AS.IMX et les fichiers de lib/ dont ils
 #                  ont besoin pour faire un .IRX depuis le Terminal (rapport 06 §3) (outils d'IM-1 : fs_test_util, fat_img)
 # Il faut build/cc.mac et build/as.mac (sh outils/faire.sh). build/cc_im1.imx et build/as_im1.imx (cc et as pour
@@ -31,7 +32,14 @@ for c in apps/*.c tests/noyau/progs/*.c; do
     echo "$N.IRX : $(head -1 $B/$n.sym)"
 done
 iconv -f UTF-8 -t LATIN1 os/demarre.txt > $B/DEMARRE.TXT || exit 1
+# AIDE.TXT : l'aide détaillée du Terminal (rapport 08 §4.5), en Latin-1 comme DEMARRE.TXT ; absente tant que le lot 2B ne l'a pas écrite
+AIDE=
+rm -f $B/AIDE.TXT
+if [ -f os/aide.txt ]; then
+    iconv -f UTF-8 -t LATIN1 os/aide.txt > $B/AIDE.TXT || exit 1
+    AIDE=$B/AIDE.TXT
+fi
 PY=${PYTHON:-/Users/shikosu/Documents/IM-1/.venv/bin/python}
 LIB=$(for f in lib/*.h lib/*.c lib/*.s; do echo $f; done)
-PYTHONDONTWRITEBYTECODE=1 $PY os/carte_sd.py $B/irchys.img $B/IRCHYS.IMX $B/DEMARRE.TXT $B/*.IRX \
+PYTHONDONTWRITEBYTECODE=1 $PY os/carte_sd.py $B/irchys.img $B/IRCHYS.IMX $B/DEMARRE.TXT $AIDE $B/*.IRX \
     CC.IMX=build/cc_im1.imx AS.IMX=build/as_im1.imx $LIB
