@@ -111,6 +111,38 @@ Coûts **du nouveau cœur** ([rapport 03](03_processeur.md) §1, §1 bis et §3)
 
 Le même C va 2,6 fois plus vite sur le nouveau cœur que sur l'ancien (1,9 à 3,4 selon le programme). `cc.c` → `cc.s` dans `build/emu` : 767 M cycles sur l'ancien cœur (`CC_A.IMX`, 30 s à 25,2 MHz), 304 M sur le nouveau (12 s), dont 7,9 M pour 792 000 lignes absentes du cache de données.
 
+### Optimisations du 22/12 : profil, essais, rien de gardé
+
+**Profil.** Mesure pas à pas sur le nouveau cœur (im1rapide, carte de l'étape 10) ; chaque instruction écrite par `cc` porte sa classe. Les « cycles utiles » ne comptent pas les boucles qui attendent un registre d'E/S.
+
+| cas | cycles utiles | hors code de `cc` | classes les plus chères (part des cycles utiles) |
+|---|---|---|---|
+| Vague seule, 500 ms | 6 724 676 | repli 3D en assembleur 29,8 % | rejets en pile 17,9 %, `LW` de globales et pointeurs 11,4 %, ALU 7 %, épilogues 5 %, arguments 4 et plus 4,6 % ; attente de la SDRAM après un `SW` 10,2 % |
+| Terminal, `cat` d'un long texte, 1 s | 2 211 656 | moniteur 21,8 % | `LW` 16,4 %, prologues 8,4 %, épilogues 8,4 %, arguments 4 et plus 8,5 %, rejets 5,9 %, adresses `LI` 5,2 % ; attente SDRAM 9,8 % |
+| Horloge, 2,1 s | 292 193 (99 % d'attente) | | `LW` 20,4 %, adresses 9,6 %, épilogues 8,9 %, prologues 6,2 %, rejets 6 % |
+| Composition (Horloge glissée sur Terminal), 600 ms | 578 125 | | `LW` 20,1 %, rejets 12,9 %, épilogues 10,1 %, arguments 4 et plus 9,6 %, adresses 7,9 % |
+| `cc` compile `cc.c` | 304 011 316 | | `LW` 26 %, rejets 17,2 % (10 % dans des boucles sans appel), branchements 10,1 %, comparaisons 8,5 %, adresses 8,4 % ; `colorie` 31,7 % et `remonte` 12,4 % du temps |
+
+Les `LW` qui relisent presque toujours (90 % des fois ou plus) une valeur encore dans un registre font 1,9 % (Vague), 2,1 % (Terminal), 3,7 % (Horloge), 2,3 % (composition) et 4,8 % (`cc.c`) des cycles. Hors `cc.c`, aucun motif ne dépasse quelques pour cent : le coût vient des appels (prologues, épilogues, arguments en pile), des globales et, pour les applications, de leur pile en SDRAM.
+
+**Essais.** Chacun a été mesuré à part (le suivi des globales par-dessus le premier essai, les toiles par-dessus les deux premiers), sur les cinq cas, sur `tests/c/perf` et sur la taille. Règle : garder ce qui gagne au moins 3 % sur un cas sans rien ralentir. Aucun ne la remplit ; `cc/` est inchangé.
+
+| essai | gain | perte | verdict |
+|---|---|---|---|
+| Poids du coloriage : une boucle double le poids d'un usage au lieu de le multiplier par 8 (à partir de trois boucles, les coûts plafonnaient tous à 30 000) ; une relecture partagée depuis la pile coûte 4 fois plus cher à rejeter (un tour de coloriage de moins) | `cc` compile `cc.c` : 304,0 → 278,0 M (−8,5 %) ; `as.c` −5,5 % ; `noyau.c` −3,6 % ; Horloge −0,6 % | `tests/c/perf` : `matrice` +19,7 %, `proj3d` +15,4 %, `hachage` +3,0 % (moyenne C / assembleur 1,12 → 1,16) ; composition +0,28 % (`ajoute` +4,3 %) ; `lune.c` +55 mots | non gardé. Il passait pourtant tous les tests (361/361, point fixe, suites ; S78 : voir plus bas). Les variantes ×1, ×3 et ×4 déplacent les pertes sans les supprimer. |
+| Suivi des globales dans `contenu` : un `LW` d'une globale déjà lue ou écrite dans le même bloc devient `MOV` ou disparaît | Vague −0,92 %, Terminal −0,38 %, Horloge −0,46 %, composition −1,46 % | `cc` : +140 mots | non gardé (moins de 3 %) |
+| Toiles : une variable rejetée qui a plusieurs vies séparées devient autant de registres | code de `cc` −2,1 % | compilation +7 % (le calcul des toiles, 14 tours de plus) ; +480 mots : `CC_A.IMX` ne tient plus | non gardé |
+| Découpage : dans une boucle sans appel, une variable rejetée prend un registre, avec une relecture avant la boucle et une écriture après | code de `cc` −5,9 % | compilation +3,5 % ; +500 mots : la pile de `CC.IMX` écrase ses variables | non gardé |
+| Écritures en pile espacées pour ne pas attendre la SDRAM | Terminal −1,1 % | | non gardé |
+
+**Tailles** : inchangées. `cc` 21 320 mots (21 429 avec `-a`), `as` 4 559 (4 615), noyau 10 967. Applications : Bureaux 520, Carré 228, Compteur 249, Écho 394, Grand 201, Horloge 2 083, Lune 2 782, Terminal 2 247, Vague 1 985.
+
+**Ce qui bloque, et les pistes** :
+- **La place.** `CC_A.IMX` n'a plus que 256 mots libres sous sa pile (277 mots pour `cc.c`). Toute passe nouvelle doit tenir dans quelques dizaines de lignes de C. Le suivi des valeurs par-delà les étiquettes, avec un tour de plus pour les boucles, retirerait jusqu'à 4,6 % des cycles de `cc` et 1 à 2 % ailleurs. Il demande environ 300 mots. Pour les trouver, `as` pourrait ne garder qu'un exemplaire des chaînes identiques. Il y en a pour environ 290 mots dans `cc` : « nom attendu » 5 fois, « struct interdite ici » 4 fois, etc.
+- **Le coloriage.** Il réagit de façon chaotique à ses réglages : un réglage qui gagne d'un côté perd de l'autre. Il faudrait un choix de rejet qui tienne compte des appels traversés, plutôt que du nombre de voisins.
+- **Hors du compilateur.** La pile des applications est en SDRAM, et le noyau appelé par une application y travaille aussi. L'attente après les `SW` coûte environ 10 % de Vague et de Terminal, plus que tout ce qui a été trouvé dans `cc`. Dans `colorie`, la variable `m` sert à deux choses et reste en pile dans la boucle la plus chaude, qui fait 10 % de la compilation. Deux variables dans la source de `cc` accéléreraient le compilateur, sans rien changer au code qu'il produit.
+- **S78 (Lune posée) dépend du minutage.** Avec le premier essai, la descente pilotée se pose au même pas que d'ordinaire (1 307), mais le pilote appuie à ce pas-là. L'`APPUI` traité après `fin()` lance aussitôt la partie suivante : « Posé ! » n'est jamais affiché. `lune.c` devrait ignorer un appui reçu pendant le pas de la pose. C'est une course de l'application, pas une faute de `cc`, et tout changement de vitesse du noyau ou de la carte peut la déclencher.
+
 ---
 
 ## 5. L'assembleur `as`
@@ -136,7 +168,7 @@ Le même C va 2,6 fois plus vite sur le nouveau cœur que sur l'ancien (1,9 à 3
 
 - `cc.c` range ses grandes tables avec deux macros (une par fenêtre) : des tableaux ordinaires sur le Mac, des adresses fixes sur l'IM-1.
 - **Budget : 22 000 mots de code au plus** pour chacun des deux programmes. Au-delà, prévenir : on coupera en deux passes.
-- **v1.2** : `cc` fait 21 177 mots de code (21 286 avec `-a`) et 5 686 de variables ; sa pile descend de 277 mots pour compiler `cc.c`. Il reste 508 mots libres (399 pour `CC_A.IMX`). Les tables des `switch` ouverts partagent la place de deux tableaux de l'optimisation (elles ne servent jamais en même temps). `as` : 4 559 mots (4 615 avec `-a`).
+- **v1.2** : `cc` fait 21 320 mots de code (21 429 avec `-a`) et 5 686 de variables ; sa pile descend de 277 mots pour compiler `cc.c`. Il reste 365 mots libres (256 pour `CC_A.IMX`) ; chiffres du 22/12, ils étaient de 21 177 et 21 286 mots. Les tables des `switch` ouverts partagent la place de deux tableaux de l'optimisation (elles ne servent jamais en même temps). `as` : 4 559 mots (4 615 avec `-a`).
 - Fichiers : API `0x15` du moniteur, opérations 1 et 6 à 10 (README d'IM-1). Un seul fichier lu et un seul écrit à la fois ; il n'y a **pas** d'opération « se placer » : après un `#include`, on rouvre le fichier et on relit jusqu'au bon endroit.
 - Erreur : `HELLO.C:12: ';' attendu`, arrêt à la première. Dépassement d'une table : message clair, jamais de code faux.
 
