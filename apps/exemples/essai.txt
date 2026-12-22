@@ -1,0 +1,38 @@
+# essai.txt : le scénario qui vérifie SUIVRE.IRX et CUBE3D.IRX dans l'émulateur (dates = secondes de l'ÉMULATION).
+# Rejoué par outils d'IM-1 : im1fenetre.py ... --script apps/exemples/essai.txt (voir le README, §4). Les captures vont dans build/exemples/.
+# Au départ Suivre est en (40, 40), Cube en (64, 64) devant elle.
+3.00 souris -127 -127
+3.05 souris -127 -127
+3.10 souris -127 -127
+3.15 souris -127 -127
+3.20 souris -127 -127
+3.25 souris -127 -127
+3.30 souris -127 -127
+3.35 souris -127 -127
+3.40 souris -127 -127
+3.45 souris -127 -127
+3.50 souris -127 -127
+3.55 souris -127 -127
+4.00 capture build/exemples/e0_depart.png
+# le pointeur est en (0, 0) : on le met sur la barre de titre de Suivre, qui dépasse au-dessus de Cube
+4.20 souris 120 50
+4.40 souris 0 0 g              # appui sur la barre : Suivre passe devant, le glisser commence
+4.50 souris 127 0 g
+4.60 souris 127 0 g
+4.70 souris 127 0 g
+4.80 souris 127 0 g
+4.95 souris 0 0              # relâché : Suivre est en (548, 40)
+5.20 capture build/exemples/e1_glisse.png
+# le pointeur (628, 50) va dans la zone utile de Suivre, en (700, 150) : le carré rouge y va aussi
+5.40 souris 72 100
+6.00 capture build/exemples/e2_suivre_a.png
+6.10 souris 60 -40
+6.60 capture build/exemples/e3_suivre_b.png
+# Cube tourne : deux images à 0,4 s d'écart
+7.00 capture build/exemples/e4_cube_a.png
+7.40 capture build/exemples/e5_cube_b.png
+# le bouton du menu de Suivre (cadre en (548, 40), bouton en (14, 11)) : FERMER
+7.60 souris -198 -59
+7.80 clic g
+8.60 capture build/exemples/e6_ferme.png
+9.00 fin
