@@ -265,7 +265,19 @@ Le noyau de `os/` suit la v0.5. Ce qui suit précise ce que le contrat ne disait
   - Seule la composition écrit dans l'écran caché. Elle attend donc que l'échange soit pris : `gcache()` relit `DISP_BASE_L`, `DISP_BASE_H` puis `GFX_STAT`. Elle continue quand `DISP_BASE` est l'écran visible et que `GFX_STAT[3]` est à 0.
   - C'est sûr parce que `SWAP` écrit `DISP_BASE` et met `GFX_STAT[3]` à 1 au même cycle, avec p0 = 0 comme avec p0 = 1 (rapport 16 §8.4 ; `gfx_ref.v`, dans IM-1 et IM-1-gfx). `DISP_BASE` est lu en premier : si l'échange y est visible, il était déjà décodé quand `GFX_STAT` est lu.
   - L'image affichée ne change pas. Rien n'est écrit dans l'écran affiché : contrôlé à chaque trame (mesures plus bas).
-- **3D** : `sommets()` envoie `SET_VIEW` avec K = 256 et NEAR = 1. Sans `LINE_V` (`carte()` bit 0 à 0), le noyau garde la matrice, la vue et les 256 sommets projetés, avec les calculs exacts du rapport 16 §11.1 sur 32 bits. Il trace par `LINE` comme `LINE_V` (§29). L'image est la même au pixel près, vérifiée sur la carte de l'étape 9 contre celle de l'étape 10.
+- **3D** : `sommets()` envoie `SET_VIEW` avec K = 256 et NEAR = 1. Sans `LINE_V` (`carte()` bit 0 à 0), le noyau garde la matrice, la vue et les 256 sommets projetés, avec les calculs exacts du rapport 16 §11.1. Il trace par `LINE` comme `LINE_V` (§29). L'image est la même au pixel près, vérifiée sur la carte de l'étape 9 contre celle de l'étape 10.
+  - **Repli en assembleur** (depuis le 22/12/2026) : `sommet()` et `lignes()` sont dans `os/repli3d.s`. Les n° 24 et 25 de la table mènent droit à `gsommet` et `glignes`, sans passer par `n_sommet` et `n_lignes`. `sommet()` envoie toujours `VERTEX`, avec ou sans `LINE_V`.
+  - **Sommes de plus de 32 bits** : la somme des trois produits plus 8 192 se calcule sur 34 bits signés, sans repli, comme la carte (`gfx_model`, R24). Le repli en C d'avant la tenait sur 32 bits : il se trompait quand elle dépassait 2^31 en valeur absolue (|x|, |y| ou |z| > 16 384 avec des termes de la matrice au-delà de 1). L'essai le trouve avec la graine 1, sur une matrice tirée au hasard.
+  - Pour |x|, |y|, |z| ≤ 16 384, tout tient sur 32 bits et l'assembleur fait le calcul. Au-delà, `gcoord_exact` (`gpu.c`) le fait sur 48 bits.
+  - **Division** : si le mot haut du dividende est au moins ze, le quotient dépasse 65 535 et le sommet est hors format, puisque |cx| et |cy| ≤ 32 768. Sinon, 16 pas de décalage et soustraction au lieu de 32.
+  - **Vérifié** par `tests/noyau/repli3d.py`, que `scenarios.py` lance aussi. Le noyau tourne dans l'émulateur, et l'essai appelle `gmatrice`, `gvue`, `gsommet`, `glignes` et la division seule. Il compare ce que le noyau retient et les mots envoyés à la carte avec `geo_transformer` et `geo_projeter` de `gfx_model`. Il couvre :
+    - 4 000 sommets tirés au hasard : matrices de rotation, quelconques et extrêmes ; x, y, z jusqu'à ±32 768 ;
+    - 20 000 cas limites : ze de −32 768 à 3, xs et ys juste dedans et juste dehors des 16 bits, quotient autour de 65 535 ;
+    - 6 000 divisions seules ;
+    - plus de 1 000 traits ;
+    - le compte des places de la file après chaque appel, et aucun mot perdu.
+
+    0 écart avec les graines 1 à 4. Quatre fautes glissées exprès sont trouvées : arrondi, borne de xs, borne de la saturation, compte de la file.
 - **Fenêtres** : 20 au plus en tout, numérotées de 0 à 19 (la première place libre). Les surfaces sont prises par blocs de 64 mots à partir de 0x202100, avec une liste des blocs libres (48 morceaux), recollés quand on les rend.
 
 **Mesures** (émulateur : `im1rapide` en timing « nouveau », carte de l'étape 10 ; `tests/noyau/scenarios.py`) :
@@ -305,6 +317,39 @@ Les plafonds du §7 sont tenus : 2 ms pour le pointeur seul, 16 ms pour une fen�
   Le contrôle est lui-même vérifié : sans la garde et sans l'attente de `GFX_VFRAME`, il trouve une trame où 41 pixels de l'écran affiché changent.
 - **Taille** : le noyau fait 10 755 mots, plus 11 156 mots de variables, soit 34 et 1 de plus qu'avant.
 - Images par seconde et pas de Lune, avant et après : rapport 07 §7.
+
+**Repli 3D sans `LINE_V` en assembleur** (22/12/2026 ; carte de l'étape 9, places de la maquette). Les cycles sont comptés instruction par instruction dans l'émulateur, sur 4 millions de cycles, pour Lune seule, Vague seule, puis Lune et Vague (environ 960 sommets chaque fois). Les trois donnent les mêmes coûts à 1 % près.
+
+| Par sommet (`sommet()`) | Repli en C | `repli3d.s` |
+|---|---|---|
+| Divisions (deux, 32 pas chacune → 16 pas) | 2 602 | 239 avec la préparation (`gs_proj`) |
+| Produits par la matrice (9 `gmac`) et `gcoord` | 706 | environ 150 |
+| Projection hors division (`gproj`) | 203 | (comptée dans `gs_proj`) |
+| Envoi de `VERTEX`, tests, rangement (`gsommet`, `gsat`, `n_sommet`) | 206 | environ 150 |
+| **Total** | **3 717** | **538** |
+| Attente d'une place dans la file (`gplace`), en plus | 64 à 76 | 2 à 160 |
+
+| Par appel de `lignes()` | Repli en C | `repli3d.s` |
+|---|---|---|
+| `n_lignes`, `glignes`, `gligne` (sans l'attente de `gplace`) | 223 | 142 |
+| Par trait `LINE` envoyé (1,9 par appel) | 118 | 74 |
+
+- L'attente de `gplace` augmente avec Vague parce que le processeur va maintenant plus vite que la carte, pendant la composition. Elle prend 16 % du temps du processeur pour Lune et Vague.
+- **Processeur par image affichée** (rapport 07 §7) :
+
+  | Ce qui tourne | Repli en C | `repli3d.s` |
+  |---|---|---|
+  | Lune seule | 63 ms | 7,7 ms |
+  | Vague seule | 109 ms | 22,3 ms |
+  | Lune et Vague | 172 ms | 35,1 ms |
+
+  Avec `LINE_V` (étape 10) : 2,7, 8,2 et 11,3 ms au lieu de 3,1, 9,3 et 12,8 ms. `sommet()` et `lignes()` y sont aussi plus courts.
+- **Essai sans `VERTEX`** à l'étape 9, non retenu : le contrat dit que `sommet()` envoie `VERTEX`.
+  - Lune et Vague passent de 23,6 à 24,8 images par seconde, et Vague seule de 38,7 à 41,4.
+  - La carte reçoit 5 mots de moins par sommet.
+- **Pistes essayées sur le papier, non faites** : une division par l'inverse de ze (calculé une fois par sommet avec `DIVU`, puis Möller-Granlund), ou de Knuth en base 256 avec `DIVU`.
+  - L'inverse coûte environ 85 cycles, et chaque division n'en gagne qu'environ 50. Il n'en reste que 15 à 20 cycles par sommet.
+- **Taille** : le noyau fait 10 967 mots, plus 11 166 mots de variables (`vsom` remplace `vxs`, `vys`, `vcoul` et `vok` ; `vmt` : 15 mots de plus).
 
 **Taille du noyau** : 8 902 mots de code, constantes et données (`0x1000`-`0x32C5`), plus 10 859 mots de variables (jusqu'à `0x5D31`). La pile a donc `0x5D31`-`0x7BFF`, soit 7 886 mots. Le départ (`crt0_noyau.s`) tient sous `0x1040`.
 

@@ -296,13 +296,13 @@ struct surface *gcache(void) {
 
 /* ---- 3D (rapport 16 §10.3, §11) ----
    Sans LINE_V (GFX_STAT[12] = 0, carte d'avant l'étape 10), le noyau garde lui aussi la matrice, la vue et les sommets
-   projetés, avec les règles exactes du §11.1 (calculs sur 32 bits), et trace les traits par LINE comme LINE_V
-   (§29 : LINE(xA >> 4, yA >> 4, xB >> 4, yB >> 4, cA) ; un trait dont un sommet est absent, derrière ou hors format
-   n'est pas tracé). Même image, au pixel près. */
+   projetés, avec les règles exactes du §11.1 (gfx_model R24 : somme sur 34 bits, sans repli), et trace les traits par
+   LINE comme LINE_V (§29 : LINE(xA >> 4, yA >> 4, xB >> 4, yB >> 4, cA) ; un trait dont un sommet est absent, derrière
+   ou hors format n'est pas tracé). Même image, au pixel près. gsommet et glignes sont en assembleur (repli3d.s). */
 enum { NEAR = 1 };
 int vm[9], vt[3], vcx, vcy, vf;
-int vxs[256], vys[256], vcoul[256];
-char vok[256];                     /* 1 : sommet utilisable */
+int vmt[15];                       /* ligne r : m[r][0], m[r][1], m[r][2], puis t[r]·16 384 + 8 192 sur 32 bits (bas, haut) */
+int vsom[1024];                    /* sommet i : [4i] x, [4i+1] y (en pixels : S12.4 >> 4), [4i+2] couleur, [4i+3] 1 = utilisable */
 
 void gvue(int cx, int cy, int f) {
     vcx = cx << 4; vcy = cy << 4; vf = f & 1023;
@@ -312,102 +312,51 @@ void gvue(int cx, int cy, int f) {
 void gmatrice(int *m, int *t) {
     int i;
     for (i = 0; i < 9; i++) vm[i] = m[i];
-    for (i = 0; i < 3; i++) vt[i] = t[i];
+    for (i = 0; i < 3; i++) {
+        vt[i] = t[i];
+        vmt[5 * i] = m[3 * i];
+        vmt[5 * i + 1] = m[3 * i + 1];
+        vmt[5 * i + 2] = m[3 * i + 2];
+        vmt[5 * i + 3] = (t[i] & 3) << 14 | 8192;
+        vmt[5 * i + 4] = t[i] >> 2;
+    }
     gplace(13);
     gfx(0x1100, m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], t[0], t[1], t[2]);
 }
 void glignev(int i0, int i1, int i2) { gplace(2); gfx(0x1F00 | (i0 & 255), (i1 & 255) << 8 | (i2 & 255)); }
 
 #ifdef IM1
-unsigned ah, al, qh, ql;           /* nombres de 32 bits : poids fort, poids faible */
-int vhors;
-
-void gmac(int a, int b) {          /* (ah:al) += a * b, signés */
-    unsigned lo, n;
-    lo = a * b;
-    n = al + lo;
-    ah += mulh(a, b) + (n < lo);
-    al = n;
-}
-
-int gsat(unsigned h, unsigned l) { /* sat16 */
-    if (h == 0 && !(l & 0x8000) || h == 0xFFFF && (l & 0x8000)) return l;
-    return (int)h < 0 ? -32768 : 32767;
-}
-
-int gcoord(int r, int x, int y, int z) {   /* sat16(((m[r][0] x + m[r][1] y + m[r][2] z + 8192) >> 14) + t[r]) */
-    unsigned h, l, n;
-    int t;
-    ah = 0; al = 8192;
-    gmac(vm[3 * r], x);
-    gmac(vm[3 * r + 1], y);
-    gmac(vm[3 * r + 2], z);
-    l = ah << 2 | al >> 14;
-    h = (int)ah >> 14;
+/* xe, ye ou ze quand x, y ou z sort de [-16 384, 16 383] (rare ; sinon repli3d.s fait le calcul sur 32 bits) : la somme
+   des trois produits peut alors dépasser 32 bits. Elle est tenue sur 48 bits (e:h:l). */
+int gcoord_exact(int r, int x, int y, int z) {
+    unsigned l, h, n, p, t;
+    int e, k, m, v;
+    l = 8192; h = 0; e = 0;
+    for (k = 0; k < 3; k++) {
+        v = k == 0 ? x : k == 1 ? y : z;
+        m = vm[3 * r + k];
+        p = m * v;
+        n = l + p;
+        if (n < p) { h++; if (h == 0) e++; }
+        l = n;
+        p = mulh(m, v);
+        n = h + p;
+        if (n < h) e++;
+        if ((int)p < 0) e--;
+        h = n;
+    }
+    if (e != ((int)h < 0 ? -1 : 0)) return e < 0 ? -32768 : 32767;    /* |somme| >= 2^31 */
+    l = h << 2 | l >> 14;          /* somme >> 14, sur 32 bits (h:l) */
+    h = (int)h >> 14;
     t = vt[r];
     n = l + t;
-    h += (t < 0 ? 0xFFFF : 0) + (n < l);
-    return gsat(h, n);
+    h += ((int)t < 0 ? 0xFFFF : 0) + (n < l);
+    if (h == 0 && !(n & 0x8000) || h == 0xFFFF && (n & 0x8000)) return n;
+    return (int)h < 0 ? -32768 : 32767;
 }
-
-void gdiv(unsigned h, unsigned l, unsigned d) {   /* (qh:ql) = (h:l) / d, d de 2 à 32 767 */
-    unsigned r;
-    int i;
-    r = 0; qh = ql = 0;
-    for (i = 0; i < 32; i++) {
-        r = r << 1 | h >> 15;
-        h = h << 1 | l >> 15;
-        l <<= 1;
-        qh = qh << 1 | ql >> 15;
-        ql <<= 1;
-        if (r >= d) { r -= d; ql |= 1; }
-    }
-}
-
-/* c + sgn(e f) floor((|e f| 16 + (ze >> 1)) / ze), ou c - ... si moins ; vhors = 1 si hors de 16 bits */
-int gproj(int e, int ze, int c, int moins) {
-    unsigned h, l, n;
-    int neg;
-    l = e * vf;
-    h = mulh(e, vf);
-    neg = (int)h < 0;
-    if (neg) { l = -l; h = ~h + (l == 0); }
-    h = h << 4 | l >> 12;
-    l <<= 4;
-    n = l + (ze >> 1);
-    h += n < l;
-    gdiv(h, n, ze);
-    if (neg != moins) { ql = -ql; qh = ~qh + (ql == 0); }
-    n = ql + c;
-    qh += (c < 0 ? 0xFFFF : 0) + (n < ql);
-    if (!(qh == 0 && !(n & 0x8000) || qh == 0xFFFF && (n & 0x8000))) vhors = 1;
-    return n;
-}
-
-void gsommet(int i, int x, int y, int z, int c) {
-    int xe, ye, ze;
-    gplace(5);
-    gfx(0x1300 | (i & 255), x, y, z, c);
-    if (gcarte & 1) return;
-    i &= 255;
-    vok[i] = 0;
-    xe = gcoord(0, x, y, z);
-    ye = gcoord(1, x, y, z);
-    ze = gcoord(2, x, y, z);
-    if (ze <= NEAR) return;    /* derrière */
-    vhors = 0;
-    vxs[i] = gproj(xe, ze, vcx, 0);
-    vys[i] = gproj(ye, ze, vcy, 1);
-    vcoul[i] = c;
-    vok[i] = !vhors;
-}
-
-void glignes(int i0, int i1, int i2) {
-    i0 &= 255; i1 &= 255; i2 &= 255;
-    if (gcarte & 1) { glignev(i0, i1, i2); return; }
-    if (vok[i0] && vok[i1]) gligne(vxs[i0] >> 4, vys[i0] >> 4, vxs[i1] >> 4, vys[i1] >> 4, vcoul[i0]);
-    if (i2 != i1 && vok[i1] && vok[i2]) gligne(vxs[i1] >> 4, vys[i1] >> 4, vxs[i2] >> 4, vys[i2] >> 4, vcoul[i1]);
-}
+void gsommet(int i, int x, int y, int z, int c);
+void glignes(int i0, int i1, int i2);
+asm(".include \"repli3d.s\"");
 #else
 void gsommet(int i, int x, int y, int z, int c) { gplace(5); gfx(0x1300 | (i & 255), x, y, z, c); }
 void glignes(int i0, int i1, int i2) { glignev(i0, i1, i2); }

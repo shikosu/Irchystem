@@ -24,8 +24,8 @@
         .word _n_carte          ; 21
         .word _n_sommets        ; 22
         .word _n_matrice        ; 23
-        .word _n_sommet         ; 24
-        .word _n_lignes         ; 25
+        .word _gsommet          ; 24 : n_sommet appelle gsommet ; repli3d.s le fait directement
+        .word _glignes          ; 25 : de même pour n_lignes
         .word _n_dossier        ; 26 : rapport 06
         .word _n_outil          ; 27
         .word _n_heure          ; 28

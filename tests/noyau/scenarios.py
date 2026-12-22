@@ -7,6 +7,8 @@ utiles est pris dans les surfaces de la carte émulée (c'est le programme qui l
 Mesures (§12.3) : temps du moteur de la carte par image (pointeur seul, grande fenêtre redessinée, grande fenêtre glissée,
 deux programmes animés), mots par image, taille du noyau.
 
+Repli 3D sans LINE_V (os/repli3d.s) : tests/noyau/repli3d.py, sommets tirés au hasard et cas limites contre gfx_model.
+
 Lancer (après sh os/faire.sh) :  PYTHONDONTWRITEBYTECODE=1 ../IM-1/.venv/bin/python tests/noyau/scenarios.py
 Captures : build/os/sc_*.png ; dernière ligne : « ECHECS : 0 »."""
 import os, sys
@@ -360,9 +362,17 @@ def fil():
     verifie(f'fil : {n} pixels dessines avec LINE_V ; sans LINE_V (repli du noyau) : {d} pixels differents', n > 1000 and d == 0)
 
 
+def repli():
+    """Le repli 3D sans LINE_V (os/repli3d.s) contre le calcul de la carte, sommet par sommet : tests/noyau/repli3d.py."""
+    import repli3d
+    e = repli3d.essai()
+    verifie(f'repli 3D sans LINE_V : sommets, traits et file de la carte comme gfx_model ({e} ecarts)', e == 0)
+
+
 if __name__ == '__main__':
     principal()
     grand()
     fil()
+    repli()
     print('ECHECS :', echecs)
     sys.exit(echecs != 0)
