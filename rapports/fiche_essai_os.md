@@ -32,7 +32,7 @@ cd ~/Documents/Irchystem
 - le compilateur `CC.IMX` et l'assembleur `AS.IMX`, avec les fichiers de `lib/` ;
 - `SUIVRE.C`, un exemple à compiler sur la carte.
 
-Ils viennent du commit `7024658`, vérifié sur une copie propre : toutes les suites de bancs passent.
+Ils viennent du commit `ab831f9` (menu de la fenêtre, contrat 05 v0.7), vérifié sur une copie propre : toutes les suites de bancs passent.
 
 Vérifie qu'ils n'ont pas changé :
 
@@ -77,14 +77,24 @@ Compare avec la maquette, `maquettes/bureau_1280x720.png`. Les fenêtres ne sont
 
 1. **Déplacer** : appuie sur la barre de titre d'une fenêtre et glisse. La fenêtre suit, puis reste où tu la lâches. Essaie aussi vite que tu peux, sur la Vague : elle doit suivre sans « décrocher ».
 2. **Passer devant** : clique sur une fenêtre à moitié cachée. Elle passe devant, et son titre passe en gras (celui de l'ancienne fenêtre active redevient simple).
-3. **Fermer** : clique sur le petit bouton à gauche de la barre de titre de Bureaux. La fenêtre disparaît.
+3. **Le menu de la fenêtre** : place Bureaux pour qu'une autre fenêtre la recouvre en partie, puis clique sur le petit bouton à gauche de sa barre de titre. Bureaux passe devant, et un petit menu s'ouvre sous le bouton, avec deux lignes : « Mettre en arrière » et « Fermer ».
+   - Clique sur « Mettre en arrière » : Bureaux passe derrière les autres fenêtres, et celle qui est maintenant devant prend le titre en gras.
+   - Rouvre le menu, puis clique à côté (ou appuie sur Échap) : il se ferme sans rien faire.
+   - Rouvre-le encore et clique sur « Fermer » : la fenêtre disparaît.
+   - Tu peux aussi appuyer sur le bouton, glisser jusqu'à une ligne et lâcher : la ligne est choisie.
 4. **Changer de bureau** : dans Bureaux, si elle est encore ouverte (sinon relance-la par le menu, §3), clique sur un autre carré. Les fenêtres disparaissent ; reviens au premier carré et elles reviennent.
 
 **À noter pour Claude** : une fenêtre qui laisse une trace en bougeant, un pointeur qui « saute », un clic qui ne fait rien.
 
 ## 3. Le menu du fond
 
-Fais un clic droit sur le fond bleu. Un menu s'ouvre à cet endroit avec les cinq programmes, puis « Quitter Irchystem ».
+Fais un clic droit sur le fond bleu. Un menu s'ouvre à cet endroit, ou un peu plus haut s'il ne tient pas en dessous. Il contient, dans l'ordre :
+- les cinq programmes de `DEMARRE.TXT` : Bureaux, Horloge, Terminal, Vague, Lune ;
+- les autres `.IRX` de la microSD, en majuscules et sans `.IRX`, dans l'ordre où ils sont sur la carte : CARRE, COMPTEUR, ECHO, FIL, GRAND, plus ceux qui y étaient déjà avant ta copie ;
+- « Quitter Irchystem ».
+
+Si une ligne au nom bizarre apparaît, comme `_CARRE~1`, c'est un fichier caché laissé par le Mac sur la carte : il ne se lance pas et ne gêne rien. Note-la pour Claude.
+
 - Clique sur « Horloge » : une deuxième Horloge s'ouvre.
 - Rouvre le menu et appuie sur Échap : il se ferme sans rien lancer.
 
@@ -100,6 +110,8 @@ Clique dans le Terminal, puis tape ces commandes, chacune suivie d'Entrée :
 | `cat demarre.txt` | les cinq lignes `Nom=FICHIER.IRX` |
 | `cc suivre.c` | le compilateur tourne **sur l'IM-1** pendant quelques secondes, puis une ligne comme `242 mots, 0 de variables` et l'invite `irchystem>` revient |
 | `suivre` | une fenêtre « Suivre » s'ouvre : un carré rouge suit le pointeur quand il est dans la fenêtre |
+
+Ouvre ensuite le menu du fond (clic droit sur le fond bleu) : une ligne SUIVRE y est apparue, et elle lance la même fenêtre.
 
 `cc suivre.c` est l'essai le plus important de cette fiche : c'est le C d'Irchystem compilé sur l'IM-1 lui-même. Note le temps qu'il prend (au chronomètre, à la seconde près).
 
