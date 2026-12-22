@@ -1,6 +1,16 @@
 # Suivi de la refonte de la carte graphique (IM-1-gfx)
 > Écrit automatiquement par l'agent de veille (Haiku), toutes les 30 min. Le plus récent en haut.
-Dernière vérification : 22/12 05:22 — changements signalés (voir ci-dessous)
+Dernière vérification : 22/12 08:22 — synthèse v2_720 signalée (voir ci-dessous)
+
+## 22/12 08:22
+- HEAD : toujours 1d2c237. Hors build/, 16 fichiers suivis modifiés (inchangés depuis 03:22) et 10 non suivis (inchangés en nombre) ; aucun nouveau commit.
+- Synthèse v2_720 (build/syn17/v2_720/gfx/impl/pnr/, daté 08 h 20) : v2_720.fs, .rpt.txt, .tr, .log, .timing_paths.
+- Logique : 12 732 / 20 736 cases (62 %) dont 12 318 LUT/ALU (9 053 LUT, 3 265 ALU) et 69 SSRAM. Registres : 7 630 / 15 915 (48 %). BSRAM : 32 / 46 (70 %). DSP : 10 / 24 (42 %). IOLOGIC : 8 / 121.
+- Fmax (rapport .tr) : clk27 272 MHz (cible 27), bus_clk 119,5 MHz (cible 25,2), clk_core 78,2 MHz (cible 74,25), clk_pix 97,3 MHz (cible 74,25). clk_ser et clk_core_n : non calculés par l'outil.
+- Marge la plus mauvaise : setup 0,679 ns, chemin u_core/u_tri/fs_2_s0 → u_core/u_moteur/bmem_bmem_0_0_s (clk_core). TNS = 0 (setup et hold) : pas de violation de timing.
+- Log : avertissement TA1117 (relation d'horloge clk_pix / clk_ser non calculable) et PR1014 (routage générique sur clk27_d). Pas d'erreur.
+- Plafond rapport 17 §4.2 (13 478 cases logique) : 12 732 utilisées, il reste environ 746 cases (≈ 5,5 %).
+- .md de fin : pas encore. Aucun nouveau bitstream dans build/bitstreams/ depuis prepare.sh (le .fs v2_720 est dans build/syn17/, pas dans build/bitstreams/).
 
 ## 22/12 05:22
 - HEAD : toujours 1d2c237. `git status` : 26 entrées (inchangé).
