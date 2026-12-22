@@ -1,6 +1,15 @@
 # Suivi de la refonte de la carte graphique (IM-1-gfx)
 > Écrit automatiquement par l'agent de veille (Haiku), toutes les 30 min. Le plus récent en haut.
-Dernière vérification : 22/12 03:22 — changements signalés (voir ci-dessous)
+Dernière vérification : 22/12 05:22 — changements signalés (voir ci-dessous)
+
+## 22/12 05:22
+- HEAD : toujours 1d2c237. `git status` : 26 entrées (inchangé).
+- gfx/verif/gen_v2.py (non suivi, 413 lignes) : générateur des vecteurs des bancs tb_gv2 et tb_gv2_ale (version 2 du moteur, rapport 18). Référence lente MiniV2 écrite d'après le rapport, comparée à gfx_model.Moteur(v2=True) ; cas à la main et perspective vérifiée (check_persp). Pas de nouveau code de commande : il appelle les helpers GX (set_target, clear, set_state, tri_2d) ; aucun code nouveau n'apparaît dans le fichier.
+- gfx/mutants.py (suivi, modifié) : 137 insertions, 71 suppressions (208 lignes touchées). Ajoute la série Z01 à Z26 (version 2 du moteur, bancs tb_gv2 et tb_gv2_ale) ; la ligne de description indique que gen_v2.py est lancé avant les bancs.
+- Codes de commande : aucun nouveau. Pas de 0x0C, 0x1A-0x1B, 0x1D-0x1F, BLIT_SCALE, SET_PAL ni LINE_V dans ces deux fichiers.
+- .md de fin : pas encore (aucun .md modifié ou nouveau dans l'arbre, hors .git et build/mut).
+- Bitstreams / syn17 : aucun nouveau .fs ou .md dans build/bitstreams ou build/syn17 depuis prepare.sh.
+- Lecture : ce sont des outils de vérification de la v2 (tests et mutants), pas un changement de matériel.
 
 ## 22/12 03:22
 - HEAD : toujours 1d2c237 (pas bougé). Status : 26 entrées (20 fichiers suivis modifiés, 6 non suivis dont 3 dossiers/nouveautés). Le chiffre de 53 fichiers signalé par l'événement compte peut-être les fichiers dans les dossiers non suivis ; je ne peux pas le confirmer ici.
