@@ -117,7 +117,7 @@ Dans l'émulateur, nouveau cœur et carte de l'étape 10 :
 | L3 | fil de fer seulement, sans faces cachées | faces pleines avec Z (`TRI`, rapport 16) : plus beau, plus lent |
 | L4 | le jeu se passe dans un plan (gauche, droite, haut, bas) | un vrai vol en 3D (plus dur à piloter à la souris) |
 | L5 | deux fonctions de plus dans le noyau (`tenue`, `souris`) pour les touches et boutons tenus | des événements `LACHE` pour le clavier |
-| L6 | module à l'échelle du sol : environ 25 px de large (il tient sur l'aire de 3 × 3 cases) | 105 px comme la maquette : aire plus grande ou caméra plus proche |
+| L6 | module à l'échelle du sol : environ 25 px de large (il tient sur l'aire de 3 × 3 cases). **Décidé par Téo le 22/12 : on garde 25 px**, le plus stable | 105 px comme la maquette : aire plus grande ou caméra plus proche |
 
 ## 7. Écarts et mesures de l'étape 7 (22/12/2026)
 
