@@ -1,6 +1,6 @@
 # Irchystem — Rapport 06 : les applications (Terminal, Horloge, Vague, Bureaux) et le démarrage
 
-> Contrat de l'étape 6. Statut : **v0.2 — 22/12/2026, écrit pendant la nuit, à valider par Téo** (choix au §8). v0.2 : onze points flous tranchés (§1 bis, §3, §4, §6, §7), d'après les bancs écrits sans lire le code.
+> Contrat de l'étape 6. Statut : **v0.3 — 22/12/2026, écrit pendant la nuit, à valider par Téo** (choix au §8). v0.2 : onze points flous tranchés (§1 bis, §3, §4, §6, §7), d'après les bancs écrits sans lire le code. v0.3 : n'importe quelle touche annule le démarrage automatique (§7).
 > Fini quand : **l'écran ressemble à la [maquette](../maquettes/bureau_1280x720.png)**, et l'on compile un programme C depuis le Terminal puis on le lance.
 > S'appuie sur le [rapport 05](05_noyau_et_fenetres.md) : même table, numéros à la suite.
 
@@ -94,7 +94,9 @@ Zone utile de 200 × 118, comme `bureaux()` de `bureau.py` : quatre carrés, les
 
 Le moniteur est en ROM dans le bitstream de la carte CPU, qu'on refait de toute façon pour le nouveau cœur.
 
-- Au reset, une fois son message d'accueil écrit, le moniteur attend **1 seconde**. Puis il lance `IRCHYS.IMX` s'il est sur la carte SD, **sauf** si, pendant cette seconde, Échap a été appuyée (ou était déjà enfoncée) ou un octet est arrivé sur l'UART (pour garder la main avec `im1send.py`). Sans `IRCHYS.IMX`, ou s'il ne le lance pas, il donne son invite comme aujourd'hui.
+- Au reset, le moniteur écrit son message d'accueil et son invite `>`, puis attend **1 seconde**. Il lance ensuite `IRCHYS.IMX` s'il est sur la carte SD, **sauf** si, pendant cette seconde, une touche a été appuyée, ou si Échap était déjà enfoncée, ou si un octet est arrivé sur l'UART (pour garder la main avec `im1send.py`). Sans `IRCHYS.IMX`, ou s'il ne le lance pas, il reste à l'invite comme aujourd'hui.
+- **v0.3** : la touche ou l'octet qui annule n'est pas perdu : la ligne de commande le lit (un Échap seul y est ignoré). Ainsi `h` puis Entrée tapés juste après le reset affichent l'aide. Avec Échap seule, un banc d'IM-1 (`tb_top_sansusb`, qui tape sa commande dès l'invite) perdait sa commande.
+- Le code est dans l'extension du moniteur (`0x9000`), appelé en `EXT_BOOT` = `0x97FD` juste après le message d'accueil : en `0x9FFD`, Gowin ne rangeait plus cette ROM dans ses 4 BSRAM (synthèse du 22/12 : 7 BSRAM au lieu de 4, et environ 1 100 LUT de plus).
 - `DEMARRE.TXT` de la maquette : `Bureaux=BUREAUX.IRX`, `Horloge=HORLOGE.IRX`, `Terminal=TERMINAL.IRX`, `Vague=VAGUE.IRX`.
 - Ce changement touche le moniteur d'IM-1 (`mk_monitor_uart.py` ou l'extension `0x9000`) : il passe par la suite complète d'IM-1 avant d'aller sur la carte.
 
