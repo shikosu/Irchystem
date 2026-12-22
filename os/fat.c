@@ -1,31 +1,44 @@
-/* fat.c : les fonctions 49 à 56 du noyau (rapport 08 §2.1, §2.4 et §6.4) : les fichiers et les dossiers de la carte SD.
+/* fat.c : les fonctions 49 à 56 du noyau (rapport 08 §2.1, §2.4 et §6) : les fichiers et les dossiers de la carte SD.
 
-   Lot 1B : la racine seulement. Un chemin est "" ou "." (le dossier courant : la racine au lot 1), "/", ou un nom 8.3,
-   avec un "/" devant et un "/" derrière permis ; un autre "/" rend −11 (« pas encore » : les chemins sont au lot 4A).
-   lister() et fichier_op(4) lisent aussi un dossier de la racine (« ls PROJETS ») ; renommer() met un fichier ou un
-   dossier de la racine dans un dossier de la racine. Les fonctions 53 à 56 rendent −11. Jamais 0 : un appel à
-   l'adresse 0 relancerait le moniteur (§2.1).
+   Lot 1B : la racine, 49 à 52. Lot 4A : les chemins partout, le dossier courant de chaque place (§6.2, §6.3), les
+   fonctions 53 à 56, et « abandonner » une écriture ratée (fichier_op(5), choix T22 : fermer() de la libc des .IRX
+   après une erreur, outil() après l'outil, finit() quand le programme qui écrivait s'arrête sans fermer). Jamais 0
+   dans la table : un appel à l'adresse 0 relancerait le moniteur (§2.1).
+
+   Les chemins (§6.2) : « / » sépare les noms ; un chemin qui commence par « / » part de la racine, sinon du dossier
+   courant de l'appelant. fa_chemin() en fait d'abord la FORME PROPRE (fa_ab : "" pour la racine, "/A/B/X.C" sinon, noms
+   8.3 en majuscules, « . » et « .. » déjà résolus sur le texte, « .. » de la racine = la racine), puis fa_descend()
+   suit fa_ab depuis la racine, dossier par dossier. Le dossier courant d'une place est gardé sous cette forme (sans le
+   « / » de la racine) dans la banque 41, en 128 p + 64 (§2.6) ; le noyau lui-même (courante = −1 : DEMARRE.TXT, le
+   menu du fond) travaille à la racine. Un dossier est donc retrouvé par son chemin, et non par son cluster : c'est
+   pourquoi enlever ou renommer le dossier courant d'un programme vivant, ou l'un de ses parents, est refusé (−9).
 
    Deux écrivains sur la même carte (§6.4, voie N) :
-   - le CONTENU des fichiers reste au moniteur : ouvrir (op 6), créer (op 8), supprimer (op 5), par l'API 0x15 ;
-   - le noyau écrit lui-même les STRUCTURES : entrées de dossier (renommer, déplacer, effacer les noms longs), FAT (les
-     deux copies, ou plus, en gardant les 4 bits hauts d'une entrée), FSInfo (mis à « inconnu », comme fsi_inv), et
-     agrandit un dossier plein d'un cluster mis à zéro (le moniteur n'agrandit jamais un dossier : fs_slot rend E_FULLD).
+   - le CONTENU des fichiers reste au moniteur : ouvrir (op 6), créer (op 8), supprimer (op 5), par l'API 0x15. Pour un
+     fichier d'un dossier, le noyau met FS_ROOT sur ce dossier le temps des ops 1 et 6, 8 ou 5, puis le remet à la
+     racine (dir_open relit FS_ROOT à chaque opération ; l'op 10 retrouve son entrée par W_DLBA et W_DOFF) ;
+   - le noyau écrit lui-même les STRUCTURES : entrées de dossier (renommer, déplacer, effacer les noms longs, créer et
+     enlever un dossier), FAT (toutes les copies, en gardant les 4 bits hauts d'une entrée), FSInfo (mis à « inconnu »,
+     comme fsi_inv), et agrandit un dossier plein d'un cluster mis à zéro (le moniteur n'agrandit jamais un dossier :
+     fs_slot rend E_FULLD).
    Pour rester d'accord avec le moniteur, le noyau : appelle l'op 0 (monter) avant tout ; relit la géométrie dans le BPB
    et refuse d'écrire (−8) si le moniteur en a une autre (carte changée ?) ; refuse d'écrire (−9) si un flux d'écriture
    est ouvert (X_WON) ; prend ses clusters à partir de FS_HINT et l'avance ; met FC_LBA à 0xFFFFFFFF après chaque
-   écriture de la FAT (le moniteur relira son secteur de FAT) ; met FS_ROOT sur la racine avant chaque opération du
-   moniteur. Il ne garde rien d'un appel à l'autre (sdok = 0 au début de chaque appel et après chaque appel du
-   moniteur), sauf le curseur de lister() (comme dossier()) et le compte en cours de place_carte().
+   écriture de la FAT (le moniteur relira son secteur de FAT) ; remet FS_ROOT sur la racine avant de rendre la main. Il
+   ne garde rien d'un appel à l'autre (sdok = 0 au début de chaque appel et après chaque appel du moniteur), sauf le
+   curseur de lister() (comme dossier()) et le compte en cours de place_carte().
 
    Ordre des écritures, pour qu'une coupure au milieu ne perde rien : un cluster est pris (FAT), mis à zéro, puis
-   seulement chaîné ; une entrée déplacée est d'abord écrite à sa nouvelle place, puis effacée de l'ancienne (avec ses
-   noms longs du même secteur, dans la même écriture). Seul FSInfo est écrit avant d'agrandir, jamais pour renommer.
+   seulement chaîné ou nommé dans un dossier ; une entrée déplacée est d'abord écrite à sa nouvelle place, puis effacée
+   de l'ancienne (avec ses noms longs du même secteur, dans la même écriture) ; un dossier enlevé est d'abord effacé de
+   son parent, puis sa chaîne est libérée. Au pire, une coupure laisse un cluster perdu. FSInfo est mis à « inconnu »
+   avant de prendre ou de rendre un cluster, jamais pour renommer.
 
    Pas de tableau en variable locale : les fonctions n_… tournent sur la pile du programme (§2.5). Les tampons sont
-   globaux, et sur l'IM-1 ils sont dans tdem (lancer.c), qui ne sert qu'au départ : sdb (sd.c, mots 0 à 255), puis
-   fa_ch, fa_n83, fa_nm, fa_de et fa_e (mots 256 à 370). Sur le Mac (banc du lot 1B), ce sont des tableaux à eux, le
-   moniteur est mon_mac et sa RAM mram_mac (moniteur.h). */
+   globaux, et sur l'IM-1 ils sont dans tdem (lancer.c), dont le texte (DEMARRE.TXT) ne sert qu'au départ : sdb (sd.c,
+   mots 0 à 255), puis fa_ch, fa_n83, fa_nm, fa_de et fa_e (mots 256 à 370), fa_ab, fa_ab2 et fa_cw (mots 384 à 703) ;
+   les 850 derniers mots de tdem (1198 à 2047) gardent les lignes du menu du fond. Sur le Mac (banc du
+   lot 1B et du lot 4A), ce sont des tableaux à eux, le moniteur est mon_mac et sa RAM mram_mac (moniteur.h). */
 #include "moniteur.h"
 
 int temps(void);
@@ -57,29 +70,37 @@ int fa_code(int r) {
 }
 
 /* ---- chemins et noms ---- */
-#ifdef IM1                         /* sur l'IM-1, dans tdem après sdb (voir sd.c) : mots 256 à 370 */
+#ifdef IM1                         /* sur l'IM-1, dans tdem après sdb (voir sd.c) : mots 256 à 703 */
 #define fa_ch ((char *)tdem + 256)
 #define fa_n83 ((char *)tdem + 320)
 #define fa_nm ((char *)tdem + 331)
 #define fa_de ((char *)tdem + 344)
 #define fa_e ((unsigned *)tdem + 355)
+#define fa_ab ((char *)tdem + 384)
+#define fa_ab2 ((char *)tdem + 512)
+#define fa_cw ((char *)tdem + 640)
 #else
-char fa_ch[64], fa_n83[11], fa_nm[13], fa_de[11];
+char fa_ch[64], fa_n83[11], fa_nm[13], fa_de[11], fa_ab[128], fa_ab2[128], fa_cw[64];
 mot16 fa_e[16];
 #endif
-/* fa_ch : le chemin recopié (il peut être dans la banque de code du programme) ; fa_n83 : son nom, en 8.3 : 11
+/* fa_ch : le chemin recopié (il peut être dans la banque de code du programme) ; fa_n83 : un nom, en 8.3 : 11
    caractères en majuscules, complétés par des espaces ; fa_nm : le même, « NOM.EXT », pour l'op 1 du moniteur ;
-   fa_de : le nom 8.3 de « de » (renommer) ; fa_e : les 32 octets de l'entrée gardée (fa_garde). */
-int fa_dos;                        /* 1 : le chemin finissait par "/" (un dossier est attendu) */
+   fa_de : le nom 8.3 de « de » (renommer) ; fa_e : les 32 octets de l'entrée gardée (fa_garde) ; fa_ab : la forme
+   propre du chemin (127 caractères au plus : dossier courant de 63, plus 64) ; fa_ab2 : celle de « de » (renommer) ;
+   fa_cw : un dossier courant lu dans la banque 41. */
+int fa_dos;                        /* 1 : un dossier est attendu (le chemin finit par "/", ".", "..") */
+int fa_sl;                         /* 1 : le chemin a un "/" */
+int fa_nb;                         /* le nombre de noms de fa_ab (0 : la racine) */
 char *fa_interdit = "\"*+,/:;<=>?[\\]|";   /* comme x_pnup du moniteur */
+char *fa_pt = "..          ";      /* « .. » puis « . » (fa_pt + 1), complétés à 11 caractères */
 
-/* s → fa_n83 et fa_nm ; rend 0, ou −6 si ce n'est pas un nom 8.3 permis. */
+/* s → fa_n83 et fa_nm ; s finit par 0 ou "/". Rend 0, ou −6 si ce n'est pas un nom 8.3 permis. */
 int fa_nom83(char *s) {
     int i, j, b, c;
     char *p;
     for (i = 0; i < 11; i++) fa_n83[i] = ' ';
     j = b = 0;                     /* j : caractères de la partie ; b : 0 la base, 8 l'extension */
-    for (i = 0; (c = s[i] & 255); i++) {
+    for (i = 0; (c = s[i] & 255) && c != '/'; i++) {
         if (c == '.') {
             if (b || !j) return -6;            /* deux points, ou rien avant le point */
             b = 8;
@@ -100,18 +121,57 @@ int fa_nom83(char *s) {
     return 0;
 }
 
-/* Recopie le chemin s ; rend 1 si c'est le dossier lui-même ("", "/", ".", ".."), 0 si c'est un nom (fa_n83, fa_nm),
-   ou −6 (plus de 63 caractères, nom invalide), −11 (un chemin avec des dossiers : lot 4A). */
-int fa_chemin(char *s) {
-    int i, n;
+/* Le dossier courant de la place p (sa forme propre : "" pour la racine) dans d (64 cases) ; p = −1 : la racine. */
+void fa_cwd(int p, char *d) {
+    d[0] = 0;
+    if (p >= 0) bk_lit(B_ARGS, 128 * p + 64, d, 64);
+}
+
+/* 1 si le chemin propre b est a, ou est dans a. */
+int fa_dans(char *a, char *b) {
+    int i;
+    for (i = 0; a[i] && a[i] == b[i]; i++) ;
+    return !a[i] && (!b[i] || b[i] == '/');
+}
+
+/* Recopie le chemin s (fa_ch) et en fait la forme propre (fa_ab, fa_nb, fa_dos), depuis le dossier courant de
+   l'appelant s'il ne commence pas par "/". d = 1 : il désigne un dossier, 8 niveaux au plus ; sinon 9 noms au plus (un
+   fichier dans un dossier du 8e niveau). Rend 0, ou −6 (plus de 63 caractères, nom invalide, trop de niveaux). Rien
+   n'est lu sur la carte : « A/.. » vaut « . » même si A n'existe pas. */
+int fa_chemin(char *s, int d) {
+    int i, j, n;
+    char *p;
     for (n = 0; n < 64 && (fa_ch[n] = s[n] & 255); n++) ;
     if (n == 64) return -6;
-    for (i = 0; fa_ch[i] == '/'; i++) ;
-    fa_dos = 0;
-    while (n > i && fa_ch[n - 1] == '/') { fa_ch[--n] = 0; fa_dos = 1; }
-    if (!fa_ch[i] || fa_ch[i] == '.' && (!fa_ch[i + 1] || fa_ch[i + 1] == '.' && !fa_ch[i + 2])) return 1;
-    for (n = i; fa_ch[n]; n++) if (fa_ch[n] == '/') return -11;
-    return fa_nom83(fa_ch + i);
+    n = fa_nb = fa_dos = fa_sl = 0;
+    fa_ab[0] = 0;
+    if (fa_ch[0] != '/') {
+        fa_cwd(courante, fa_ab);
+        for (; fa_ab[n]; n++) if (fa_ab[n] == '/') fa_nb++;
+    }
+    for (i = 0; fa_ch[i]; i = j) {
+        for (j = i; fa_ch[j] && fa_ch[j] != '/'; j++) ;
+        if (j == i) {              /* un "/" */
+            j++;
+            fa_sl = 1;
+            continue;
+        }
+        fa_dos = fa_ch[j] == '/';
+        if (fa_ch[i] == '.' && (j == i + 1 || fa_ch[i + 1] == '.' && j == i + 2)) {
+            fa_dos = 1;
+            if (j == i + 2 && n) {     /* ".." : on remonte d'un nom */
+                while (fa_ab[--n] != '/') ;
+                fa_nb--;
+            }
+        } else {
+            if (fa_nom83(fa_ch + i)) return -6;
+            fa_ab[n++] = '/';
+            for (p = fa_nm; *p; ) fa_ab[n++] = *p++;
+            fa_nb++;
+        }
+    }
+    fa_ab[n] = 0;
+    return fa_nb > 9 - d ? -6 : 0;
 }
 
 /* Le début de chaque fonction : sdok = 0, la carte montée par le moniteur (op 0), la géométrie relue (sd.c).
@@ -173,6 +233,20 @@ int fat_ecrit(mot16 ch, mot16 cl, mot16 vh, mot16 vl) {
     return 1;
 }
 
+/* Libère la chaîne qui commence en (ch, cl), cluster par cluster (comme chain_free du moniteur). Elle s'arrête au bout,
+   ou devant un cluster qui n'est pas à elle (déjà libre, hors de la carte : une chaîne abîmée ne fait rien libérer de
+   plus). Rend 0 ou −8. */
+int fa_libere(mot16 ch, mot16 cl) {
+    int r;
+    while (fa_valide(ch, cl)) {
+        r = fat_suivant(ch, cl);
+        if (!fat_ecrit(ch, cl, 0, 0)) return -8;
+        if (r <= 0) break;
+        ch = nx_h; cl = nx_l;
+    }
+    return 0;
+}
+
 /* Avant la 1re écriture depuis le montage : FSInfo (s'il est là) dit « nombre de clusters libres et prochain cluster
    libre inconnus » (0xFFFFFFFF), comme fsi_inv du moniteur ; puis FS_DIRTY = 1. */
 int fa_fsi(void) {
@@ -218,6 +292,46 @@ int fa_alloue(void) {
     MRAM[FS_HINT] = cl;
     MRAM[FS_HINT + 1] = ch;
     return 0;
+}
+
+/* Les 16 mots d'une entrée de dossier en d : le nom n (11 octets) ; l'attribut (octet 11) reste ; l'octet 12 (minuscules
+   à la Windows) à 0, comme fa_change. */
+void fa_nommer(mot16 *d, char *n) {
+    int i;
+    for (i = 0; i < 5; i++) d[i] = (n[2 * i] & 255) << 8 | n[2 * i + 1] & 255;
+    d[5] = (n[10] & 255) << 8 | d[5] & 255;
+    d[6] &= 255;
+}
+
+/* L'entrée de dossier qui commence au mot w de sdb : le nom n (11 octets), attribut 0x10 (dossier), date 0x835D comme
+   le moniteur, premier cluster (h, l), taille 0. */
+void fa_entree(int w, char *n, mot16 h, mot16 l) {
+    int i;
+    for (i = 0; i < 16; i++) sdb[w + i] = 0;
+    sdb[w + 5] = 0x10;
+    fa_nommer(sdb + w, n);
+    sdb[w + 8] = sdb[w + 9] = sdb[w + 12] = 0x835D;
+    sdb[w + 10] = fa_sw(h);
+    sdb[w + 13] = fa_sw(l);
+}
+
+/* Met à zéro le cluster (al_h, al_l) qui vient d'être pris ; d = 1 : son 1er secteur commence par « . » (lui-même) et
+   « .. » ((fz_h, fz_l) : son parent, 0 pour la racine). Rend 0, ou −8 après avoir rendu le cluster (s'il se peut). */
+mot16 fz_h, fz_l;
+int fa_zero(int d) {
+    int i, j, e;
+    e = 0;
+    for (i = 0; i < 1 << spcd; i++) {
+        for (j = 0; j < SD_SECT; j++) sdb[j] = 0;
+        if (!i && d) {
+            fa_entree(0, fa_pt + 1, al_h, al_l);
+            fa_entree(16, fa_pt, fz_h, fz_l);
+        }
+        secteur(al_h, al_l, i);
+        if (!sd_ecrit(sch, scl)) e = -8;
+    }
+    if (e) fat_ecrit(al_h, al_l, 0, 0);
+    return e;
 }
 
 /* ---- le parcours d'un dossier, entrée par entrée ---- */
@@ -303,6 +417,50 @@ void fa_premier(void) {
     fp_l = le16(tr_k + 26);
 }
 
+/* Suit fa_ab depuis la racine : (rs_h, rs_l) reçoit le dossier de son dernier nom, et ce nom est dans fa_n83 et fa_nm ;
+   tout = 1 : le dernier nom aussi doit être un dossier, et (rs_h, rs_l) est ce dossier. Rend 1 (rs : la racine, ou le
+   dossier du chemin si tout = 1), 0 (rs : le dossier du dernier nom), ou −1 (un nom manque), −3 (ce n'est pas un
+   dossier), −8. */
+mot16 rs_h, rs_l;
+int fa_descend(int tout) {
+    int i, e;
+    rs_h = rach; rs_l = racl;
+    if (!fa_nb) return 1;
+    i = 0;
+    while (1) {                    /* fa_ab[i] = "/" */
+        fa_nom83(fa_ab + ++i);
+        while (fa_ab[i] && fa_ab[i] != '/') i++;
+        if (!fa_ab[i] && !tout) return 0;
+        e = fa_cherche(rs_h, rs_l, fa_n83);
+        if (e <= 0) return e ? e : -1;
+        if (!(tr_a & 0x10)) return -3;
+        fa_premier();
+        if (!fa_valide(fp_h, fp_l)) return -8;
+        rs_h = fp_h; rs_l = fp_l;
+        if (!fa_ab[i]) return 1;
+    }
+}
+
+/* Le dossier désigné par s : (rs_h, rs_l), et sa forme propre dans fa_ab ; m comme fa_prepare. Rend 0 ou un code. */
+int fa_dossier(char *s, int m) {
+    int e;
+    e = fa_chemin(s, 1);
+    if (!e) e = fa_prepare(m);
+    if (!e) e = fa_descend(1);
+    return e < 0 ? e : 0;
+}
+
+/* 1 si le dossier fa_ab est le dossier courant d'un programme vivant (pas fini), ou l'un de ses parents (§6.3). */
+int fa_occupe(void) {
+    int p;
+    for (p = 0; p < NPLACE; p++)
+        if (etat[p] != LIBRE && etat[p] != FINI) {
+            fa_cwd(p, fa_cw);
+            if (fa_dans(fa_ab, fa_cw)) return 1;
+        }
+    return 0;
+}
+
 /* L'entrée gardée par fa_garde : son secteur, son octet, son attribut ; ses noms longs : un secteur et un octet de
    départ par secteur touché. */
 mot16 fd_h, fd_l, fd_lh[3], fd_ll[3];
@@ -358,43 +516,78 @@ int fa_change(char *n) {
    puis chaîné ; sa 1re entrée devient la place libre (li_…). Rend 0 ou un code. */
 int fa_agrandit(void) {
     mot16 dh, dl;
-    int i, e;
+    int e;
     dh = pa_ch; dl = pa_cl;
     e = fa_fsi();
     if (!e) e = fa_alloue();
+    if (!e) e = fa_zero(0);        /* si la mise à zéro rate, le dossier n'a pas bougé et le cluster est rendu */
     if (e) return e;
-    for (i = 0; i < SD_SECT; i++) sdb[i] = 0;
-    for (i = 0; i < 1 << spcd; i++) {
-        secteur(al_h, al_l, i);
-        if (!sd_ecrit(sch, scl)) e = -8;
-        if (!i) { li_h = sch; li_l = scl; li_k = 0; }
-    }
-    if (e) {                       /* la mise à zéro a raté : le dossier n'a pas bougé, on rend le cluster (s'il se peut) */
-        fat_ecrit(al_h, al_l, 0, 0);
-        return e;
-    }
+    secteur(al_h, al_l, 0);
+    li_h = sch; li_l = scl; li_k = 0;
     /* L'accroche : si elle rate à moitié (FAT 1 écrite, pas la FAT 2), le cluster reste pris ; au pire il est perdu,
        mais aucune chaîne ne mène à un cluster libre. */
     if (!fat_ecrit(dh, dl, al_h, al_l)) return -8;
     return 0;
 }
 
-/* ---- 49 : ouvrir, créer, supprimer, décrire ---- */
+/* ---- fichier_op(5) : abandonner l'écriture en cours (choix T22, version 0x0802) ----
+   Le flux d'écriture du moniteur écrit en copie : l'op 8 garde l'ancienne chaîne (W_OCL) et l'entrée du dossier (W_DLBA,
+   W_DOFF) ; chaque op 9 prend ses clusters un à un (alloc_one : marqué fin de chaîne, puis accroché au précédent par
+   fat_set) et écrit les données ; seule l'op 10 (fw_ent) met la nouvelle chaîne (W_FC) dans l'entrée et libère
+   l'ancienne. Quand une op 9 a raté (carte pleine : alloc_one ne prend rien), tous les clusters pris jusque-là forment
+   une chaîne finie qui part de W_FC, et que personne d'autre ne connaît. Abandonner : X_WON = 0 (le flux est fermé) et
+   cette chaîne est libérée, dans toutes les copies de la FAT ; l'entrée du dossier n'est pas touchée : l'ancien
+   fichier reste tel quel (ou absent, s'il n'existait pas). Sans flux ouvert, rien n'est fait (0). */
+int fa_abandonne(void) {
+    int e;
+    e = fa_prepare(1);
+    if (e || !MRAM[X_WON]) return e;
+    MRAM[X_WON] = 0;
+    e = fa_fsi();
+    if (!e) e = fa_libere(MRAM[W_FC + 1] & 0x0FFF, MRAM[W_FC]);
+    return e;
+}
+
+/* Le programme qui a ouvert le flux d'écriture (fichier_op(2)) : s'il s'arrête sans avoir fermé son fichier (fin sans
+   fermer(), terminer(), kill), finit() (noyau.c) abandonne son écriture : sinon X_WON resterait à 1 et toute écriture
+   du noyau rendrait −9 jusqu'au prochain départ, et la chaîne commencée serait perdue. */
+int fa_wplace = -1;
+void fa_fin(int p) {
+    if (p != fa_wplace) return;
+    fa_wplace = -1;
+    if (MRAM[X_WON]) fa_abandonne();
+}
+
+/* Les ops 1 (le nom fa_nm) et op du moniteur, dans le dossier (rs_h, rs_l) : FS_ROOT y est mis le temps des deux
+   opérations, puis remis sur la racine, même en cas d'erreur (§6.4). Rend un code du §2.4. */
+int fa_moniteur(int op) {
+    int e;
+    MRAM[FS_ROOT] = rs_l;
+    MRAM[FS_ROOT + 1] = rs_h;
+    e = fa_code(fa_mon(1, fa_nm));
+    if (!e) e = fa_code(fa_mon(op, 0));
+    MRAM[FS_ROOT] = racl;
+    MRAM[FS_ROOT + 1] = rach;
+    return e;
+}
+
+/* ---- 49 : ouvrir, créer, supprimer, décrire ; 5 : abandonner ---- */
 int n_fichier_op(int op, char *chemin, int *t) {
-    int r, e;
+    int e;
+    if (op == 5) return fa_abandonne();
     if (op < 1 || op > 4) return -11;
-    r = fa_chemin(chemin);
-    if (r < 0) return r;
-    e = fa_prepare(op == 4 ? 0 : op == 1 ? 1 : 2);
-    if (e) return e;
-    if (r) {                       /* le dossier lui-même : la racine */
+    e = fa_chemin(chemin, 0);
+    if (!e) e = fa_prepare(op == 4 ? 0 : op == 1 ? 1 : 2);
+    if (!e) e = fa_descend(0);
+    if (e < 0) return e;
+    if (e) {                       /* la racine elle-même */
         if (op != 4) return -2;
         t[0] = t[1] = 0;
         t[2] = 0x10;
         return 0;
     }
     fa_masque = op & 1 ? 0x0E : 8; /* ouvrir et supprimer : l'entrée que le moniteur trouvera */
-    e = fa_cherche(rach, racl, fa_n83);
+    e = fa_cherche(rs_h, rs_l, fa_n83);
     fa_masque = 8;
     if (e < 0) return e;
     if (e) {
@@ -417,10 +610,27 @@ int n_fichier_op(int op, char *chemin, int *t) {
             if (e) return e;
         }
     }
-    e = fa_code(fa_mon(1, fa_nm));
-    if (!e) e = fa_code(fa_mon(op == 1 ? 6 : op == 2 ? 8 : 5, 0));
+    e = fa_moniteur(op == 1 ? 6 : op == 2 ? 8 : 5);
+    if (!e && op == 2) fa_wplace = courante;
     if (!e && op == 3) e = fa_efface_ln(0);    /* le moniteur n'efface que l'entrée 8.3 : ses noms longs aussi */
     return e;
+}
+
+/* Ouvre en lecture (flux du moniteur) le programme nom, pour lancer() et outil() (§2.2) : un chemin s'il a un "/" ; sinon
+   il est cherché dans le dossier courant de l'appelant, puis à la racine. c reçoit son nom 8.3 (« PONG.IRX »). Rend 1
+   si le flux est ouvert. FS_ROOT revient à la racine. */
+int fa_ouvre(char *nom, char *c) {
+    int e;
+    if (fa_chemin(nom, 0) || !fa_nb || fa_dos || fa_prepare(1)) return 0;
+    e = fa_descend(0);
+    if (!e) e = fa_moniteur(6);
+    if (e && !fa_sl) {             /* un nom seul : puis à la racine */
+        fa_nom83(fa_ch);
+        rs_h = rach; rs_l = racl;
+        e = fa_moniteur(6);
+    }
+    copie_nom(c, fa_nm, NOMFIC);
+    return !e;
 }
 
 /* ---- 50 : lister ---- */
@@ -454,27 +664,15 @@ int ls_entree(char *nom, int *t) {
 
 int n_lister(char *chemin, int n, char *nom, int *t) {
     int r, e;
-    mot16 dh, dl;
-    r = fa_chemin(chemin);
-    if (r < 0) return r;
-    e = fa_prepare(0);
+    e = fa_dossier(chemin, 0);
     if (e) return e;
-    dh = rach; dl = racl;
-    if (!r) {                      /* un dossier de la racine */
-        e = fa_cherche(rach, racl, fa_n83);
-        if (e <= 0) return e ? e : -1;
-        if (!(tr_a & 0x10)) return -3;
-        fa_premier();
-        dh = fp_h; dl = fp_l;
-        if (!fa_valide(dh, dl)) return -8;
-    }
     if (n < 0) return 0;
-    if (n && n == ls_n + 1 && dh == ls_dh && dl == ls_dl) {   /* on reprend où l'appel d'avant s'est arrêté */
+    if (n && n == ls_n + 1 && rs_h == ls_dh && rs_l == ls_dl) {   /* on reprend où l'appel d'avant s'est arrêté */
         pa_ch = ls_ch; pa_cl = ls_cl; pa_sec = ls_sec; pa_ent = ls_ent; pa_n = ls_pn;
     } else {
-        pa_debut(dh, dl);
+        pa_debut(rs_h, rs_l);
         ls_bout = 0;
-        ls_dh = dh; ls_dl = dl;
+        ls_dh = rs_h; ls_dl = rs_l;
         for (r = 0; r < n; r++) {
             e = ls_entree(0, 0);
             if (e <= 0) { ls_n = -1; return e; }
@@ -486,38 +684,58 @@ int n_lister(char *chemin, int n, char *nom, int *t) {
     return e;
 }
 
-/* ---- 51 : renommer ---- */
+/* ---- 51 : renommer ----
+   de : un fichier ou un dossier ; vers : un nom libre (de y est renommé, ou déplacé si son dossier est un autre), ou un
+   dossier qui existe (de y va sous son nom). Un dossier déplacé reçoit le nouveau cluster de son « .. ». Refusé : la
+   racine, ou un dossier dans lui-même (−10) ; le dossier courant d'un programme vivant ou l'un de ses parents (−9). */
 int n_renommer(char *de, char *vers) {
     int r, e, i;
-    mot16 th, tl;
-    r = fa_chemin(de);
-    if (r < 0) return r;
-    if (r) return -10;             /* renommer la racine */
-    for (i = 0; i < 11; i++) fa_de[i] = fa_n83[i];
-    e = fa_dos;
-    r = fa_chemin(vers);
-    if (r < 0) return r;
-    i = e;
-    e = fa_prepare(2);
+    mot16 dh, dl;
+    e = fa_chemin(de, 0);
     if (e) return e;
-    e = fa_cherche(rach, racl, fa_de);
-    if (e <= 0) return e ? e : -1;
-    if (i && !(tr_a & 0x10)) return -3;
-    fa_garde();
-    if (r) return 0;               /* dans la racine, sous son nom : il y est déjà */
-    e = fa_cherche(rach, racl, fa_n83);
+    if (!fa_nb) return -10;        /* renommer la racine */
+    e = fa_chemin(vers, 0);
+    if (!e) e = fa_prepare(2);
+    if (e) return e;
+    fa_chemin(de, 0);
+    for (i = 0; (fa_ab2[i] = fa_ab[i]); i++) ;
+    r = fa_dos;
+    e = fa_descend(0);
     if (e < 0) return e;
-    if (!e) {                      /* un nom libre : on renomme sur place */
-        if (fa_dos) return -3;
-        return fa_change(fa_n83);  /* ni cluster pris ni rendu : FSInfo reste juste */
+    for (i = 0; i < 11; i++) fa_de[i] = fa_n83[i];
+    dh = rs_h; dl = rs_l;          /* le dossier de « de » */
+    e = fa_cherche(dh, dl, fa_de);
+    if (e <= 0) return e ? e : -1;
+    if (r && !(tr_a & 0x10)) return -3;
+    fa_garde();
+    if (fd_a & 0x10) {
+        if (fa_occupe()) return -9;
+        fa_chemin(vers, 0);
+        if (fa_dans(fa_ab2, fa_ab)) return -10;   /* un dossier dans lui-même */
+    } else fa_chemin(vers, 0);
+    r = fa_descend(0);
+    if (r < 0) return r;
+    if (!r) {
+        e = fa_cherche(rs_h, rs_l, fa_n83);
+        if (e < 0) return e;
+        if (e) {                   /* vers existe */
+            if (tr_h == fd_h && tr_l == fd_l && tr_k == fd_k) return 0;   /* lui-même */
+            if (!(tr_a & 0x10)) return -4;   /* un fichier de ce nom existe déjà */
+            fa_premier();          /* vers est un dossier : de y va, sous son nom */
+            if (!fa_valide(fp_h, fp_l)) return -8;
+            rs_h = fp_h; rs_l = fp_l;
+            r = 1;
+        } else if (fa_dos) return -3;
     }
-    if (tr_h == fd_h && tr_l == fd_l && tr_k == fd_k) return fd_a & 0x10 ? -10 : 0;   /* lui-même */
-    if (!(tr_a & 0x10)) return -4; /* un fichier de ce nom existe déjà */
-    fa_premier();                     /* vers est un dossier : de y va, sous son nom */
-    th = fp_h; tl = fp_l;
-    if (!fa_valide(th, tl)) return -8;
-    e = fa_cherche(th, tl, fa_de);
-    if (e) return e < 0 ? e : -4;
+    if (r) {                       /* dans le dossier (rs_h, rs_l), sous son nom */
+        if (rs_h == dh && rs_l == dl) return 0;   /* il y est déjà */
+        for (i = 0; i < 11; i++) fa_n83[i] = fa_de[i];
+        e = fa_cherche(rs_h, rs_l, fa_n83);
+        if (e) return e < 0 ? e : -4;
+    } else if (rs_h == dh && rs_l == dl) return fa_change(fa_n83);   /* même dossier : renommé sur place ; ni cluster
+                                                                         pris ni rendu : FSInfo reste juste */
+    /* vers un autre dossier (rs_h, rs_l), sous le nom fa_n83 ; fa_cherche vient d'y noter la place libre */
+    fa_nommer(fa_e, fa_n83);
     if (li_k < 0) {                /* le dossier est plein : un cluster de plus (fa_agrandit s'occupe de FSInfo) */
         e = fa_agrandit();
         if (e) return e;
@@ -528,10 +746,10 @@ int n_renommer(char *de, char *vers) {
     if (fd_a & 0x10) {              /* 2. un dossier déplacé : son « .. » */
         fp_h = fa_sw(fa_e[10]) & 0x0FFF;
         fp_l = fa_sw(fa_e[13]);
-        if (th == rach && tl == racl) th = tl = 0;  /* « .. » de la racine : 0 */
+        if (rs_h == rach && rs_l == racl) rs_h = rs_l = 0;  /* « .. » de la racine : 0 */
         if (fa_valide(fp_h, fp_l) && lit_cluster(fp_h, fp_l, 0) && sdb[16] == 0x2E2E && sdb[17] == 0x2020) {
-            sdb[26] = fa_sw(th);
-            sdb[29] = fa_sw(tl);
+            sdb[26] = fa_sw(rs_h);
+            sdb[29] = fa_sw(rs_l);
             if (!sd_ecrit(sch, scl)) return -8;
         }
     }
@@ -584,8 +802,77 @@ int n_place_carte(int *t) {
     return 0;
 }
 
-/* ---- 53 à 56 : les dossiers (lot 4A) ---- */
-int n_changer_dossier(char *chemin) { (void)chemin; return -11; }
-int n_dossier_courant(char *d, int max) { (void)d; (void)max; return -11; }
-int n_creer_dossier(char *chemin) { (void)chemin; return -11; }
-int n_enlever_dossier(char *chemin) { (void)chemin; return -11; }
+/* ---- 53 à 56 : les dossiers (lot 4A, §6) ---- */
+
+/* 53 : le dossier courant de l'appelant devient chemin (sa forme propre, 63 caractères au plus). */
+int n_changer_dossier(char *chemin) {
+    int e, n;
+    e = fa_dossier(chemin, 0);
+    if (e) return e;
+    for (n = 0; fa_ab[n]; n++) ;
+    if (n > 63) return -6;
+    if (courante >= 0) bk_ecrit(B_ARGS, 128 * courante + 64, fa_ab, n + 1);
+    return 0;
+}
+
+/* 54 : mon dossier courant, « / » ou « /A/B » (max − 1 caractères au plus, puis 0) ; rend la longueur écrite. */
+int n_dossier_courant(char *d, int max) {
+    int n;
+    fa_cwd(courante, fa_cw);
+    if (!fa_cw[0]) {
+        fa_cw[0] = '/';
+        fa_cw[1] = 0;
+    }
+    for (n = 0; n < max - 1 && fa_cw[n]; n++) d[n] = fa_cw[n];
+    if (max > 0) d[n] = 0;
+    return n;
+}
+
+/* 55 : un dossier neuf : un cluster pris et mis à zéro, avec « . » et « .. », puis son entrée dans le parent (agrandi
+   s'il est plein). */
+int n_creer_dossier(char *chemin) {
+    int e;
+    e = fa_chemin(chemin, 1);
+    if (!e) e = fa_prepare(2);
+    if (!e) e = fa_descend(0);
+    if (e) return e < 0 ? e : -4;  /* « / » existe déjà */
+    e = fa_cherche(rs_h, rs_l, fa_n83);
+    if (e) return e < 0 ? e : -4;
+    e = fa_fsi();
+    if (!e && li_k < 0) e = fa_agrandit();
+    if (!e) e = fa_alloue();
+    if (e) return e;
+    fz_h = rs_h; fz_l = rs_l;
+    if (rs_h == rach && rs_l == racl) fz_h = fz_l = 0;   /* « .. » de la racine : 0 */
+    e = fa_zero(1);
+    if (e) return e;
+    if (!sd_lit(li_h, li_l)) return -8;
+    fa_entree(li_k >> 1, fa_n83, al_h, al_l);
+    return sd_ecrit(li_h, li_l) ? 0 : -8;
+}
+
+/* 56 : enlève un dossier vide (rien que « . », « .. », des entrées effacées, des noms longs, un nom de volume) : son
+   entrée d'abord, puis sa chaîne. */
+int n_enlever_dossier(char *chemin) {
+    int e;
+    e = fa_chemin(chemin, 1);
+    if (!e) e = fa_prepare(2);
+    if (!e) e = fa_descend(0);
+    if (e) return e < 0 ? e : -10; /* « / » */
+    e = fa_cherche(rs_h, rs_l, fa_n83);
+    if (e <= 0) return e ? e : -1;
+    if (!(tr_a & 0x10)) return -3;
+    fa_premier();
+    fa_garde();
+    if (fa_occupe()) return -9;
+    if (!fa_valide(fp_h, fp_l)) return -8;
+    pa_debut(fp_h, fp_l);
+    ls_bout = 0;
+    ls_n = -1;                     /* le curseur de lister() ne vaut plus */
+    e = ls_entree(0, 0);
+    if (e) return e < 0 ? e : -5;
+    e = fa_fsi();
+    if (!e) e = fa_change(0);
+    if (!e) e = fa_libere(fp_h, fp_l);
+    return e;
+}

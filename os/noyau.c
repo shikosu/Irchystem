@@ -50,7 +50,7 @@ void changer(int *de, int *vers) { (void)de; (void)vers; }   /* sur le Mac : pas
 int mien(int f) { return f >= 0 && f < NFEN && fens[f].prise && fens[f].place == courante; }
 
 /* ---- les fonctions de la table (§6) ---- */
-int n_version(void) { return 0x0801; }   /* étape 8, fonctions 36 à 52 (rapport 08 §2.7) */
+int n_version(void) { return 0x0802; }   /* étape 8, fonctions 36 à 56 et les chemins partout (rapport 08 §2.7) */
 
 int n_fenetre(char *t, int l, int h) {
     int f;
@@ -139,9 +139,10 @@ void detache(int q) {
 
 /* La place p s'arrête avec ce code : ses fenêtres se ferment, ses enfants sont détachés, ses banques sont rendues (rien à
    faire : elles resservent au prochain programme de la place). Attachée, elle reste prise (FINI) jusqu'à ce que son parent
-   ait lu sa sortie et appelé fin_enfant() (§2.2). */
+   ait lu sa sortie et appelé fin_enfant() (§2.2). Un fichier qu'elle écrivait encore est abandonné (fa_fin, lot 4A). */
 void finit(int p, int code) {
     int f, q;
+    fa_fin(p);                     /* un fichier en cours d'écriture, pas fermé : abandonné (fat.c, T22) */
     for (f = 0; f < NFEN; f++) if (fens[f].prise && fens[f].place == p) ferme(f);
     for (q = 0; q < NPLACE; q++) if (q != p && etat[q] != LIBRE && parent[q] == p) detache(q);
     if (etat[p] != LIBRE && parent[p] >= 0) {
@@ -459,13 +460,13 @@ void menu_fond(void) {
     for (n = 0; mnb < NMENU - 1 && n_dossier(n, t, &ta); n++) {
         for (k = 0; t[k]; k++) ;
         if (k < 5 || !meme_nom(t + k - 4, ".IRX")) continue;
-        for (i = 0; i < ndem && !meme_nom(mfic[i], t); i++) ;
+        for (i = 0; i < ndem && !meme_nom(menu_fic(i), t); i++) ;
         if (i < ndem) continue;    /* déjà dans DEMARRE.TXT */
-        copie_nom(mfic[mnb], t, NOMFIC);
-        copie_nom(mnom[mnb], t, k - 4);
+        copie_nom(menu_fic(mnb), t, NOMFIC);
+        copie_nom(menu_nom(mnb), t, k - 4);
         mnb++;
     }
-    for (i = 0; i < mnb; i++) mtextes[i] = mnom[i];
+    for (i = 0; i < mnb; i++) mtextes[i] = menu_nom(i);
     mtextes[mnb++] = "Quitter Irchystem";
 }
 
@@ -477,10 +478,10 @@ void menu_choisit(int i) {
         return;
     }
     if (i < mnb - 1) {
-        if (lancer(mfic[i]) < 0) {
+        if (lancer(menu_fic(i)) < 0) {
 #ifdef IM1
             uart_txt("Irchystem : impossible de lancer ");
-            uart_txt(mfic[i]);
+            uart_txt(menu_fic(i));
             uart('\n');
 #endif
         }

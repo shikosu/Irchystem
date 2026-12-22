@@ -1771,7 +1771,7 @@ def S87n_banques(noyau):
 #  S87o : la carte est pleine (§5.3)
 # ======================================================================================================
 def S87o_carte_pleine(noyau):
-    """S87o : carte pleine : « erreur : carte pleine » dans la ligne d'état, le texte reste marqué modifié, la carte reste saine (fsck), l'enregistrement réussit une fois le texte assez court."""
+    """S87o : carte pleine : « erreur : carte pleine » dans la ligne d'état, le texte reste marqué modifié, l'ancien fichier reste intact (T22), la carte reste saine (fsck), l'enregistrement réussit une fois le texte assez court pour la place libre."""
     L = ['ligne %03d : de quoi remplir quelques secteurs de la carte' % i for i in range(1, 201)]
     octs = octets_de(L)
     e = EssaiE('S87o', noyau, spc=1, size_mb=8, fichiers=[('f', 'PL.TXT', octs), ('f', 'PLEIN.BIN', b'x' * 512)])
@@ -1804,14 +1804,15 @@ def S87o_carte_pleine(noyau):
     e.ok('Ctrl+S sur une carte pleine (le texte fait %d octets, plus que l\'ancien fichier et la place libre) : la ligne d\'état dit « erreur : carte pleine »' % taille, msg == 'erreur : carte pleine', 'message lu : %r' % (msg or getattr(e, 'dernier_msg', None)))
     e.verif('...le texte reste marqué modifié (« * » dans le titre) et l\'écran est celui du modèle', msg='erreur : carte pleine')
     got = e.fichier('PL.TXT')
-    e.note('MESURE (noyau, pas l\'éditeur) : après l\'échec de l\'enregistrement, PL.TXT sur la carte : %s' % ('absent' if got is None else ('l\'ancien contenu' if got == octs else '%d octets (ancien : %d)' % (len(got), len(octs)))))
+    e.ok('...choix T22 (phase 4) : l\'ancien PL.TXT est intact sur la carte, octet pour octet', got == octs, 'PL.TXT : %s' % ('absent' if got is None else '%d octets (ancien : %d)' % (len(got), len(octs))))
     fsck_mesure(e, 'S87o : après l\'échec de l\'enregistrement')
-    # un texte plus court : l'enregistrement réussit (par lots de 32 : le presse-papiers n'en tient pas plus)
+    # un texte assez court pour la place libre : le moniteur écrit la nouvelle version AVANT de libérer l'ancienne (T22 la garde
+    # intacte), il faut donc qu'elle tienne dans les 2 clusters libres (1 Ko). Par lots de 32 : le presse-papiers n'en tient pas plus.
     e.op('ctrl_debut')
-    for k in range(3):
+    for k in range(8):
         e.op('ctrl_k', 32)
         e.op('debut')
-    e.verif('on coupe 96 lignes (Ctrl+K ×32, Début, trois fois) : le texte est plus court que l\'original (168 lignes)', permis=[(0, 0)])
+    e.verif('on coupe 256 lignes (Ctrl+K ×32, Début, huit fois) : il en reste 8, moins de 1 Ko (la place libre)', permis=[(0, 0)])
     e.cle('s', True)
     e.m.modif = False
     msg = e.attendre_message(re.compile('enregistr|erreur'), 4000)

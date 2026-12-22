@@ -7,6 +7,13 @@
    2. Il saute au relais (BANK1 = 36, en 0xC000) : le relais recopie l'outil en 0x1000, l'appelle sur la
       pile qu'avait le moniteur, remet la RAM du noyau et revient ici.
    3. Le noyau relit l'écran texte (ce que l'outil a écrit) dans `sortie`.
+   Rapport 08 §6.5 (lot 4A) : l'outil travaille dans le dossier courant de l'appelant : le noyau s'assure qu'il y reste
+   au moins 4 entrées libres (le moniteur n'agrandit pas un dossier), met FS_ROOT sur ce dossier juste avant le relais
+   et le remet à la racine juste après. Un outil qui n'a pas fermé son fichier (X_WON = 1 au retour : il s'est arrêté
+   au milieu, ou l'écriture a raté) : l'écriture est abandonnée (fichier_op(5), T22) ; sinon le noyau ne pourrait plus
+   rien écrire (−9). Si l'appelant a lui-même un fichier en cours d'écriture (X_WON = 1 avant), outil() rend −1 sans
+   rien lancer : l'op 8 de l'outil lui prendrait son flux. L'outil lui-même est cherché comme un programme (fa_ouvre) :
+   dans le dossier courant, puis à la racine.
    Pendant ce temps l'écran garde sa dernière image ; touches et clics sont perdus (on relit la souris
    au retour). Le temps passé ne compte pas pour « a garde la main ». */
 
@@ -26,7 +33,7 @@ asm(".include \"relais.s\"");
 int n_outil(char *ligne, char *sortie, int max) {
     char l[LIGNE_MAX + 1], nom[NOMFIC + 1];
     int i, k, n, t, b1, code, lig, col, x, t0;
-    unsigned *p;
+    unsigned *p, dh, dl;
     t0 = temps();
     for (i = 0; i < LIGNE_MAX && ligne[i]; i++) l[i] = ligne[i] & 255;   /* ligne peut être dans la banque de code */
     l[i] = 0;
@@ -39,7 +46,10 @@ int n_outil(char *ligne, char *sortie, int max) {
     for (i = 0; nom[i] && nom[i] != '.'; i++) ;
     if (!nom[i] && k + 4 <= NOMFIC) strcpy(nom + k, ".IMX");
     if (max > 0) sortie[0] = 0;
-    if (!k || !ouvre_lecture(nom) || lit_mots(&x, 1) != 1 || x != 0x1000) return -1;
+    if (!k || MRAM[X_WON] || fa_dossier("", 1)) return -1;   /* un fichier en cours d'écriture : l'outil l'écraserait */
+    dh = rs_h; dl = rs_l;          /* le dossier courant : 4 entrées libres (§6.4) */
+    if (!fa_cherche(dh, dl, 0) && nlibres < 4) fa_agrandit();
+    if (!fa_ouvre(nom, nom) || lit_mots(&x, 1) != 1 || x != 0x1000) return -1;
     b1 = BANK1;
     n = 0;
     for (k = 0; k < 4; k++) {      /* l'outil : 0x6C00 mots au plus (0x1000-0x7BFF) */
@@ -75,9 +85,14 @@ int n_outil(char *ligne, char *sortie, int max) {
         for (i = 0; i < n; i++) FENETRE1[i] = p[i];
     }
     BANK1 = B_RELAIS;
+    MRAM[FS_ROOT] = dl;            /* l'outil travaille dans le dossier courant (§6.5) */
+    MRAM[FS_ROOT + 1] = dh;
     code = relais_saut();          /* ... et l'on revient ici, la RAM du noyau remise */
+    MRAM[FS_ROOT] = racl;          /* FS_ROOT revient à la racine (relue par fa_dossier avant l'outil) */
+    MRAM[FS_ROOT + 1] = rach;
     BANK1 = b1;
     sdok = 0;                      /* la carte a pu changer (dossier()) */
+    if (MRAM[X_WON]) fa_abandonne();   /* un fichier laissé ouvert par l'outil : son écriture est abandonnée (T22) */
     entrees_debut();               /* touches et clics de ce moment : perdus */
     lig = VARS_M[2];
     col = VARS_M[3];

@@ -1,6 +1,6 @@
 /* fichiers.c : les commandes de fichiers du Terminal (contrat 08 §4.1, lot 2B) : ls, cat, rm. Les autres (cp, mv, wc, head, tail, grep,
-   hexdump, df) sont des programmes texte à part : apps/cp.c, mv.c, wc.c, head.c, tail.c, grep.c, hexdump.c, df.c, avec apps/term/texte.h
-   (décision du coordinateur, 22/12 : le Terminal dépassait 8 192 mots). Inclus par terminal.c APRÈS les primitives du §4.6 (ecrit, ecrit_n, ecrit_32, faute, faute_txt, interrompu,
+   hexdump, df) sont des programmes texte à part : apps/bin/cp.c, mv.c, wc.c, head.c, tail.c, grep.c, hexdump.c, df.c, avec apps/term/texte.h
+   (décision du coordinateur, 22/12 : le Terminal dépassait 8 192 mots) ; ils sont dans /BIN (choix T21, lot 4B). Inclus par terminal.c APRÈS les primitives du §4.6 (ecrit, ecrit_n, ecrit_32, faute, faute_txt, interrompu,
    option, erreur_arg, cede) : ce fichier ne parle jamais à la fenêtre, seulement à elles.
 
    Chaque commande est une fonction int c_NOM(int n, char **a) : a[0] est le mot tapé, elle rend le code du §3.5.
@@ -9,7 +9,6 @@
    Les compteurs de plus de 16 bits sont des paires {haut, bas}. Pas de gros tableau local : tout est global (préfixe fx_). */
 
 char fx_l[204];                    /* une ligne ; un nom rempli d'espaces ; un message composé */
-char fx_p[80];                     /* un chemin composé (cp, mv) */
 int fx_t[3];                       /* fichier_op(4) : taille haute, taille basse, attributs */
 unsigned fx_rh, fx_rl;             /* octets du fichier ouvert pas encore lus */
 int fx_pos, fx_nb;                 /* octet courant et octets du bloc dans tlire[] */
@@ -29,8 +28,6 @@ int fx_arg(char *c, int k) {
     erreur_arg(c, k);
     return 2;
 }
-
-void fx_cat(char *d, char *s) { strcpy(d + strlen(d), s); }
 
 /* s (puis « / » si dos) écrit sur w colonnes au moins, complété d'espaces */
 void fx_pad(char *s, int dos, int w) {
@@ -140,7 +137,7 @@ int c_ls(int n, char **a) {
     if (*p) {
         r = fichier_op(4, p, t);
         if (r) {
-            if (r == -1) faute_txt(p, "dossier introuvable"); else faute(p, r);
+            faute(p, r == -1 ? -12 : r);
             return 1;
         }
         if (!(t[2] & 0x10)) {      /* un fichier : sa seule ligne */
@@ -197,22 +194,4 @@ int c_rm(int n, char **a) {
         }
     }
     return r;
-}
-
-/* ---- noms et nombres, pour systeme.c ---- */
-int fx_meme(char *x, char *y) {     /* mêmes noms, majuscules et minuscules confondues */
-    while (*x && fx_maj(*x) == fx_maj(*y)) {
-        x++;
-        y++;
-    }
-    return !*x && !*y;
-}
-
-void fx_hex(char *d, unsigned v, int k) {     /* les k chiffres hexadécimaux de v (majuscules) en d */
-    int c;
-    while (k--) {
-        c = v & 15;
-        d[k] = c + (c < 10 ? '0' : 'A' - 10);
-        v >>= 4;
-    }
 }

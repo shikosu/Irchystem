@@ -20,8 +20,8 @@ char tx_arg[66];                   /* les arguments, coupés en mots sur place *
 char *tx_mots[18];
 int tx_ferme;                      /* 1 : le flux du moniteur n'est plus à moi (sortie rendue) : fx_bloc rouvre */
 
-char *tx_msg[11] = { "fichier introuvable", "c'est un dossier", "ce n'est pas un dossier", "existe d\xE9j\xE0", "dossier pas vide", "nom invalide",
-                     "carte pleine", "erreur de la carte SD", "occup\xE9", "impossible", "pas encore" };
+char *tx_msg[12] = { "fichier introuvable", "c'est un dossier", "ce n'est pas un dossier", "existe d\xE9j\xE0", "dossier pas vide", "nom invalide",
+                     "carte pleine", "erreur de la carte SD", "occup\xE9", "impossible", "pas encore", "dossier introuvable" };   /* -12 : -1 d'un dossier (lot 4B) */
 
 /* ---- les arguments : mots séparés par des espaces, "..." garde les espaces ; tx_mots[0] = le nom de la commande ; rend le nombre de mots ---- */
 int tx_args(char *cmd) {
@@ -105,7 +105,7 @@ void faute(char *nom, int code) {
     int i;
     for (i = 0; nom[i] && i < 64; i++) b[i] = fx_maj(nom[i]);
     b[i] = 0;
-    faute_txt(b, code < 0 && code >= -11 ? tx_msg[-code - 1] : "erreur");
+    faute_txt(b, code < 0 && code >= -12 ? tx_msg[-code - 1] : "erreur");
 }
 
 /* k : 0 « il manque un argument », 1 « trop d'arguments », 2 « nombre invalide », 3 « il manque le nom du fichier » */

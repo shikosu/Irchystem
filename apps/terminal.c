@@ -5,8 +5,9 @@
    Plein, le texte remonte d'une ligne (copie() à droite de la marge, puis la dernière ligne effacée).
 
    Ce fichier : l'écran, la sortie des commandes (rapport 08 §4.6), la ligne tapée et la boucle d'événements.
-   Les morceaux sont dans apps/term/ et inclus ici (os/faire.sh ne fait un .IRX que des .c de apps/, pas de ceux de apps/term/) :
-       fichiers.c, systeme.c   les commandes de fichiers et de système (lot 2B) : c_ls, c_cat, ..., c_bureau
+   Les morceaux sont dans apps/term/ et inclus ici (os/faire.sh ne fait un .IRX que des .c de apps/ et de apps/bin/, pas de ceux de apps/term/) :
+       fichiers.c              les commandes de fichiers qui restent dedans (lot 2B) : c_ls, c_cat, c_rm
+       dossiers.c              cd et pwd (lot 4B)
        shell.c                 le shell : variables, mots, redirections, scripts, programmes attachés, la table des commandes (lot 2A)
    Chaque commande est une fonction  int c_NOM(int n, char **a)  : a[0] est le mot tapé, n le nombre de mots ; elle rend son code (§3.5).
 
@@ -21,7 +22,12 @@
        interrompu()              1 si Échap est tenue
        option(a, n, permises, &dr)   lit -x -yz après a[0] ; le bit k de dr est mis si permises[k] est donnée ; rend l'indice
                                  dans a[] du premier mot qui n'est pas une option, -1 si option inconnue (message écrit)
-   Les messages d'erreur vont toujours à l'écran, même si la sortie est redirigée. */
+   Les messages d'erreur vont toujours à l'écran, même si la sortie est redirigée.
+
+   Lot 4B : tout le reste est en programmes texte attachés (apps/bin/, texte.h ou irx.h), mis dans /BIN de la carte (choix T21) : cp, mv, wc, head, tail,
+   grep, hexdump, df, heure, aide CMD (lot 2B) et mkdir, rmdir, ps, kill, mem, uptime, version, carte, bureau (lot 4B : TERMINAL.IRX dépassait le seuil de
+   7 200 mots avec cd, pwd, l'invite, /BIN et cc dans un dossier). Un nom de commande sans « / » est cherché dans le dossier courant, puis /BIN, puis la
+   racine (trouve_prog() : shell.c). */
 #include "irx.h"
 
 enum { L = 600, H = 340, NL = 21, NC = 73, X0 = 15, XM = 11, MAXC = 60, NHIST = 8, NSORTIE = 1600, NBANC = 8000, NSTG = 64 };
@@ -152,7 +158,7 @@ void ecrit_n(unsigned n, int largeur) { ecrit_32(0, n, largeur); }
 
 /* Les morceaux de messages : chacun n'existe qu'une fois (as ne regroupe pas les chaînes identiques). */
 char *mess[] = { "", "fichier introuvable", "c'est un dossier", "ce n'est pas un dossier", "existe d\xE9j\xE0", "dossier pas vide",
-    "nom invalide", "carte pleine", "erreur de la carte SD", "occup\xE9", "impossible", "pas encore" };
+    "nom invalide", "carte pleine", "erreur de la carte SD", "occup\xE9", "impossible", "pas encore", "dossier introuvable" };   /* -12 : -1 d'un dossier (cd, ls) */
 char *argm[] = { "il manque un argument", "trop d'arguments", "nombre invalide", "il manque le nom du fichier" };
 
 void faute_txt(char *nom, char *msg) {
@@ -168,7 +174,7 @@ void faute(char *nom, int code) {
     for (i = 0; nom[i] && i < NC - 1; i++) u[i] = nom[i];
     u[i] = 0;
     majuscules(u);
-    if (code > -1 || code < -11) code = -8;
+    if (code > -1 || code < -12) code = -8;
     faute_txt(u, mess[-code]);
 }
 
@@ -201,9 +207,22 @@ int option(char **a, int n, char *permises, int *dr) {
 void maj_images(void) { images(f, prog >= 0 || script_on); }
 
 /* ---- la ligne en cours ---- */
-void invite(void) {                /* à la racine : irchystem> ; le dossier courant (irchystem /A/B>, choix T3) : lot 4B */
+void invite(void) {                /* à la racine : irchystem> ; ailleurs : le dossier courant, irchystem /A/B> (choix T3) */
+    char d[64], *p;
+    int n;
     ligne_finie();
-    ecran_ecrit("irchystem> ");
+    ecran_ecrit("irchystem");
+    n = dossier_courant(d, 64);
+    if (n > 1) {                   /* trop long (plus de 40 caractères) : « ... » et la fin, pour garder 19 caractères à taper */
+        p = d;
+        ecran_ecrit(" ");
+        if (n > 40) {
+            ecran_ecrit("...");
+            p += n - 37;
+        }
+        ecran_ecrit(p);
+    }
+    ecran_ecrit("> ");
     maxcmd = 72 - col;
     if (maxcmd > MAXC) maxcmd = MAXC;
     curseur(1);
@@ -237,7 +256,7 @@ void recule(void) {                /* Retour arrière */
 }
 
 #include "term/fichiers.c"
-#include "term/systeme.c"
+#include "term/dossiers.c"
 #include "term/shell.c"
 
 /* ---- les touches ---- */

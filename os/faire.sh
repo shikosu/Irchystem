@@ -2,6 +2,8 @@
 # faire.sh : fabrique Irchystem dans build/os/ (rapport 05 §11) :
 #   IRCHYS.IMX     le noyau (os/noyau.c et ce qu'il inclut), en 0x1000
 #   *.IRX          les programmes de apps/ (et ceux des essais, tests/noyau/progs/), en 0xC000 (code) et 0xA000 (données)
+#   BIN/*.IRX      les programmes texte de apps/bin/ (wc, grep, cp, ps, mkdir...) : le dossier /BIN de la carte (rapport 08, choix T21). Le menu
+#                  du fond ne liste que les .IRX de la racine ; le Terminal cherche NOM.IRX dans le dossier courant, puis /BIN, puis la racine.
 #   DEMARRE.TXT    os/demarre.txt, en Latin-1
 #   AIDE.TXT       os/aide.txt, en Latin-1 (s'il existe) : l'aide détaillée du Terminal (rapport 08 §4.5)
 #   irchys.img     une image de carte SD FAT32 avec tout cela, plus CC.IMX, AS.IMX et les fichiers de lib/ dont ils
@@ -31,6 +33,17 @@ for c in apps/*.c tests/noyau/progs/*.c; do
     $AS -s -I lib $B/$n.s $B/$N.IRX > $B/$n.sym || exit 1
     echo "$N.IRX : $(head -1 $B/$n.sym)"
 done
+# les programmes texte de apps/bin/ : build/os/BIN/N.IRX, mis dans /BIN de la carte (plus à la racine : on enlève ceux d'avant)
+rm -rf $B/BIN
+mkdir -p $B/BIN || exit 1
+for c in apps/bin/*.c; do
+    n=$(basename $c .c)
+    N=$(echo $n | tr a-z A-Z)
+    rm -f $B/$N.IRX
+    $CC -t 0xC000 -d 0xA000 -s irx0.s -I lib -I apps -o $B/$n.s $c || exit 1
+    $AS -s -I lib $B/$n.s $B/BIN/$N.IRX > $B/$n.sym || exit 1
+    echo "BIN/$N.IRX : $(head -1 $B/$n.sym)"
+done
 iconv -f UTF-8 -t LATIN1 os/demarre.txt > $B/DEMARRE.TXT || exit 1
 # AIDE.TXT : l'aide détaillée du Terminal (rapport 08 §4.5), en Latin-1 comme DEMARRE.TXT ; absente tant que le lot 2B ne l'a pas écrite
 AIDE=
@@ -41,5 +54,6 @@ if [ -f os/aide.txt ]; then
 fi
 PY=${PYTHON:-/Users/shikosu/Documents/IM-1/.venv/bin/python}
 LIB=$(for f in lib/*.h lib/*.c lib/*.s; do echo $f; done)
+BIN=$(for f in $B/BIN/*.IRX; do echo BIN/$(basename $f)=$f; done)
 PYTHONDONTWRITEBYTECODE=1 $PY os/carte_sd.py $B/irchys.img $B/IRCHYS.IMX $B/DEMARRE.TXT $AIDE $B/*.IRX \
-    CC.IMX=build/cc_im1.imx AS.IMX=build/as_im1.imx $LIB
+    CC.IMX=build/cc_im1.imx AS.IMX=build/as_im1.imx $LIB $BIN

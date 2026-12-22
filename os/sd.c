@@ -11,10 +11,11 @@
    fat.c met sdok à 0 au début de chaque appel et après chaque appel du moniteur, qui a pu écrire entre-temps.
 
    Sur l'IM-1, sdb n'a pas de place à lui : ce sont les 256 premiers mots de tdem (lancer.c, 2 048 mots), comme le
-   permet le rapport 08 §2.5 ; fat.c y met aussi ses noms et chemins (mots 256 à 370). tdem ne sert qu'au départ :
-   demarre() y lit DEMARRE.TXT et l'analyse avant de lancer quoi que ce soit, et rien de sd.c ni de fat.c ne tourne
-   avant (sdok vaut encore 0 : aucun secteur n'est cru en place). Si tdem resservait plus tard, il faudrait remettre
-   sdok à 0 après. La pile du noyau y gagne 371 mots. */
+   permet le rapport 08 §2.5 ; fat.c y met aussi ses noms et chemins (mots 256 à 703, lot 4A). Le texte de
+   DEMARRE.TXT n'y sert qu'au départ : demarre() le lit et l'analyse avant de lancer quoi que ce soit (fat.c remet
+   sdok à 0 au début de chaque appel : aucun secteur n'est cru en place). Les 850 derniers mots de tdem gardent les
+   lignes du menu du fond (lancer.c), loin des mots 0 à 703. Si tdem resservait encore autrement, il faudrait remettre
+   sdok à 0 après. */
 
 #ifdef IM1
 #define mot16 unsigned

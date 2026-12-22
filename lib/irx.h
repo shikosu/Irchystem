@@ -98,7 +98,7 @@ struct noyau {
     int (*lister)(char *chemin, int n, char *nom, int *t);         /* 50 */
     int (*renommer)(char *de, char *vers);                         /* 51 */
     int (*place_carte)(int *t);                                    /* 52 */
-    int (*changer_dossier)(char *chemin);                          /* 53 : rend -11 jusqu'à la version 0x0802 */
+    int (*changer_dossier)(char *chemin);                          /* 53 : rend -11 avant la version 0x0802 */
     int (*dossier_courant)(char *d, int max);                      /* 54 */
     int (*creer_dossier)(char *chemin);                            /* 55 */
     int (*enlever_dossier)(char *chemin);                          /* 56 */
@@ -163,14 +163,19 @@ int vers_enfant(int p, char *s, int n);     /* son entrée ; n = -1 : fin de l'e
 int lire_parent(char *d, int max); /* mon entrée ; attend au moins un caractère ; 0 à la fin */
 int fin_enfant(int p, int *code);  /* 1 si l'enfant est fini et sa sortie lue : code reçu, place libérée */
 void detacher(int p);
-int fichier_op(int op, char *chemin, int *t);   /* 1 ouvrir, 2 créer, 3 supprimer, 4 décrire (t : taille haute, basse, attributs) */
+int fichier_op(int op, char *chemin, int *t);   /* 1 ouvrir, 2 créer, 3 supprimer, 4 décrire (t : taille haute, basse, attributs) ;
+                                   5 (0x0802) abandonner l'écriture en cours (chemin ignoré) : le fichier en train d'être écrit
+                                   n'est pas remplacé, ses clusters sont rendus ; fermer() s'en sert après une erreur */
 int lister(char *chemin, int n, char *nom, int *t);
 int renommer(char *de, char *vers);
 int place_carte(int *t);
-int changer_dossier(char *chemin);          /* 53 à 56 : -11 (« pas encore ») avant la version 0x0802 */
-int dossier_courant(char *d, int max);
+/* 53 à 56 : -11 (« pas encore ») avant la version 0x0802. Les chemins (§6.2) : « / » entre les noms, depuis la racine
+   s'ils commencent par « / », sinon depuis mon dossier courant ; « . », « .. » ; 63 caractères, 8 niveaux au plus. */
+int changer_dossier(char *chemin);          /* cd ; mon dossier courant, hérité de celui qui m'a lancé (la racine pour
+                                   le menu du fond et DEMARRE.TXT) */
+int dossier_courant(char *d, int max);      /* « / » ou « /A/B » ; rend la longueur écrite */
 int creer_dossier(char *chemin);
-int enlever_dossier(char *chemin);
+int enlever_dossier(char *chemin);          /* vide ; -9 si c'est le dossier courant d'un programme (ou l'un de ses parents) */
 int rvb(int r, int v, int b);      /* composantes de 0 à 255 -> RGB565 */
 
 #include "libirx.c"

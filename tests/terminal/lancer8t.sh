@@ -8,7 +8,7 @@
 # À lancer dans une COPIE de l'arbre (jamais dans le dépôt lui-même : os/faire.sh et les bancs y écrivent), après « sh os/faire.sh » :
 #   sh tests/terminal/lancer8t.sh build/os/IRCHYS.IMX
 #   sh tests/terminal/lancer8t.sh build/os/IRCHYS.IMX S89
-# Variables : PYTHON (défaut : le Python d'IM-1), IM1_V2 (défaut : build/v2_lignev/im1k_v2 d'IM-1-irchystem), CARTES (pour S89), IRCH_VERSION_ATTENDUE (S80, S81 : défaut 0x0801),
+# Variables : PYTHON (défaut : le Python d'IM-1), IM1_V2 (défaut : build/v2_lignev/im1k_v2 d'IM-1-irchystem), CARTES (pour S89), IRCH_VERSION_ATTENDUE (S80, S81 : défaut 0x0802),
 #   IRCH_LIMITE_SORTIE (S82b : la limite de la sortie gardée en mémoire d'un programme lancé et redirigé, défaut 8000).
 NOYAU=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 shift

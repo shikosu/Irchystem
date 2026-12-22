@@ -497,7 +497,9 @@ def S64_terminal_commandes(noyau):
     texte = b'Premiere ligne\r\nDeuxieme ligne\r\n' + b'L' * 100 + b'\r\nTroisieme\r\n'
     bj = os.path.join(P6.GEN, 'BONJOUR.IRX')
     extra = [('NOTES.TXT', texte), ('BONJOUR.IRX', open(bj, 'rb').read()), ('ZERO.TXT', b''), ('GRAND.BIN', b'g' * 70000)]
-    heure = os.path.join(IRCH, 'build', 'os', 'HEURE.IRX')    # contrat 08 phase 2 : heure est un programme texte
+    heure = os.path.join(IRCH, 'build', 'os', 'HEURE.IRX')    # contrat 08 phase 2 : heure est un programme texte ; phase 4 : os/faire.sh le range dans build/os/BIN/
+    if not os.path.exists(heure):
+        heure = os.path.join(IRCH, 'build', 'os', 'BIN', 'HEURE.IRX')
     if os.path.exists(heure):
         extra.append(('HEURE.IRX', open(heure, 'rb').read()))
     e = terminal_seul('S64', noyau, extra=extra)

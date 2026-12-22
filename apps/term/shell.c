@@ -166,10 +166,10 @@ void recopie(void) {               /* l'ancien contenu de rcible dans le flux d'
     h = t[0];
     l = t[1];
     while (h | l) {
-        if (apific(7, tlire, 0, TLIRE) || !nbfic) break;
+        if (apific(7, tlire, 0, TLIRE) || !nbfic) { erfic = 1; break; }     /* lecture ou écriture ratée : fermer() abandonne (T22) */
         n = nbfic * 2;
         if (!h && l < n) n = l;
-        apific(9, tlire, 0, n);
+        if (apific(9, tlire, 0, n)) { erfic = 1; break; }
         if (l < n) h--;
         l -= n;
     }
@@ -213,8 +213,8 @@ int ferme_redir(int c) {
         m = FICHIER;
         if (coupe) faute_txt(mot[0], "sortie coup\xE9e \xE0 8000 caract\xE8res");
     }
-    if (m == FICHIER && !fermer()) {
-        faute(rcible, -8);
+    if (m == FICHIER && !fermer()) {      /* erfic : l'écriture a été abandonnée (carte pleine, le plus souvent), l'ancien fichier est intact */
+        faute(rcible, erfic ? -7 : -8);
         if (!c) c = 1;
     }
     return c;
@@ -245,12 +245,10 @@ void base(char *d, char *nom) {        /* nom sans son extension */
     *d = 0;
 }
 
-int compile(int n, char **a, int tout) {
-    char u[NMOT + 1], b[NMOT + 1], *p;
+/* cc ou as sur le fichier u (un nom, sans chemin : le Terminal est déjà dans son dossier) */
+int compile_ici(char *u, int tout) {
+    char b[NMOT + 1], *p;
     int t[3], r;
-    if (n < 2 || n > 2) { erreur_arg(a[0], n < 2 ? 3 : 1); return 2; }
-    strcpy(u, a[1]);
-    majuscules(u);
     if ((r = fichier_op(4, u, t)) || t[2] & 0x10) { faute(u, r ? r : -2); return 1; }
     base(b, u);
     if (tout) {
@@ -268,6 +266,26 @@ int compile(int n, char **a, int tout) {
     p = cat(p, b);
     cat(p, ".IRX");
     return lance_outil(tmp, "AS.IMX");
+}
+
+/* cc et as (§3.5, §6.5). « cc CHEMIN/NOM.C » : le Terminal va dans CHEMIN le temps des outils (CC.IMX n'accepte que des noms 8.3), puis revient ;
+   NOM.S et NOM.IRX sont à côté de NOM.C. */
+int compile(int n, char **a, int tout) {
+    char u[NMOT + 1], d[NMOT + 1], v[NMOT + 1], *q, *p;
+    int r, k;
+    if (n < 2 || n > 2) { erreur_arg(a[0], n < 2 ? 3 : 1); return 2; }
+    strcpy(u, a[1]);
+    majuscules(u);
+    for (q = p = u; *p; p++) if (*p == '/') q = p + 1;
+    if (q == u) return compile_ici(u, tout);
+    k = q - u;                             /* le dossier : u jusqu'au dernier « / » (gardé tout seul : la racine) */
+    memcpy(d, u, k);
+    d[k > 1 ? k - 1 : k] = 0;
+    dossier_courant(v, NMOT + 1);
+    if ((r = changer_dossier(d))) { faute(d, r == -1 ? -12 : r); return 1; }
+    r = compile_ici(q, tout);
+    changer_dossier(v);
+    return r;
 }
 
 int c_cc(int n, char **a) { return compile(n, a, 1); }
@@ -425,21 +443,38 @@ void pas_script(void) {                /* une ligne du script par tour */
 }
 
 /* ---- programmes (§3.6) ---- */
-/* Le fichier du programme de la commande cmd : son nom en majuscules, avec .IRX s'il n'a pas de point, dans nom ; rend 1 s'il existe
-   (à la racine : le dossier /BIN de la phase 4 se cherche ici, et nulle part ailleurs). */
-int trouve_prog(char *cmd, char *nom) {
-    int i, t[3];
-    strcpy(nom, cmd);
-    majuscules(nom);
-    for (i = 0; nom[i] && nom[i] != '.'; i++) ;
-    if (!nom[i]) strcpy(nom + i, ".IRX");
+int existe(char *nom) {                /* un fichier (pas un dossier) de ce nom */
+    int t[3];
     return !fichier_op(4, nom, t) && !(t[2] & 0x10);
 }
 
+/* Le fichier du programme de la commande cmd : son nom en majuscules, avec .IRX s'il n'a pas de point, dans nom ; le chemin à lancer dans chem.
+   Rend 1 s'il existe. Un nom sans « / » est cherché dans le dossier courant, puis dans /BIN, puis à la racine (choix T21) ; avec « / », tel quel. */
+int trouve_prog(char *cmd, char *nom, char *chem) {
+    int i, d, t;
+    strcpy(nom, cmd);
+    majuscules(nom);
+    d = t = 0;
+    for (i = 0; nom[i]; i++) {         /* t : « / » dans le nom ; d : le dernier morceau a un point */
+        if (nom[i] == '/') t = 1, d = 0;
+        else if (nom[i] == '.') d = 1;
+    }
+    if (!d) strcpy(nom + i, ".IRX");
+    strcpy(chem, nom);
+    if (existe(chem)) return 1;        /* tel quel : un chemin, ou le dossier courant */
+    if (t) return 0;
+    strcpy(chem, "/BIN/");
+    strcpy(chem + 5, nom);
+    if (existe(chem)) return 1;
+    chem[0] = '/';
+    strcpy(chem + 1, nom);
+    return existe(chem);               /* la racine (les programmes à fenêtre y restent) */
+}
+
 int lance_prog(void) {
-    char nom[NMOT + 6], *s;
+    char nom[NMOT + 6], chem[NMOT + 12], *s;
     int i, det, n, r;
-    if (!trouve_prog(mot[0], nom)) { faute_txt(mot[0], "commande inconnue"); return 127; }
+    if (!trouve_prog(mot[0], nom, chem)) { faute_txt(mot[0], "commande inconnue"); return 127; }
     det = nmot > 1 && !strcmp(mot[nmot - 1], "&");
     n = nmot - det;
     s = tmp;
@@ -455,7 +490,7 @@ int lance_prog(void) {
         }
     }
     if (s - tmp > NARGS) { faute_txt(mot[0], "arguments trop longs (63 au plus)"); return 2; }
-    if ((r = lancer_avec(nom, tmp, !det)) < 0) { faute_txt(nom, "pas de place"); return 1; }
+    if ((r = lancer_avec(chem, tmp, !det)) < 0) { faute_txt(nom, "pas de place"); return 1; }
     if (det) return 0;
     prog = r;
     strcpy(pnom, nom);
@@ -533,9 +568,7 @@ struct commande table[] = {
     { "efface", c_efface, FLUX }, { "aide", c_aide, FLUX }, { "echo", c_echo, FLUX },
     { "set", c_set, FLUX }, { "unset", c_unset, FLUX }, { "sh", c_sh, SANS }, { "exit", c_exit, FLUX },
     { "cc", c_cc, MEMOIRE }, { "as", c_as, MEMOIRE },
-    { "ls", c_ls, FLUX }, { "cat", c_cat, FLUX }, { "rm", c_rm, MEMOIRE },
-    { "ps", c_ps, FLUX }, { "kill", c_kill, MEMOIRE }, { "mem", c_mem, FLUX }, { "uptime", c_uptime, FLUX },
-    { "version", c_version, FLUX }, { "carte", c_carte, FLUX }, { "bureau", c_bureau, FLUX },
+    { "ls", c_ls, FLUX }, { "cat", c_cat, FLUX }, { "rm", c_rm, MEMOIRE }, { "cd", c_cd, MEMOIRE }, { "pwd", c_pwd, FLUX },
     { 0, 0, 0 }
 };
 

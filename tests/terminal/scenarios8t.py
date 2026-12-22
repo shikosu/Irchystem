@@ -433,7 +433,7 @@ def S82b_redirections(noyau):
     if lig == avec:
         e.note('ls > L.TXT : L.TXT figure dans la liste écrite dans L.TXT (avec la taille 0)')
     r = e.cmd('ls')
-    vus = [x for x in r.lignes[:r.cur[0]] if x] if r.ok else []                  # plus de 20 lignes de noms : la commande a défilé, on compare les dernières lignes
+    vus = [x for x in r.lignes[:r.cur[0]] if x and not x.startswith('irchystem> ')] if r.ok else []                  # plus de 20 lignes de noms : la commande a défilé, on compare les dernières lignes (lot 4B : avec les programmes dans /BIN la racine tient parfois sur l'écran : la ligne de commande n'est pas une ligne de noms)
     mod = MT.ls_court(SD8.mdir(e.banc.carte_finale()))
     e.ok('ls ensuite : la liste de mdir (les %d dernières lignes de l\'écran), L.TXT avec sa taille de %d octets' % (len(vus), len(L or b'')), len(vus) >= 15 and vus == mod[len(mod) - len(vus):],
          'obtenu %s ; attendu %s' % (vus, mod[-max(len(vus), 1):]))
@@ -1032,7 +1032,7 @@ def S84g_ls_df(noyau):
     e.boot_t()
     ent = SD8.mdir(e.img)
     r = e.cmd('ls', lignes=(len(ent) + 1) // 2 + 2)
-    vus = [x for x in r.lignes[:r.cur[0]] if x] if r.ok else []                  # la carte a plus de 20 lignes de noms : la commande a défilé, on compare les dernières lignes
+    vus = [x for x in r.lignes[:r.cur[0]] if x and not x.startswith('irchystem> ')] if r.ok else []                  # la carte a plus de 20 lignes de noms : la commande a défilé, on compare les dernières lignes
     mod = MT.ls_court(ent)
     e.ok('ls : deux entrées par ligne (nom sur 12 colonnes, taille sur 6, 3 espaces), dossiers « NOM/ <DOS> », tailles plafonnées à 65 535 (les %d dernières lignes de l\'écran)' % len(vus),
          len(vus) >= 15 and vus == mod[len(mod) - len(vus):], 'obtenu %s ; attendu %s' % (vus, mod[-max(len(vus), 1):]))
@@ -1040,7 +1040,7 @@ def S84g_ls_df(noyau):
     r = e.cmd('ls -l', lignes=len(ent) + 1)
     lg = MT.ls_long(ent)
     variantes = [MT.ls_long(ent, b, d) for b in (False, True) for d in (True, False)]
-    vus = [x for x in r.lignes[:r.cur[0]] if x] if r.ok else []              # la carte a plus de 20 entrées : la commande a défilé hors de l'écran, on compare les dernières lignes
+    vus = [x for x in r.lignes[:r.cur[0]] if x and not x.startswith('irchystem> ')] if r.ok else []              # la carte a plus de 20 entrées : la commande a défilé hors de l'écran, on compare les dernières lignes
     k = len(vus)
     e.ok('ls -l (racine, les %d dernières lignes que l\'écran montre) : une entrée par ligne, nom sur 12 colonnes, taille exacte sur 10 colonnes [ambigu : « / » au nom du dossier, alignement]' % k,
          k >= 15 and any(vus == v[len(v) - k:] for v in variantes), 'obtenu %s ; attendu (une variante) %s' % (vus, lg[-k:] if k else lg))
@@ -1106,7 +1106,7 @@ def S84h_echap(noyau):
         r = e.attendre_invite(60, cmd)
         e.ok('%s : Échap tenue est prise en compte dans les 200 images (mesuré : l\'invite est revenue après %d images ; un wc de 3 Mo qui lit tout avant de regarder Échap met ~1 650 images) [seuil 200 = mon choix, le contrat ne chiffre pas]' % (cmd, k), k <= 200, 'invite après %d images' % k)
         e.ok('%s : Échap tenue : l\'invite revient' % cmd, r.ok, 'écran %s' % r.lignes[-4:])
-        vus = [x for x in r.lignes[:r.cur[0]] if x] if r.ok else []                  # la sortie a défilé : la ligne de commande n'est plus à l'écran, on lit ce qui précède l'invite
+        vus = [x for x in r.lignes[:r.cur[0]] if x and not x.startswith('irchystem> ')] if r.ok else []                  # la sortie a défilé : la ligne de commande n'est plus à l'écran, on lit ce qui précède l'invite
         e.ok('%s : « %s : arrêté » est écrit juste avant l\'invite (pour un programme à part : « %s.IRX : arrêté », §3.6) [ambigu]' % (cmd, nom, nom.upper()),
              bool(vus) and vus[-1].lower() in ('%s : arrêté' % nom, '%s.irx : arrêté' % nom), 'obtenu %s' % vus[-3:])
         e.egal('%s : code 130' % cmd, e.code(), 130)

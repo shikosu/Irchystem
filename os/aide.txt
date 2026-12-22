@@ -3,9 +3,9 @@ Une section : @CMD, puis ses lignes, jusqu'au @ suivant (73 colonnes au plus).
 Ce fichier est mis sur la carte en Latin-1 par os/faire.sh.
 @ls
 ls [-l] [CHEMIN]
-  Les fichiers et les dossiers, dans l'ordre du répertoire, deux par
-  ligne : le nom, puis la taille (65535 au plus). Un dossier : NOM/ et
-  <DOS>.
+  Les fichiers et les dossiers (ceux du dossier courant sans CHEMIN),
+  dans l'ordre du répertoire, deux par ligne : le nom, puis la taille
+  (65535 au plus). Un dossier : NOM/ et <DOS>.
   -l : un par ligne, avec la taille exacte et <dossier> pour un dossier.
   CHEMIN : un dossier (son contenu) ou un fichier (sa seule ligne).
 @cat
@@ -54,22 +54,41 @@ df
 @cd
 cd [CHEMIN]
   Change de dossier. Sans CHEMIN : la racine /. L'invite montre le
-  dossier.
+  dossier (irchystem /JEUX>). cd .. remonte d'un dossier. Voir : aide
+  chemins.
 @pwd
 pwd
   Écrit le dossier courant, par exemple /PROJETS.
 @mkdir
 mkdir CHEMIN
-  Crée un dossier. Le dossier qui le contient doit exister.
+  Crée un dossier, un seul à la fois. Le dossier qui le contient doit
+  exister.
 @rmdir
 rmdir CHEMIN
-  Enlève un dossier vide.
+  Enlève un dossier vide, un seul à la fois. Pas la racine, ni le dossier
+  où l'on est.
+@chemins
+CHEMIN : JEUX/PONG.IRX (depuis le dossier courant), /JEUX/PONG.IRX
+         (depuis la racine)
+  Le séparateur est /. . est le dossier lui-même, .. le dossier au-dessus
+  (la racine reste la racine). 63 caractères et 8 niveaux au plus ; des
+  noms de 8 caractères, avec 3 d'extension ; majuscules et minuscules ne
+  comptent pas. Toutes les commandes qui prennent un nom prennent un
+  chemin ; cp et mv : DEST peut être un dossier. cc JEUX/PONG.C compile
+  dans JEUX : PONG.S et PONG.IRX y sont rangés.
+@bin
+/BIN : les programmes texte (cp mv wc head tail grep hexdump df heure
+  aide mkdir rmdir ps kill mem uptime version carte bureau). Pour NOM, le
+  Terminal cherche NOM.IRX dans le dossier courant, puis dans /BIN, puis
+  à la racine. Les programmes à fenêtre (vague, lune, edit...) restent à
+  la racine et se lancent depuis n'importe quel dossier. Un nom avec / se
+  lance tel quel : jeux/pong.
 @ps
 ps
   Les programmes qui tournent : place, nom, fenêtres, mots de code, temps
   de processeur (minutes:secondes) et, s'il y en a un, la place de son
   parent.
-  Une * marque ce Terminal.
+  Une * marque ce Terminal. (ps ne se montre pas lui-même.)
 @kill
 kill [-9] N
 kill [-9] NOM

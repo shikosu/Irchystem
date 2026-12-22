@@ -131,18 +131,20 @@ int lit_mots(int *a, int n) {
 }
 
 int ouvre_lecture(char *nom) { return !apific(1, nom, 0, 0) && !apific(6, 0, 0, 0); }
+int fa_ouvre(char *nom, char *c);  /* fat.c : un programme ouvert par son chemin, ou cherché dans le dossier courant puis à la racine */
 
 /* Lance le programme nom avec la ligne d'arguments (63 caractères au plus) ; lien = 1 : attaché à l'appelant (rapport 08
-   §2.2). Rend sa place, ou -1. nom et ligne peuvent être dans la banque de code de l'appelant : on les recopie d'abord. */
+   §2.2). Rend sa place, ou -1. nom et ligne peuvent être dans la banque de code de l'appelant : on les recopie d'abord.
+   nom : un chemin (§6.2), ou un nom cherché dans le dossier courant de l'appelant, puis à la racine (fa_ouvre). Le
+   programme prend le dossier courant de l'appelant ; lancé par le noyau (menu du fond, DEMARRE.TXT), la racine (§6.3). */
 int lancer_arg(char *nom, char *ligne, int lien) {
     char n[NOMFIC + 1], a[NARGS + 1];
     int p, b1, k, en_tete, x, nm;
     for (k = 0; k <= NARGS && ligne[k]; k++) a[k] = ligne[k] & 255;
     if (k > NARGS) return -1;      /* plus de 63 caractères : rien n'est lancé */
     a[k] = 0;
-    copie_nom(n, nom, NOMFIC);
     for (p = 0; p < NPLACE && etat[p] != LIBRE; p++) ;
-    if (p == NPLACE || !ouvre_lecture(n)) return -1;
+    if (p == NPLACE || !fa_ouvre(nom, n)) return -1;
     if (lit_mots(&en_tete, 1) != 1 || en_tete != 0xC000) return -1;
     b1 = BANK1;
     BANK1 = 64 + 16 * p;
@@ -156,9 +158,11 @@ int lancer_arg(char *nom, char *ligne, int lien) {
     ctx[p][3] = 0xC000;
     ctx[p][4] = 65 + 16 * p;
     ctx[p][5] = 64 + 16 * p;
-    copie_nom(nomp[p], n, NOMFIC);
-    for (k = 0; nomp[p][k]; k++) if (nomp[p][k] >= 'a' && nomp[p][k] <= 'z') nomp[p][k] -= 32;   /* les messages : HOG.IRX */
+    copie_nom(nomp[p], n, NOMFIC); /* son nom 8.3, en majuscules (fa_ouvre) : les messages, info_place */
     bk_ecrit(B_ARGS, 128 * p, a, NARGS + 1);
+    BANK1 = B_ARGS;                /* le dossier courant : celui de l'appelant, ou la racine ("") */
+    for (k = 0; k < 64; k++) FENETRE1[128 * p + 64 + k] = courante >= 0 ? FENETRE1[128 * courante + 64 + k] : 0;
+    BANK1 = b1;
     parent[p] = lien && courante >= 0 ? courante : -1;
     code_fin[p] = 0;
     ocnt[p] = orp[p] = icnt[p] = irp[p] = ifin[p] = 0;
@@ -170,18 +174,28 @@ int lancer_arg(char *nom, char *ligne, int lien) {
 
 int lancer(char *nom) { return lancer_arg(nom, "", 0); }
 
-/* ---- DEMARRE.TXT : une ligne par programme, « VAGUE.IRX » ou « Vague=VAGUE.IRX » ----
+/* ---- DEMARRE.TXT : une ligne par programme, « VAGUE.IRX », « Vague=VAGUE.IRX » ou « Pong=JEUX/PONG.IRX » ----
    Lignes vides et lignes commençant par # ignorées. Le fichier est lu en entier avant de lancer
-   quoi que ce soit (le moniteur n'a qu'un flux de lecture). */
-enum { TDEM = 2048 };
+   quoi que ce soit (le moniteur n'a qu'un flux de lecture). Le fichier : 24 caractères au plus, un chemin depuis la
+   racine (rapport 08 §6.6).
+
+   Les lignes du menu du fond (noms : 17 x 25 mots ; fichiers : 17 x 25 mots, rapport 08 §6.6) sont les 850 derniers
+   mots de tdem (lot 4A : les tableaux mnom, 425 mots, et mfic, 221 mots, quittent les variables du noyau : 646 mots de
+   plus pour sa pile, malgré les chemins de 24 caractères) : DEMARRE.TXT est lu dans les
+   1 198 premiers mots de tdem, analysé, puis seulement les programmes sont lancés (fa_ouvre se sert du début de tdem,
+   mots 0 à 703, voir fat.c ; le texte n'y sert plus). */
+enum { TDEM = 2048, NOMDEM = 24, TTEXTE = TDEM - NMENU * (NOMMENU + NOMDEM + 2) };
 int tdem[TDEM];
+char *menu_nom(int i) { return (char *)tdem + TTEXTE + (NOMMENU + 1) * i; }
+char *menu_fic(int i) { return (char *)tdem + TDEM - NMENU * (NOMDEM + 1) + (NOMDEM + 1) * i; }
+asm(".equ _mnom, _tdem + 1198");  /* le nom « mnom » (17 x 25 mots) reste dans noyau.sym pour les bancs : tdem + TTEXTE */
 
 int lit_demarre(void) {            /* rend le nombre de caractères */
     int k;
     if (!ouvre_lecture("DEMARRE.TXT")) return 0;
     k = 0;
-    while (k < TDEM) {
-        if (apific(7, tdem + k, 1, TDEM - k) || !nbfic) break;
+    while (k < TTEXTE) {
+        if (apific(7, tdem + k, 1, TTEXTE - k) || !nbfic) break;
         k += nbfic;
     }
     return k;
@@ -191,15 +205,19 @@ int lancer_arg(char *nom, char *ligne, int lien) { (void)nom; (void)ligne; (void
 int lancer(char *nom) { (void)nom; return -1; }
 int lit_demarre(void) { return 0; }
 int tdem[1];
+enum { NOMDEM = 24 };
+char mnom[NMENU][NOMMENU + 1], mfic[NMENU][NOMDEM + 1];
+char *menu_nom(int i) { return mnom[i]; }
+char *menu_fic(int i) { return mfic[i]; }
 #endif
 
 /* Les programmes du menu du fond : les ndem lignes de DEMARRE.TXT d'abord ; menu_fond() (noyau.c) ajoute ceux de la
    carte à chaque ouverture. */
-char mnom[NMENU][NOMMENU + 1], mfic[NMENU][NOMFIC + 1];
 int ndem;
 
 void demarre(void) {
     int n, i, j, k, e, c;
+    char *m, *f;
     n = lit_demarre();
     mnb = 0;
     i = 0;
@@ -209,23 +227,26 @@ void demarre(void) {
         k = j;
         while (k > i && (tdem[k - 1] == ' ' || tdem[k - 1] == '\t')) k--;
         if (k > i && tdem[i] != '#') {
+            m = menu_nom(mnb);
+            f = menu_fic(mnb);
             for (e = i; e < k && tdem[e] != '='; e++) ;
             c = 0;
             if (e < k) {           /* Nom=FICHIER */
-                while (i < e && c < NOMMENU) mnom[mnb][c++] = tdem[i++] & 255;
+                while (i < e && c < NOMMENU) m[c++] = tdem[i++] & 255;
                 i = e + 1;
             }
-            mnom[mnb][c] = 0;
-            for (c = 0; i < k && c < NOMFIC; i++) mfic[mnb][c++] = tdem[i] & 255;
-            mfic[mnb][c] = 0;
-            if (!mnom[mnb][0]) {   /* sans nom : celui du fichier, sans « .IRX » */
-                for (c = 0; mfic[mnb][c] && mfic[mnb][c] != '.' && c < NOMMENU; c++) mnom[mnb][c] = mfic[mnb][c];
-                mnom[mnb][c] = 0;
+            m[c] = 0;
+            for (c = 0; i < k && c < NOMDEM; i++) f[c++] = tdem[i] & 255;
+            f[c] = 0;
+            if (!m[0]) {           /* sans nom : celui du fichier (le dernier nom du chemin), sans « .IRX » */
+                for (e = c = 0; f[c]; c++) if (f[c] == '/') e = c + 1;
+                for (c = 0; f[e + c] && f[e + c] != '.' && c < NOMMENU; c++) m[c] = f[e + c];
+                m[c] = 0;
             }
             mnb++;
         }
         i = j + 1;
     }
     ndem = mnb;
-    for (i = 0; i < ndem; i++) lancer(mfic[i]);
+    for (i = 0; i < ndem; i++) lancer(menu_fic(i));
 }

@@ -1,6 +1,7 @@
 /* aide.c : AIDE.IRX, « aide CMD » du Terminal (rapport 08 §4.5) sorti en programme texte (§7) : les lignes de AIDE.TXT qui suivent @CMD
    jusqu'au prochain @. « aide » seul (la liste courte) reste dans le Terminal. Pas de section : « aide : pas d'aide pour CMD », code 1.
-   Pas de fichier : « AIDE.TXT : fichier introuvable », code 1. */
+   Pas de fichier : « AIDE.TXT : fichier introuvable », code 1. AIDE.TXT est à la racine : le programme le lit par « /AIDE.TXT », car il prend le
+   dossier courant du Terminal qui l'a lancé (lot 4B). */
 #include "irx.h"
 
 char a[64], l[120], sor[2000];
@@ -21,7 +22,7 @@ int main(void) {
         return 2;
     }
     for (i = 0; a[i]; i++) if (a[i] >= 'a' && a[i] <= 'z') a[i] -= 32;
-    if (!ouvrir("AIDE.TXT")) {
+    if (!ouvrir("/AIDE.TXT")) {
         puts("AIDE.TXT : fichier introuvable");
         return 1;
     }

@@ -296,8 +296,9 @@ T = `TERMINAL.IRX`. Les nombres sont écrits sans espace entre les milliers, com
 | `grep` | `grep [-i] [-n] [-v] [-c] MOTIF FICHIER…` | **`GREP.IRX`** | 2B |
 | `hexdump` (choix T11) | `hexdump [-n N] FICHIER` | **`HEXDUMP.IRX`** | 2B |
 | `df` | `df` | **`DF.IRX`** | 2B |
-| `ps`, `kill`, `mem`, `uptime`, `version`, `carte`, `bureau` | §4.2 | T | 2B |
-| `cd`, `pwd`, `mkdir`, `rmdir` | §4.4 | T | 4B |
+| `ps`, `kill`, `mem`, `uptime`, `version`, `carte`, `bureau` | §4.2 | **`PS.IRX`**, **`KILL.IRX`**… (phase 4) | 2B, 4B |
+| `cd`, `pwd` | §4.4 | T | 4B |
+| `mkdir`, `rmdir` | §4.4 | **`MKDIR.IRX`**, **`RMDIR.IRX`** | 4B |
 | `edit` | `edit FICHIER` | **`EDIT.IRX`** | 3A |
 
 Les options se donnent avant les noms ; plusieurs lettres peuvent se suivre (`-in`). `-n N` prend un nombre de 0 à 32767.
@@ -865,3 +866,56 @@ Deux cas de S84a (`cp A.TXT SOUS`) sont mis à part : le Terminal répond « pas
 **Défaut trouvé, corrigé en phase 4 (choix T22 de Téo)** : réécrire un fichier sur une carte presque pleine le coupait. Le moniteur écrit en « copie puis bascule » (op 8 : l'ancienne chaîne est mise de côté ; op 9 : les données vont dans une nouvelle chaîne ; op 10 : l'entrée du dossier passe sur la nouvelle chaîne, puis l'ancienne est libérée), mais `fermer()` appelait l'op 10 même après une erreur d'écriture. Mesures : 3A, fichier de 5 clusters avec 3 libres → coupé à 12 288 octets ; 3B (S87o, carte de 8 Mo, 1 secteur par cluster) → `PL.TXT` passe de 11 600 à 1 024 octets ; `fsck.fat -n` propre une fois l'écriture finie. L'éditeur, lui, fait ce qu'il doit : « erreur : carte pleine », texte gardé et marqué modifié. Dans S87o, la taille du fichier après l'échec est une mesure, pas un cas.
 
 **Observation à suivre** : sur la carte v2lv seulement, un clic sur la barre de titre du Terminal suivi tout de suite d'un déplacement du pointeur décale la fenêtre de 12 pixels (le relâchement et le déplacement arrivent dans la même image). Le banc S87 attend 6 images après chaque clic. Les bancs S80 à S86 passent, mais leur `activer_terminal` a la même fragilité. Un seuil de déplacement avant de commencer à tirer une fenêtre réglerait aussi le cas sur la vraie souris.
+
+### Phase 4 (22/12/2026) : les sous-dossiers, `/BIN`, l'écriture ratée (T22)
+
+**Vérification du coordinateur** : régression complète S89 (`tests/terminal/lancer8r.sh`) sur deux copies propres de l'arbre de travail, plus les exemples sur la carte 10 :
+
+| Suite | Carte 9 | Carte 10 | v2 | v2 avec `LINE_V` |
+|---|---|---|---|---|
+| `tests/noyau` (scénarios, `mac_essai`) | 0 échec | 0 échec | 0 échec | 0 échec |
+| `tests/os` | 407/407 | 407/407 | 416/416 | 416/416 |
+| `tests/apps` | 210/210 | 210/210 | 210/210 | 210/210 |
+| `tests/3d` (et `test_mac`) | 268/268 | 327/327 | 268/268 | 327/327 |
+| exemples | | 0 échec | | |
+| S80 et S81 (version 0x0802) | 390/390 | 390/390 | 390/390 | 390/390 |
+| S82 à S86 | 4/4 (S85c) | 611/611 | 4/4 (S85c) | 611/611 |
+| S87 | 390/390 | 390/390 | 390/390 | 390/390 |
+| S88 | 590/590 | 590/590 | 590/590 | 590/590 |
+
+S87o a été corrigé par le coordinateur après le premier passage (voir l'écart 9) ; il a été repassé seul sur les quatre cartes : 12/12.
+
+**Les tailles** (mots de code, puis de variables) :
+- le noyau : 16 641 et 10 505 (phase 2 : 15 527 et 11 145) ; `__end` = 0x7A0A ; 502 mots de pile, dont **371 jamais touchés** après S80/S81 et les essais de 4A (875 en phase 2). Les tableaux du menu du fond (`mnom`, `mfic`) sont passés dans les 850 derniers mots de `tdem`, et les tampons de `fat.c` dans ses mots 384 à 703 ;
+- `TERMINAL.IRX` : 6 288 et 6 504 (7 183 en phase 2) : 912 mots sous le seuil d'alerte ;
+- `EDIT.IRX` : 4 154 (22 de plus, pour la libc) ;
+- `CC.IMX` : 21 356 mots (+36), sha256 `82c5dbe0…` ; il lui reste 220 à 241 mots libres. `AS.IMX` : 4 595 mots (+36), sha256 `9f65ff1e…` ;
+- les 19 programmes de `/BIN` : `AIDE` 650, `BUREAU` 395, `CARTE` 415, `CP` 1 256, `DF` 802, `GREP` 1 380, `HEAD` 1 222, `HEURE` 435, `HEXDUMP` 1 300, `KILL` 844, `MEM` 466, `MKDIR` 638, `MV` 783, `PS` 464, `RMDIR` 638, `TAIL` 1 288, `UPTIME` 422, `VERSION` 352, `WC` 1 164.
+
+**Lot 4A** (noyau) : fonctions 53 à 56 ; chemins et dossier courant par place pour 49 à 52, `lancer`, `lancer_avec` et la libc des `.IRX` ; `renommer` entre dossiers (avec le « .. » d'un dossier déplacé) ; agrandir un dossier plein ; `outil()` dans le dossier courant (`FS_ROOT` remis à la racine dans tous les cas) ; `DEMARRE.TXT` avec un chemin ; recherche à la racine dans la libc des `.IMX` (`IRX.H` trouvé depuis `/P`) ; **« abandonner »** (`fichier_op(5)`, T22) ; version 0x0802. Banc Mac : 5 graines × 1 800 opérations au hasard sur 6 géométries de carte, plus les cas dirigés (T22 avec 1 et 2 FAT, 201 fichiers dans un dossier, 8 niveaux, chemins de 63 et 64 caractères), `fsck.fat -n` après chaque opération : 0 échec. Banc émulateur de 4A : 93/93 sur les cartes 10 et v2lv, dont `cc` puis `as` depuis `/P` sur `carre`, `compteur` et `lune` : `.S` et `.IRX` identiques à `cc.mac` et `as.mac`.
+
+**« Abandonner »** (`fichier_op(5, chemin ignoré, 0)`, rend 0 ou −8) : X_WON = 0 ; la chaîne commencée en `W_FC` (0x7ED6) est libérée dans toutes les copies de la FAT ; l'entrée du dossier n'est pas touchée : l'ancien fichier reste tel quel, et un fichier neuf n'apparaît pas (le moniteur n'écrit l'entrée qu'à l'op 10). L'appellent : `fermer()` de la libc des `.IRX` après une erreur d'écriture, `outil()` si l'outil a laissé un flux ouvert, `finit()` si un programme s'arrête (fin, `terminer`, `kill`) sans fermer son fichier, et `cp` (qui écrit sans la libc) après une erreur ou Échap.
+
+**Lot 4B** (Terminal) : `cd` et `pwd` dans le Terminal ; `mkdir`, `rmdir` et les sept commandes système (`ps`, `kill`, `mem`, `uptime`, `version`, `carte`, `bureau`) en programmes de `/BIN`, avec les dix de la phase 2 ; `apps/term/systeme.c` n'existe plus, les sources des programmes de `/BIN` sont dans `apps/bin/` ; invite avec le dossier (T3) ; `cc CHEMIN/NOM.C` ; `trouve_prog()` cherche le dossier courant, puis `/BIN`, puis la racine (un nom avec `/` est pris tel quel) ; `AIDE.TXT` à jour ; T22 dans `cp` et dans la recopie de `>>`. `os/faire.sh` fait `build/os/BIN/` ; `os/carte_sd.py` sait faire un dossier ; `os/carte_mac.sh` (coordinateur) prépare `build/carte_sd/` et ses empreintes pour la vraie microSD.
+
+**Lot 4C** (bancs, écrits sans lire le code) : S88, 590 cas en 18 sous-scénarios (`scenarios8d.py`, `modeles8d.py` et ses 18 tests unitaires, `progs8d.py`, `c/API8D.c`, `c/LIBC8D.c` compilé avec la libc des `.IRX`, `c/CWD8.c`) ; S89 (`lancer8r.sh`) ; la fiche d'essai sur la carte (`rapports/fiche_essai_phase4.md`, reprise par le coordinateur).
+
+**Écarts au contrat, et ce qui a été tranché** :
+1. **Ordre de recherche d'un programme** (coordinateur) : le dossier courant, puis `/BIN`, puis la racine. `lune` se lance donc depuis n'importe quel dossier ; un `X.IRX` du dossier courant passe avant celui de `/BIN`.
+2. **Les commandes système sorties du Terminal** : avec tout dedans, il aurait fait 7 547 mots. Elles s'appellent pareil. `ps` ne se montre pas lui-même, `mem` et `uptime` ne se comptent pas, `kill` ne vise ni lui-même ni son parent.
+3. **Invite** : au-delà de 40 caractères de dossier, elle montre `...` puis la fin du chemin, pour garder 19 caractères à taper.
+4. **Chemins canoniques sur le texte** : `A/..` vaut `.` même si `A` n'existe pas ; le dossier courant est gardé comme un chemin. 8 niveaux pour un dossier, 9 noms pour un fichier.
+5. **−9 aussi pour `renommer`** un dossier qui est, ou contient, le dossier courant d'un programme vivant (le contrat ne le disait que pour `enlever_dossier`). `renommer(d, d)` reste −10 pour un dossier.
+6. **`outil()`** cherche l'outil dans le dossier courant puis à la racine ; il rend −1 sans rien lancer si l'appelant a un fichier en cours d'écriture (l'outil lui prendrait son flux).
+7. **La libc** (partie commune, donc aussi `CC.IMX` et `AS.IMX`) : après la première erreur d'écriture, plus aucune op 9 n'est envoyée et `ecrire()` rend 0 (avant, chaque tampon refaisait le tour de la FAT sur une carte pleine). `cc` et `as` ne lisent que `fermer()` : leur message ne change pas. `fermer()` des `.IMX` (sans noyau) fait toujours l'op 10 : le fichier est coupé puis effacé par `cc`/`as`, et sous Irchystem `outil()` rattrape un flux laissé ouvert.
+8. **Message après une écriture abandonnée** : la libc ne garde pas le code d'erreur ; le Terminal dit donc « carte pleine » (−7), même pour une vraie erreur de la carte SD.
+9. **S87o** (banc de la phase 3) attendait l'ancien comportement : le premier Ctrl+S raté coupait le fichier, ce qui libérait sa place, et le second réussissait. Avec T22, l'ancien fichier reste entier et occupe sa place ; le moniteur écrit la nouvelle version **avant** de libérer l'ancienne. Le banc vérifie maintenant que l'ancien fichier est intact (nouveau cas), puis enregistre un texte qui tient dans la place libre. Même règle pour `cp` et `>` : remplacer un fichier demande la place de la nouvelle version.
+10. **`DEMARRE.TXT`** est lu sur 1 198 caractères au plus (avant : 2 048) ; déplacer un fichier efface aussi l'octet 12 de l'entrée (les drapeaux de minuscules).
+11. **Bancs** : S80 attend 0x0802 par défaut ; S64 cherche `HEURE.IRX` dans `build/os/BIN/` ; quatre lignes de `scenarios8t.py` ignorent la ligne `irchystem> ls` (la liste de la racine, plus courte, tient maintenant sur l'écran).
+
+**Risques pour la vraie microSD** :
+- une écriture qui rate au milieu d'une op 9 (lien de FAT) : au pire 1 cluster perdu ; avec 2 FAT, les copies peuvent différer d'une entrée ; l'ancien fichier reste intact ;
+- une coupure pendant « abandonner » : une partie de la chaîne perdue, l'ancien fichier intact ;
+- la recherche à la racine des `.IMX` remonte la carte (`FS_OK` = 0) : `FS_HINT` revient à 2, l'allocation est plus lente sur une grande carte ;
+- un reset pendant un outil laisse `FS_ROOT` sur le sous-dossier (§6.4 : `FS` puis `RUN IRCHYS.IMX`) ;
+- **avant le premier essai, une image `dd` complète de la microSD** (fiche de la phase 4, §0).

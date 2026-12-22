@@ -21,6 +21,8 @@
 #define FS_DIRTY 0x7EB0                /* 1 = FSInfo déjà mis à « inconnu » depuis le montage */
 #define FS_HINT  0x7EB1                /* (2) où chercher un cluster libre */
 #define FC_LBA   0x7EB3                /* (2) secteur de FAT présent dans FATBUF (0xFFFFFFFF = aucun) */
+#define W_FC     0x7ED6                /* (2) 1er cluster de la chaîne que le flux d'écriture est en train d'écrire (op 9) ;
+                                          0 tant que rien n'est écrit. Lu par « abandonner » (fichier_op(5), rapport 08 T22) */
 
 /* codes d'erreur de l'API 0x15 */
 #define E_NOTF   0x1002

@@ -49,7 +49,7 @@
         .word _n_lire_parent       ; 46
         .word _n_fin_enfant        ; 47
         .word _n_detacher          ; 48
-        .word _n_fichier_op        ; 49 : lot 1B (fat.c) ; 53 à 56 rendent -11 jusqu'à la version 0x0802
+        .word _n_fichier_op        ; 49 : lot 1B (fat.c) ; 53 à 56 et les chemins : lot 4A, version 0x0802
         .word _n_lister            ; 50
         .word _n_renommer          ; 51
         .word _n_place_carte       ; 52
