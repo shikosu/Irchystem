@@ -58,6 +58,7 @@ int d_bar;
 unsigned graine = 7;
 unsigned npas;                     /* pas joués depuis le lancement (pour les mesures) */
 unsigned t_prec;                   /* ms() au dernier IMAGE */
+unsigned t_fin;                    /* ms() à la fin de la dernière partie (rapport 07 v0.4 : 1 s sans relance) */
 int reste;                         /* fraction de pas due, en centièmes */
 
 int hasard(int n) {
@@ -294,6 +295,7 @@ void fin(void) {
     }
     vx = 0; vy = 0;
     etat = FIN;
+    t_fin = ms();
     tout = 1;
 }
 
@@ -340,6 +342,7 @@ void pas(void) {
 int main(void) {
     struct evt e;
     int n;
+    unsigned d;
     f = fenetre("Lune", W, H);
     if (f < 0) return 1;
     fait_sol();
@@ -360,6 +363,11 @@ int main(void) {
                 }
             }
         } else if (etat != JEU && (e.type == APPUI || (e.type == TOUCHE && (e.touche == ' ' || e.touche == T_ENTREE)))) {
+            if (etat == FIN) {             /* v0.4 : 1 s sans relance, l'appui qui poussait à la pose ne relance pas */
+                d = ms();
+                d -= t_fin;                /* sans signe : juste aussi quand ms() repasse par 0 */
+                if (d < 1000) continue;
+            }
             commencer(e.type == APPUI);
             dessine();
         }

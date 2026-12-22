@@ -6,7 +6,7 @@ Un système à fenêtres et à souris pour l'IM-1, avec son propre C et de la 3D
 - **Pensé pour l'IM-1** : processeur 16 bits maison, carte graphique maison, souris USB, carte microSD.
 - **Un C maison** : le compilateur `cc` est écrit dans le C qu'il compile. Il tourne sur l'IM-1 lui-même (`CC.IMX`, depuis la carte SD).
 - **De la 3D en fil de fer** : une bibliothèque (`lib/trois_d.h`) et un jeu, Lune, où l'on pose un module lunaire à la souris ou au clavier. La carte graphique fait la rotation, la perspective et les lignes.
-- **Tout est vérifié dans un émulateur** avant d'aller sur les cartes : 232 + 199 + 284 bancs (souvent au pixel près), plus ceux du compilateur.
+- **Tout est vérifié dans un émulateur** avant d'aller sur les cartes : 232 + 199 + 327 bancs (souvent au pixel près), plus ceux du compilateur.
 
 Voilà ce que ça doit donner (maquette, pas une capture) :
 
@@ -109,7 +109,7 @@ Il faut avoir fait `sh outils/faire.sh` et `sh os/faire.sh` avant. Durées mesur
 | 3 | le noyau, contrat 05 | `$PY tests/os/scenarios.py --noyau build/os/IRCHYS.IMX` | 34 s | `232/232` |
 | 4 | les applications, contrat 06 | `$PY tests/apps/scenarios6.py --noyau build/os/IRCHYS.IMX --apps build/os` | 54 s | `199/199` |
 | 5 | la 3D sur le Mac, contrat 07 | `$PY tests/3d/test_mac.py` | moins de 1 s | 0 échec (17 vérifications) |
-| 6 | la 3D et la Lune dans l'émulateur | `$PY tests/3d/scenarios3d.py --noyau build/os/IRCHYS.IMX --apps build/os` | 355 s | `284/284` |
+| 6 | la 3D et la Lune dans l'émulateur | `$PY tests/3d/scenarios3d.py --noyau build/os/IRCHYS.IMX --apps build/os` | 8 min 30 s | `327/327` |
 
 Les suites 3, 4 et 6 acceptent des noms de scénarios en fin de ligne (filtre par début de nom) : `… scenarios.py --noyau build/os/IRCHYS.IMX S21` ne lance que les scénarios dont le nom commence par `S21`. `--liste` les affiche. Dans la suite 6, S78 prend à lui seul environ 200 s.
 

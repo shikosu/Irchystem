@@ -1,6 +1,6 @@
 # Irchystem — Rapport 07 : la bibliothèque 3D en C, et Lune
 
-> Contrat de l'étape 7. Statut : **v0.3 — 22/12/2026, écrit pendant la nuit, à valider par Téo** (choix au §6). v0.2 : conventions exactes (repère, matrices, caméra, `LINE_V`), deux fonctions du noyau pour les touches et les boutons tenus, règles de Lune chiffrées, d'après les bancs écrits sans lire le code. v0.3 : pas de jeu au temps réel (Lune ne ralentit plus à côté de Vague), plafond en haut, taille du module à trancher (L6).
+> Contrat de l'étape 7. Statut : **v0.4 — 22/12/2026, écrit pendant la nuit, à valider par Téo** (choix au §6). v0.2 : conventions exactes (repère, matrices, caméra, `LINE_V`), deux fonctions du noyau pour les touches et les boutons tenus, règles de Lune chiffrées, d'après les bancs écrits sans lire le code. v0.3 : pas de jeu au temps réel (Lune ne ralentit plus à côté de Vague), plafond en haut, taille du module à trancher (L6). v0.4 : une seconde sans relance après la fin d'une partie.
 > Fini quand : **un nouvel objet 3D s'ajoute en quelques lignes de C**, et l'on pose le module de Lune à la souris ou au clavier.
 
 ---
@@ -84,7 +84,7 @@ Zone utile de 700 × 356, dessinée comme `lune()` de `bureau.py` :
 | Limites | angle de −32 à +32 pas ; le module ne sort pas de la zone sur les côtés (vitesse horizontale mise à 0 au bord) ni par le haut (vitesse montante mise à 0 quand le haut du module touche le haut de la zone) |
 | Se poser | les pieds touchent **l'aire**, avec une vitesse verticale et horizontale de moins de **2 unités/s** chacune, et un angle de **7 pas** au plus : « Posé ! +N », N = 100 + carburant / 10, ajouté au score |
 | S'écraser | ailleurs, ou trop vite, ou trop penché : « Écrasé », et le score revient à 0 à la partie suivante |
-| Fin de partie | le texte s'affiche à la place de celui du départ (centré, y = 46) ; un bouton, Espace ou Entrée lance la partie suivante |
+| Fin de partie | le texte s'affiche à la place de celui du départ (centré, y = 46). Pendant **1 seconde** (`ms()`), boutons et touches ne relancent rien : le joueur qui poussait au moment de se poser voit son résultat (v0.4). Ensuite, un bouton, Espace ou Entrée lance la partie suivante |
 
 **Le tableau de bord**, comme la maquette :
 - `Carburant` : barre de 160 × 16 bordée de noir, intérieur blanc de 158 × carburant / 1 000 px ;
@@ -183,6 +183,6 @@ Images par seconde (et pas de Lune par seconde), d'une version du noyau à l'aut
   - c'est encore le processeur qui limite : il travaille 35 ms par image pour les deux. De tout son temps, 54 % vont aux sommets, 14 % aux traits, et 16 % à attendre une place dans la file de la carte.
 - Le temps du processeur est mesuré en relevant le PC toutes les 10 000 cycles, sans compter l'attente (`gplace`, `gattend`, `gcache`, `main`). Il est donné par image affichée.
 
-**Taille** : `LUNE.IRX` fait 2 782 mots (dont la bibliothèque 3D et sa table de 256 sinus), plus 2 995 mots de variables. Le noyau fait 10 967 mots, plus 11 166 mots de variables.
+**Taille** : `LUNE.IRX` fait 2 800 mots (dont la bibliothèque 3D et sa table de 256 sinus), plus 2 996 mots de variables (v0.4). Le noyau fait 10 967 mots, plus 11 166 mots de variables.
 
 **Capture** : le bureau des 5 programmes, fenêtres aux places de la maquette (`build/os/capture_bureau_7.png`). Les cadres et les barres de Lune et du Terminal sont ceux de la maquette au pixel près. Le reste diffère par le contenu (heure, texte du Terminal, phase de la Vague, tableau de bord au départ) et par le titre des fenêtres inactives. Le module de Lune est à l'échelle du sol : il fait environ 25 px de large, contre 105 px dans la maquette, pour tenir sur l'aire de 3 × 3 cases.

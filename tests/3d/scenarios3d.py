@@ -471,8 +471,8 @@ def S76_lune_chute_libre(noyau):
     e.ok('§3 le carburant ne change pas sans moteur et reste près de 1 000 (le bouton du départ peut pousser 3 pas) : %s' % (fs[:3],), bool(fs) and max(fs) - min(fs) < 7 and min(fs) > 950, str(fs[:4]))
     e.ok('§3 le score reste 0', all(sc in (0, None) for (t, a, v, c, sc) in ech), str([x[4] for x in ech]))
     if ecrase:
-        e.banc.images(30)
-        e.ok('§3 « Écrasé » reste affiché jusqu\'à ce qu\'on appuie sur un bouton (30 images plus tard)', e.ecrase())
+        e.banc.images(84)                          # v0.4 : pendant 1 s après la fin, un bouton ne relance rien ; on attend 1,4 s au moins
+        e.ok('§3 « Écrasé » reste affiché jusqu\'à ce qu\'on appuie sur un bouton (84 images plus tard)', e.ecrase())
         e.commencer()
         e.banc.images(12)
         e.ok('§3 un bouton lance la partie suivante : « Écrasé » disparaît', not e.ecrase(), '')
@@ -595,7 +595,7 @@ def S78_lune_posee(noyau):
         e.ok('§3 « Posé ! +%d » est centré, à y = 46 (obtenu %s)' % (n, p[:1]), bool(p) and p[0][1] == 46 and abs(p[0][0] - centre_attendu(len('Posé ! +%d' % n))) <= 2, str(p))
     e.note('score après la première pose : %s (carburant restant lu %.0f)' % (r['score'], fuel or -1))
     s1 = r['score']
-    e.banc.images(30)
+    e.banc.images(84)                              # v0.4 : pendant 1 s après la fin, un bouton ne relance rien ; on attend 1,4 s au moins
     e.ok('§3 le texte de fin reste affiché jusqu\'à ce qu\'on appuie sur un bouton', bool(LU.chercher(e.zoneL(), 'Pos\xe9 ! +')), '')
     e.commencer()
     e.banc.images(12)
@@ -605,6 +605,7 @@ def S78_lune_posee(noyau):
     res2, fuel2, trace2 = jouer('deuxième partie')
     e.ok('§3 la partie suivante ne part plus au-dessus de l\'aire (x = −320, −160, +160 ou +320) : le même pilote vertical s\'écrase (« Écrasé »)', res2 == 'ecrase', 'issue %s ; %s' % (res2, trace2[-6:]))
     if res2 == 'ecrase':
+        e.banc.images(84)                          # v0.4 : une seconde sans relance après la fin
         e.commencer()
         e.banc.images(12)
         r3 = e.lire()
@@ -774,6 +775,161 @@ def S83_lune_derive(noyau):
     return e
 
 
+# ======================================================================================================
+#  Fin de partie (rapport 07 §3, v0.4) : pendant 1 s (ms()) après « Posé ! » ou « Écrasé », boutons et touches ne relancent rien.
+#  On prend la fin la moins chère à obtenir : la chute libre sans moteur (« Écrasé » à 30 s ± 1 s). Le joueur tient le moteur (bouton gauche, ou Espace) ou martèle
+#  le bouton dans les dernières secondes : la poussée nette est de 1,3 unité/s² : le module arrive vers 19 unités/s au lieu de 27 (il faut moins de 2 pour se poser) et s'écrase quand même, un peu plus tard (4,5 s au lieu de 3,5 s après le seuil).
+# ======================================================================================================
+SEUIL_ALT_FIN = 90          # on commence à agir à cette altitude (environ 3 s avant la fin)
+
+
+def lire_alt(e, ps):
+    img = e.zoneL()
+    return LU.nombre(LU.lire_apres(img, *ps['altitude'], 8, 10))
+
+
+def fin_sans_relance(e, mode, relance, ps):
+    """Joue la chute libre de la partie qui vient de commencer, puis vérifie la seconde qui suit la fin.
+    mode : 'bouton' (bouton gauche tenu depuis 3 s avant la fin, encore tenu à la fin), 'impulsions' (un APPUI toutes les 2 images pendant ces 3 s : un tombe au pas même
+    de la fin, à une image près), 'espace' (Espace tenue comme le bouton). relance : 'bouton', 'espace' ou 'entree', utilisée 1,25 s après la fin."""
+    t0 = e.temps()
+    while e.temps() - t0 < 25:
+        e.banc.images(30)
+    a = None
+    while e.temps() - t0 < 35:
+        e.banc.images(6)
+        a = lire_alt(e, ps)
+        if a is not None and a <= SEUIL_ALT_FIN:
+            break
+    e.ok('§3 la chute libre atteint l\'altitude %d (lue : %s) au bout de %.1f s' % (SEUIL_ALT_FIN, a, e.temps() - t0), a is not None and a <= SEUIL_ALT_FIN and 24 <= e.temps() - t0 <= 31, '%s %.1f' % (a, e.temps() - t0))
+    if a is None or a > SEUIL_ALT_FIN:
+        return False
+    if mode == 'bouton':
+        e.banc.souris(0, 0, 1)
+    elif mode == 'espace':
+        e.banc.cpu.touche(0x2C, True)
+    td = None
+    for k in range(420):
+        if mode == 'impulsions':
+            e.banc.souris(0, 0, 1 if k % 2 == 0 else 0)
+        e.banc.images(1)
+        if e.ecrase(e.zoneL()[40:72, :]):
+            td = e.temps()
+            break
+    e.ok('§3 « Écrasé » apparaît à la fin de la chute (mode %s : %s) et reste visible : la fin n\'est pas avalée par un appui au même pas (vu après %d images)' % (mode, {'bouton': 'bouton gauche tenu', 'impulsions': 'un APPUI toutes les 2 images', 'espace': 'Espace tenue'}[mode], k + 1), td is not None,
+         'pas de « Écrasé » en 420 images ; altitude lue : %s' % lire_alt(e, ps))
+    if td is None:
+        e.banc.souris(0, 0, 0)
+        e.banc.cpu.touche(0x2C, False)
+        return False
+    e.note('mode %s : fin vue à %.3f s après le début de la chute ; aucune partie ne repart pendant la seconde qui suit' % (mode, td - t0))
+
+    def jusqua(dt):
+        while e.temps() < td + dt:
+            e.banc.images(1)
+
+    def verif(texte, dt_max):
+        ecr = e.ecrase(e.zoneL()[40:72, :])
+        e.ok('§3 v0.4 : %s : « Écrasé » est toujours affiché (%.2f s après la fin vue)' % (texte, e.temps() - td), ecr and e.temps() - td < dt_max, 'le texte de fin a disparu : une partie a repris')
+        return ecr
+    jusqua(0.08)
+    ok = verif('bouton ou Espace encore tenu à la fin' if mode != 'impulsions' else 'après les APPUI répétés', 1.0)
+    e.banc.souris(0, 0, 0)
+    e.banc.cpu.touche(0x2C, False)
+    e.banc.images(2)
+    jusqua(0.20)
+    e.banc.clic(1, 3)
+    ok = verif('un APPUI gauche', 1.0) and ok
+    jusqua(0.40)
+    e.banc.clic(1, 3)
+    ok = verif('un deuxième APPUI gauche', 1.0) and ok
+    jusqua(0.55)
+    e.banc.touche(0x2C, duree=3)
+    ok = verif('Espace', 1.0) and ok
+    jusqua(0.68)
+    e.banc.touche(0x28, duree=3)
+    ok = verif('Entrée', 1.0) and ok
+    r = e.lire()
+    e.ok('§3 v0.4 : en fin de seconde, le tableau de bord n\'est pas reparti de l\'altitude de départ (altitude %s, vitesse %s, score %s)' % (r['alt'], r['vit'], r['score']),
+         r['alt'] is not None and r['alt'] < 100, str(r))
+    dt = e.temps() - td
+    e.ok('§3 v0.4 : tout cela s\'est passé dans la seconde qui suit la fin (dernier appui à %.2f s de la fin vue ; la fin réelle est au plus une ou deux images avant)' % dt, dt < 0.95, '%.2f s' % dt)
+    if not ok:
+        return False
+    # --- après 1,25 s ---
+    jusqua(1.25)
+    still = e.ecrase(e.zoneL()[40:72, :])
+    e.ok('§3 « Écrasé » est toujours affiché 1,25 s après la fin tant qu\'on n\'a pas appuyé après la seconde d\'attente', still, '')
+    if relance == 'bouton':
+        e.banc.clic(1, 3)
+    elif relance == 'espace':
+        e.banc.touche(0x2C, duree=3)
+    else:
+        e.banc.touche(0x28, duree=3)
+    e.banc.images(6)
+    r = e.lire()
+    nom = {'bouton': 'un bouton', 'espace': 'Espace', 'entree': 'Entrée'}[relance]
+    e.ok('§3 v0.4 : après 1,25 s, %s lance la partie suivante : « Écrasé » disparaît' % nom, not e.ecrase(), '')
+    e.ok('§3 v0.4 : la partie suivante repart de l\'altitude de départ (%s), au carburant plein (%.0f) et au score 0 (%s)' % (r['alt'], r['carb'] or -1, r['score']),
+         r['alt'] is not None and 360 <= r['alt'] <= 420 and (r['carb'] or 0) >= 950 and r['score'] == 0, str(r))
+    return True
+
+
+def S84_lune_fin_bouton(noyau):
+    """Lune (v0.4) : le bouton gauche tenu au moment de la fin ne relance rien ; ni d'autres appuis, Espace ou Entrée pendant 1 s ; après 1,25 s un bouton relance."""
+    e = EssaiLune('S84', noyau)
+    e.demarrer_lune()
+    ps = LU.tableau(e.zoneL())['pos']
+    e.commencer()
+    fin_sans_relance(e, 'bouton', 'bouton', ps)
+    return e
+
+
+def S84b_lune_fin_appuis(noyau):
+    """Lune (v0.4) : des APPUI toutes les 2 images jusqu'à la fin (un tombe au pas même de la fin) ne relancent rien ; après 1,25 s, Espace relance."""
+    e = EssaiLune('S84b', noyau)
+    e.demarrer_lune()
+    ps = LU.tableau(e.zoneL())['pos']
+    e.commencer()
+    fin_sans_relance(e, 'impulsions', 'espace', ps)
+    return e
+
+
+def S84c_lune_fin_espace(noyau):
+    """Lune (v0.4) : Espace tenue à la fin ne relance rien ; après 1,25 s, Entrée relance."""
+    e = EssaiLune('S84c', noyau)
+    e.demarrer_lune()
+    ps = LU.tableau(e.zoneL())['pos']
+    e.commencer()
+    fin_sans_relance(e, 'espace', 'entree', ps)
+    return e
+
+
+def S84d_lune_premier_depart(noyau):
+    """Lune (v0.4) : avant la toute première partie, un appui lance aussitôt la partie (la seconde d'attente ne vaut qu'après une fin)."""
+    e = EssaiLune('S84d', noyau)
+    e.boot(0, 0)                                   # on n'attend rien : l'appui part dès que le texte de départ est à l'écran
+    k = 0
+    while k < 600 and not LU.chercher(e.zoneL()[40:72, :], LU.TEXTE_DEPART):
+        e.banc.images(2)
+        k += 2
+    vu = k < 600
+    e.ok('§3 le texte de départ apparaît (après %d images de l\'attente du bureau)' % k, vu, '')
+    if not vu:
+        return e
+    t_app = e.temps()
+    e.banc.souris(0, 0, 1)
+    e.banc.images(3)
+    e.banc.souris(0, 0, 0)
+    e.banc.images(3)
+    e.note('premier appui : %.2f s après le départ de l\'émulateur, dès que le texte de départ est visible' % t_app)
+    e.ok('§3 v0.4 : avant la première partie, un appui lance aussitôt la partie : le texte de départ disparaît (6 images après l\'appui)', not LU.chercher(e.zoneL()[40:72, :], LU.TEXTE_DEPART), '')
+    e.banc.images(150)
+    r = e.lire()
+    e.ok('§3 la partie est en cours : le module tombe (vitesse %s, altitude %s 2,5 s plus tard)' % (r['vit'], r['alt']), r['vit'] is not None and r['vit'] <= -1 and r['alt'] is not None and r['alt'] < 400, str(r))
+    return e
+
+
 def S79_tenue_souris(noyau):
     """Noyau 07 §2 : version() = 0x0701 ; tenue(code) (34) lit TOUCHES pour la fenêtre active ; souris(f, &x, &y) (35) donne le pointeur dans la zone et les boutons tenus."""
     e = Essai3('S79', noyau, plus=('ECHO',))
@@ -847,8 +1003,8 @@ def S79_tenue_souris(noyau):
     return e
 
 
-SCENARIOS = [S70_math_im1, S71_cube_8_angles, S72_sans_lineV, S73_variantes_camera, S74_grand_objet, S79_tenue_souris, S75_lune_depart, S76_lune_chute_libre, S77_lune_commandes, S78_lune_posee, S80_lune_cadence, S81_lune_temps_reel_vague, S81b_lune_temps_reel_etape9, S82_lune_plafond, S82b_lune_plafond_image, S83_lune_derive]
-NOMS = ['S70_math_im1', 'S71_cube_8_angles', 'S72_sans_lineV', 'S73_variantes_camera', 'S74_grand_objet', 'S79_tenue_souris', 'S75_lune_depart', 'S76_lune_chute', 'S77_lune_commandes', 'S78_lune_posee', 'S80_lune_cadence', 'S81_lune_temps_reel_vague', 'S81b_lune_temps_reel_etape9', 'S82_lune_plafond', 'S82b_lune_plafond_image', 'S83_lune_derive']
+SCENARIOS = [S70_math_im1, S71_cube_8_angles, S72_sans_lineV, S73_variantes_camera, S74_grand_objet, S79_tenue_souris, S75_lune_depart, S76_lune_chute_libre, S77_lune_commandes, S78_lune_posee, S80_lune_cadence, S81_lune_temps_reel_vague, S81b_lune_temps_reel_etape9, S82_lune_plafond, S82b_lune_plafond_image, S83_lune_derive, S84_lune_fin_bouton, S84b_lune_fin_appuis, S84c_lune_fin_espace, S84d_lune_premier_depart]
+NOMS = ['S70_math_im1', 'S71_cube_8_angles', 'S72_sans_lineV', 'S73_variantes_camera', 'S74_grand_objet', 'S79_tenue_souris', 'S75_lune_depart', 'S76_lune_chute', 'S77_lune_commandes', 'S78_lune_posee', 'S80_lune_cadence', 'S81_lune_temps_reel_vague', 'S81b_lune_temps_reel_etape9', 'S82_lune_plafond', 'S82b_lune_plafond_image', 'S83_lune_derive', 'S84_lune_fin_bouton', 'S84b_lune_fin_appuis', 'S84c_lune_fin_espace', 'S84d_lune_premier_depart']
 
 
 def main():
