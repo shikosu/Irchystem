@@ -1,7 +1,7 @@
 # Irchystem — Rapport 00 : le plan
 
 > Un système à fenêtres pour l'IM-1, avec souris, compilateur C maison et 3D en fil de fer.
-> Statut : **v1.0 — 21/12/2026, validé par Téo**. État des étapes au §6 bis (22/12/2026, 03 h 30).
+> Statut : **v1.0 — 21/12/2026, validé par Téo**. État des étapes au §6 bis (22/12/2026, 09 h 30).
 
 ---
 
@@ -161,7 +161,7 @@ Un assembleur `as` maison est écrit de la même façon. Les routines critiques 
 
 **Si le temps manque, on coupe dans cet ordre :** Lune, Bureaux, H3.
 
-### 6 bis. Où en est chaque étape (22/12/2026, 03 h 30)
+### 6 bis. Où en est chaque étape (22/12/2026, 09 h 30)
 
 | # | État | Rapport |
 |---|---|---|
@@ -169,12 +169,14 @@ Un assembleur `as` maison est écrit de la même façon. Les routines critiques 
 | 1 | **la souris marche sur la carte** (programme `SOURIS.IMX` lancé depuis la microSD) ; il reste quelques points de la fiche d'essai, et le port série de la carte CPU ne répond plus | [01](01_souris_et_touches.md) |
 | 2 | fait | — |
 | 3 | fait dans l'émulateur : `CC.IMX` se recompile à l'identique ; à essayer sur la carte | [02](02_compilateur.md) |
-| 4 | H3 (`LINE_V`, code `0x1F`) : fait dans l'émulateur et en Verilog, bitstreams et fiche d'essai prêts (`build/irchystem/fiche_gfx_lignev.md` dans IM-1-irchystem). H2 et H4 : nouveau cœur avec caches et ISA v1.2 fait en Verilog (30 bancs sur 30, ancien cœur 8 sur 8) ; suite complète, synthèse finale et fiche d'essai en cours | [03](03_processeur.md), [04](04_lignes_3d.md) |
-| 5 | fait dans l'émulateur (contrat v0.5) : fenêtres, menus, événements, chargement des programmes ; tous les bancs passent. En cours : relevé de la souris à chaque passage de main (v0.5) | [05](05_noyau_et_fenetres.md) |
-| 6 | fait dans l'émulateur (contrat v0.2) : Terminal, Horloge, Vague, Bureaux, `cc` sur la carte ; 179 bancs sur 179. En cours : démarrage automatique dans le moniteur | [06](06_applications.md) |
-| 7 | fait dans l'émulateur : bibliothèque 3D et Lune (271 bancs sur 271). En cours (contrat v0.3) : Lune garde sa vitesse quand Vague tourne à côté | [07](07_3d_et_lune.md) |
+| 4 | H3 (`LINE_V`, code `0x1F`) : fait dans l'émulateur et en Verilog, bitstreams et fiche d'essai prêts (`build/irchystem/fiche_gfx_lignev.md` dans IM-1-irchystem). H2 et H4 : nouveau cœur avec caches et ISA v1.2 fait en Verilog ; suite complète d'IM-1 255/255 avec le nouveau cœur comme avec l'ancien ; bitstreams `cpu_rapide_vid0/vid1.fs` et fiche d'essai prêts (`build/irchystem/fiche_cpu_rapide.md`). En cours : `LINE_V` porté sur la carte refaite, pour mesurer s'il y tient | [03](03_processeur.md), [04](04_lignes_3d.md) |
+| 5 | fait dans l'émulateur (contrat v0.6) : fenêtres, menus, événements, chargement des programmes, souris relue à chaque passage de main, calcul et dessin en même temps, repli 3D en assembleur ; 232 bancs sur 232 | [05](05_noyau_et_fenetres.md) |
+| 6 | fait dans l'émulateur (contrat v0.3) : Terminal, Horloge, Vague, Bureaux, `cc` sur la carte, démarrage automatique dans le moniteur ; 199 bancs sur 199 | [06](06_applications.md) |
+| 7 | fait dans l'émulateur (contrat v0.4) : bibliothèque 3D et Lune, au temps réel ; 327 bancs sur 327. Lune et Vague ensemble : 45 images/s avec `LINE_V`, 23,6 sans | [07](07_3d_et_lune.md) |
 
 La carte graphique est refaite en parallèle dans `~/Documents/IM-1-gfx` (son rapport 17). L'OS s'y adaptera à la fin. Seul `os/gpu.c` parle à la carte. Les codes réservés par la refonte sont évités dès maintenant ; ils ont changé depuis son rapport 17 (0x0A et 0x0B servent maintenant au texte), et c'est son .md de fin qui fera foi. La veille est dans [suivi_carte_graphique.md](suivi_carte_graphique.md).
+
+**À essayer sur les cartes**, dans l'ordre : la fiche du CPU, celle de la carte graphique, puis [fiche_essai_os.md](fiche_essai_os.md). **À valider** : les choix faits sans toi, avec leur pour et leur contre, dans [choix_pour_contre.md](choix_pour_contre.md).
 
 ---
 
