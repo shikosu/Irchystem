@@ -92,7 +92,7 @@ Zone utile de 700 × 356, dessinée comme `lune()` de `bureau.py` :
 - `Vitesse  -0018` : vitesse verticale en unités/s, signe puis 4 chiffres (`+` en montée, `-` en descente) ;
 - `Score  0`.
 
-**Calcul** : en virgule fixe, au choix de l'auteur, **30 pas de jeu par seconde de temps réel**, comptés avec `ms()`. À chaque `IMAGE`, Lune fait les pas dus depuis la dernière fois, **4 au plus**, puis dessine une fois. Avec Lune seule (60 images/s), c'est un pas toutes les deux images ; avec Vague à côté (30 images/s), un pas par image : le jeu garde sa vitesse. La physique d'un pas ne dépend que de l'état d'avant, jamais de l'horloge.
+**Calcul** : en virgule fixe, au choix de l'auteur, **30 pas de jeu par seconde de temps réel**, comptés avec `ms()`. À chaque `IMAGE`, Lune fait les pas dus depuis la dernière fois, **4 au plus**, puis dessine une fois. Avec Lune seule (60 images/s), c'est un pas toutes les deux images ; avec Vague à côté (30 images/s), un pas par image : le jeu garde sa vitesse. Sous 7,5 images/s, la limite de 4 pas fait ralentir le jeu, et c'est voulu : au-delà, le module avancerait de trop d'un coup entre deux dessins, et le joueur ne pourrait plus le piloter. La physique d'un pas ne dépend que de l'état d'avant, jamais de l'horloge.
 
 ## 4. Mesures
 
@@ -121,7 +121,7 @@ Dans l'émulateur, nouveau cœur et carte de l'étape 10 :
 
 ## 7. Écarts et mesures de l'étape 7 (22/12/2026)
 
-`lib/trois_d.h`, le noyau de `os/` et `apps/lune.c` suivent la v0.2. Ce qui suit précise ce que le contrat ne disait pas, ou s'en écarte un peu.
+`lib/trois_d.h`, le noyau de `os/` et `apps/lune.c` suivent la v0.3. Ce qui suit précise ce que le contrat ne disait pas, ou s'en écarte un peu.
 
 **Écarts**
 - **`trois_d.c`** (§1) :
@@ -141,30 +141,30 @@ Dans l'émulateur, nouveau cœur et carte de l'étape 10 :
   - **module** : rayon 32, pieds 48 unités sous le centre. Le contact se teste sur les 3 pieds vus dans le plan (ceux de devant et de derrière sont confondus) ;
   - **se poser** : les **trois** pieds au-dessus de l'aire. Les vitesses sont de moins de 2 unités/s (1 092/16 384 par pas au plus). Les pieds sont alors posés sur l'aire ;
   - **calcul** : gravité de 16/16 384 d'unité par pas², donc une chute libre de 905 pas (30,2 s). Poussée de 40 (2,5 g). Vitesses limitées à ±30 000/16 384 par pas ;
+  - **temps réel** (v0.3) : à chaque `IMAGE`, Lune ajoute 3 centièmes de pas par milliseconde écoulée depuis l'`IMAGE` d'avant (d'après `ms()`, une seconde au plus). Elle fait les pas entiers dus, 4 au plus : le retard au-delà est perdu. Elle ne dessine que si elle a fait au moins un pas. Au début d'une partie, le compte repart de zéro ;
   - **bords** : le centre du module reste à 350 ± 325 px (x de −856 à 856), et le module, au plus 23 px autour, reste dans la zone ;
   - le bouton ou la touche qui lance une partie **ne pousse pas** avant d'avoir été lâché ;
   - **commande** : le clavier dès que ↑, Espace, ← ou → est tenu ; la souris dès que le pointeur bouge ou que le bouton gauche pousse ;
   - **vitesse affichée** : vitesse·30/16 384, au plus proche ; `+0000` à l'arrêt ;
   - **score** : on n'ajoute plus rien dès 30 000 (entiers de 16 bits) ;
   - **dessin en jeu** : le module seul est effacé, puis tout le sol et le module sont redessinés. La zone effacée est le cadre du module à l'image d'avant : 58 unités autour du centre, aux profondeurs 784 et 848. Les 8 lignes du haut du tableau de bord sont repeintes, car les rangées de devant du sol y descendent. Les nombres ne sont réécrits que s'ils changent. L'image est la même, au pixel près, qu'en redessinant tout : 60 images comparées pendant une partie jouée près du centre, et 2 × 80 images en vol haut, vers la droite puis vers la gauche ;
-  - le module peut sortir **par le haut** de la zone (le contrat ne parle que des côtés).
+  - **plafond** (v0.3) : le centre du module reste sous y = 621. Le sommet du haut (y + 32, profondeur 816) arrive alors sur la ligne 0 de la zone. Penché, son point le plus haut s'arrête jusqu'à 9 unités (4 px) plus bas.
 - **`version()`** rend `0x0701`.
 
-**Mesures** (§4 ; émulateur : nouveau cœur, 1280 × 720, Lune en jeu, 600 images = 10 s) :
+**Mesures** (§4, v0.3 ; émulateur : nouveau cœur, 1280 × 720, Lune en jeu, 10 s ; fenêtres aux places de la maquette) :
 
-| Ce qui tourne | Carte | Pas de Lune par seconde | Carte par image | Mots par image | Processeur occupé par image |
-|---|---|---|---|---|---|
-| Lune seule | étape 10 (`LINE_V`) | **30,0** (300 en 10 s) | 4,67 ms (au plus 5,64) | 1 424 | 2,57 ms |
-| Lune et Vague, aux places de la maquette | étape 10 | 15,0 | 13,76 ms (au plus 14,72) | 6 128 | 5,93 ms |
-| Lune et Vague, en cascade (Lune sur Vague) | étape 10 | 15,0 | 17,57 ms (au plus 18,60) | 6 437 | 6,17 ms |
-| Lune seule | étape 9 (sans `LINE_V`) | 13,4 | 4,67 ms (au plus 5,64) | 3 158 | 14,04 ms |
-| Lune et Vague, en cascade | étape 9 | 3,4 | 17,58 ms (au plus 18,47) | 14 527 | 15,65 ms |
+| Ce qui tourne | Carte | Images par seconde | Pas de Lune par seconde | Carte par image | Mots par image | Processeur par image |
+|---|---|---|---|---|---|---|
+| Lune seule | étape 10 (`LINE_V`) | 60 | **30,0** (300 en 10 s) | 4,67 ms (au plus 5,64) | 1 419 | 2,5 ms |
+| Lune et Vague | étape 10 | 30 | **30,0** | 14,05 ms (au plus 14,76) | 6 601 | 12,9 ms |
+| Lune seule | étape 9 (sans `LINE_V`) | 15,6 | 30,1 | 5,52 ms (au plus 5,65) | 6 286 | 63 ms |
+| Lune et Vague | étape 9 | 5,4 | 22,0 | 14,63 ms (au plus 14,72) | 17 376 | 174 ms |
 
 - **Seuil tenu** : Lune seule fait 300 pas en 10 s, sans en sauter.
-- **Lune et Vague** : 30 images par seconde, donc 15 pas de Lune par seconde ; le jeu va deux fois moins vite. Aux places de la maquette, la carte n'a plus que 13,8 ms par image. Mais le processeur (5,9 ms) et la carte attendent l'un après l'autre : on ne tient pas 16,7 ms.
-- **Sans `LINE_V`**, le noyau projette lui-même les sommets (repli du rapport 05 §6, n° 25). Il envoie 2,2 fois plus de mots, et le processeur est pris 14 ms par image. Avec Vague en plus, le noyau ne relève la souris que quelques fois par seconde, et l'essai n'a pas pu placer les fenêtres comme la maquette.
-- Le temps du processeur est mesuré en relevant le PC toutes les 10 000 cycles, sans compter l'attente (`gplace`, `main`).
+- **Lune et Vague, étape 10** : 30 images par seconde, et Lune fait un pas par image : le jeu garde sa vitesse. En v0.2, il n'en faisait que 15 par seconde.
+- **Sans `LINE_V`**, le noyau projette lui-même les sommets (repli du rapport 05 §6, n° 25). Un dessin de Lune lui prend environ 60 ms. Seule, Lune tient ses 30 pas par seconde à 15,6 images par seconde. Avec Vague, il n'y a plus que 5,4 images par seconde : avec 4 pas au plus par image, le jeu va à 22 pas par seconde (27 % trop lent). Pour tenir les 30 pas, il faudrait 7,5 images par seconde au moins.
+- Le temps du processeur est mesuré en relevant le PC toutes les 10 000 cycles, sans compter l'attente (`gplace`, `main`). Il est donné par image affichée.
 
-**Taille** : `LUNE.IRX` fait 2 710 mots (dont la bibliothèque 3D et sa table de 256 sinus), plus 2 993 mots de variables. Le noyau fait 10 715 mots, plus 11 155 mots de variables.
+**Taille** : `LUNE.IRX` fait 2 782 mots (dont la bibliothèque 3D et sa table de 256 sinus), plus 2 995 mots de variables. Le noyau fait 10 721 mots, plus 11 155 mots de variables.
 
 **Capture** : le bureau des 5 programmes, fenêtres aux places de la maquette (`build/os/capture_bureau_7.png`). Les cadres et les barres de Lune et du Terminal sont ceux de la maquette au pixel près. Le reste diffère par le contenu (heure, texte du Terminal, phase de la Vague, tableau de bord au départ) et par le titre des fenêtres inactives. Le module de Lune est à l'échelle du sol : il fait environ 25 px de large, contre 105 px dans la maquette, pour tenir sur l'aire de 3 × 3 cases.

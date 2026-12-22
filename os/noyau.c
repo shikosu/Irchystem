@@ -290,6 +290,9 @@ void tours(void) {
             glibre = 0;
             ginvalide();
         }
+#ifdef IM1
+        lire_entrees();            /* §8 v0.5 : la souris est relue chaque fois qu'un programme rend la main */
+#endif
         if (t > 100) {
             lents++;
 #ifdef IM1

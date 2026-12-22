@@ -8,8 +8,8 @@
    descend et glisse de gauche à droite. Caméra fixe en (0, 474, −816), sans cap ni site, centre (350, 68) :
    l'horizon est en haut de la zone, l'aire vers le bas, le module au départ (altitude 400) sous le texte.
 
-   Calcul en virgule fixe : vitesses en 1/16384 d'unité par pas, un pas toutes les deux IMAGE (30 par
-   seconde). Gravité 16 par pas² (chute libre de 400 à l'aire : 905 pas, 30,2 s) ; poussée 2,5 g = 40. */
+   Calcul en virgule fixe : vitesses en 1/16384 d'unité par pas, 30 pas par seconde de temps réel (comptés
+   avec ms() ; à chaque IMAGE, les pas dus, 4 au plus, puis un dessin). Gravité 16 par pas² (chute libre de 400 à l'aire : 905 pas, 30,2 s) ; poussée 2,5 g = 40. */
 #include "irx.h"
 #include "trois_d.h"
 
@@ -19,6 +19,7 @@ enum {
     DEPART = 400,                  /* altitude des pieds au départ */
     G = 16, POUSSEE = 40,          /* par pas², en 1/16384 d'unité par pas */
     XLIM = 856,                    /* le module reste dans la zone : centre à 350 ± 325 px, 23 px au plus autour */
+    YHAUT = 621,                   /* plafond : le sommet du haut (y + 32, profondeur 816) sur la ligne 0 de la zone */
     VMAX = 30000,
     VPOSE = 1092,                  /* moins de 2 unités/s : 1092 · 30 / 16384 = 1,9995 */
     ANGLE_POSE = 7,
@@ -56,6 +57,8 @@ char d_alt[16], d_vit[16], d_sco[16];   /* le tableau de bord affiché */
 int d_bar;
 unsigned graine = 7;
 unsigned npas;                     /* pas joués depuis le lancement (pour les mesures) */
+unsigned t_prec;                   /* ms() au dernier IMAGE */
+int reste;                         /* fraction de pas due, en centièmes */
 
 int hasard(int n) {
     graine = graine * 25173 + 13849;
@@ -253,6 +256,22 @@ void commencer(int par_souris) {
     attend = 1;                    /* le bouton ou la touche qui a fait commencer ne pousse pas */
     mode = par_souris ? SOURIS : CLAVIER;
     souris(f, &amx, &amy);
+    t_prec = ms();
+    reste = 0;
+}
+
+/* Les pas dus depuis le dernier IMAGE : 30 par seconde de temps réel, 4 au plus (le retard au-delà est perdu). */
+int pas_dus(void) {
+    unsigned t, d;
+    int n;
+    t = ms();
+    d = t - t_prec;
+    t_prec = t;
+    if (d > 1000) d = 1000;
+    reste += 3 * d;                /* 30 pas par seconde = 3 centièmes de pas par ms */
+    n = reste / 100;
+    reste -= 100 * n;
+    return n > 4 ? 4 : n;
 }
 
 void fin(void) {
@@ -313,6 +332,7 @@ void pas(void) {
     avance(&y, &yf, vy);
     if (x > XLIM) { x = XLIM; xf = 0; vx = 0; }
     if (x < 0 - XLIM) { x = 0 - XLIM; xf = 0; vx = 0; }
+    if (y > YHAUT || (y == YHAUT && vy > 0)) { y = YHAUT; yf = 0; if (vy > 0) vy = 0; }   /* plafond */
     for (k = 0; k < 3; k++)
         if (y + pied_dy(k) <= sol(x + pied_dx(k))) { fin(); return; }
 }
@@ -330,19 +350,17 @@ int main(void) {
     tout = 1;
     dessine();
     images(f, 1);
-    n = 0;
     while (evenement(f, &e) != FERMER) {
         if (e.type == IMAGE) {
-            if (++n >= 2) {
-                n = 0;
-                if (etat == JEU) {
-                    pas();
+            if (etat == JEU) {
+                n = pas_dus();         /* 0 : rien n'a bougé, pas de dessin */
+                if (n) {
+                    while (n-- && etat == JEU) pas();
                     dessine();
                 }
             }
         } else if (etat != JEU && (e.type == APPUI || (e.type == TOUCHE && (e.touche == ' ' || e.touche == T_ENTREE)))) {
             commencer(e.type == APPUI);
-            n = 0;
             dessine();
         }
     }

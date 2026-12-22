@@ -177,9 +177,15 @@ void bouge(int boutons) {
 }
 
 /* Un relevé de la souris : déplacement, boutons tenus, appuis vus depuis le relevé d'avant
-   (SOU_ETAT[6:4] : un bouton appuyé puis lâché entre deux images compte). */
+   (SOU_ETAT[6:4] : un bouton appuyé puis lâché entre deux images compte). §8 v0.5 : les appuis lus avec un
+   déplacement sont placés à la position d'avant lui, puis le déplacement suit (un glisser rapide reste un glisser). */
 void souris_releve(int dx, int dy, int b, int ap) {
     int bit;
+    /* §8 : un APPUI par bouton (gauche, droit, milieu), puis un LACHE par bouton relâché, dans le même ordre */
+    for (bit = 1; bit < 8; bit <<= 1)
+        if (sb & ap & bit) { sb &= ~bit; lache(bit, sb); }   /* tenu, lâché puis appuyé de nouveau : l'ancien appui finit */
+    for (bit = 1; bit < 8; bit <<= 1)
+        if (!(sb & bit) && (b | ap) & bit) { sb |= bit; appui(bit); }
     if (dx || dy) {
         abime(px, py, CURS_L, CURS_H);
         px += dx; py += dy;
@@ -190,11 +196,6 @@ void souris_releve(int dx, int dy, int b, int ap) {
         abime(px, py, CURS_L, CURS_H);
         bouge(b);
     }
-    /* §8 : un APPUI par bouton (gauche, droit, milieu), puis un LACHE par bouton relâché, dans le même ordre */
-    for (bit = 1; bit < 8; bit <<= 1)
-        if (sb & ap & bit) { sb &= ~bit; lache(bit, sb); }   /* tenu, lâché puis appuyé de nouveau : l'ancien appui finit */
-    for (bit = 1; bit < 8; bit <<= 1)
-        if (!(sb & bit) && (b | ap) & bit) { sb |= bit; appui(bit); }
     for (bit = 1; bit < 8; bit <<= 1)
         if (sb & ~b & bit) { sb &= ~bit; lache(bit, sb); }   /* (un clic plus court qu'une image : APPUI puis LACHE) */
 }

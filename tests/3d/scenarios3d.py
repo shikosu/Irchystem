@@ -337,17 +337,26 @@ LX, LY = 45, 62
 
 
 class EssaiLune(S6.Essai6):
-    def __init__(self, nom, noyau):
+    def __init__(self, nom, noyau, avec=(), etape=10):
+        """`avec` : noms d'autres programmes (VAGUE) lancés AVANT Lune, donc derrière elle (Lune, la dernière, est devant et active)."""
         S6.EXTRA_DIRS[:] = [P3.GEN]
-        super().__init__(nom, noyau, ['Lune=LUNE.IRX'], ['LUNE.IRX'])
+        progs = [p.capitalize() + '=' + p + '.IRX' for p in avec] + ['Lune=LUNE.IRX']
+        super().__init__(nom, noyau, progs, [p + '.IRX' for p in avec] + ['LUNE.IRX'], etape=etape)
+        self.lx, self.ly = LX, LY
 
     def zoneL(self):
-        return self.zone(LX, LY, LU.W, LU.H)
+        return self.zone(self.lx, self.ly, LU.W, LU.H)
 
     def demarrer_lune(self):
         self.boot(0, 150)
         self.p = self.pointeur_mesure()
-        self.vers(LX + 350, LY + 150)             # le pointeur au milieu de la zone de jeu (au-dessus du module)
+        if self.lx == LX:                          # fenêtre seule : zone en (45, 62) ; sinon on la retrouve par son texte de départ
+            pass
+        img = BA.vers565(self.banc.ecran())
+        t = LU.chercher(img, LU.TEXTE_DEPART)
+        if t:
+            self.lx, self.ly = t[0][0] - 202, t[0][1] - 46
+        self.vers(self.lx + 350, self.ly + 150)             # le pointeur au milieu de la zone de jeu (au-dessus du module)
         self.banc.images(6)
         return True
 
@@ -622,6 +631,149 @@ def S80_lune_cadence(noyau):
     return e
 
 
+def chute_libre(e, plafond=40):
+    """Lance la partie par un bouton (rien d'autre) et rend (durée jusqu'à « Écrasé » en s, ou None)."""
+    e.commencer()
+    t0 = e.temps() - 6 / 60.0
+    for k in range(int(plafond * 60 / 6)):
+        e.banc.images(6)
+        if k >= 120 and e.ecrase():
+            return e.temps() - t0
+    return None
+
+
+def lune_temps_reel(nom, noyau, etape, avec):
+    e = EssaiLune(nom, noyau, avec=avec, etape=etape)
+    e.demarrer_lune()
+    a0 = e.lire()['alt']
+    gfx = e.banc.gfx
+    sw0, t00 = len(gfx.swap_log), e.temps()
+    d = chute_libre(e, plafond=40 if etape >= 10 else 90)
+    sw = len(gfx.swap_log) - sw0
+    t1 = e.temps() - t00
+    fps = sw / t1
+    e.note('%s : carte étape %d : %.1f images affichées par seconde' % (nom, etape, fps))
+    cote = ' avec ' + ' et '.join(a.capitalize() for a in avec) + ' ouverte à côté' if avec else ''
+    if etape >= 10 or fps >= 8.0:
+        e.ok('§3 (v0.3) 30 pas de jeu par seconde de TEMPS RÉEL%s, carte de l\'étape %d (%.1f images/s) : la chute libre depuis %s dure 30 s ± 1 s (obtenu %s)'
+             % (cote, etape, fps, a0, '%.2f s' % d if d else 'pas d\'« Écrasé » à temps'), d is not None and 28.9 <= d <= 31.2, str(d))
+    else:
+        # moins de 7,5 images par seconde : 4 pas au plus par image ne font plus 30 pas par seconde (le contrat ne promet rien) : le jeu ne doit pas aller PLUS VITE
+        e.ok('§3 (v0.3) carte de l\'étape %d%s à %.1f images/s (moins de 7,5 : 4 pas au plus par image ne suffisent plus) : le jeu ne va pas plus vite que le temps réel (chute libre %s, au moins 29 s)'
+             % (etape, cote, fps, '%.1f s' % d if d else 'pas finie en 90 s'), d is None or d >= 29, str(d))
+        e.note('carte de l\'étape 9 : %.1f images/s avec Vague : le contrat (4 pas au plus par image) ne tient 30 pas/s qu\'à partir de 7,5 images/s ; chute libre mesurée : %s' % (fps, '%.1f s' % d if d else 'plus de 90 s'))
+    return e
+
+
+def S81_lune_temps_reel_vague(noyau):
+    """Contrat 07 v0.3 §3 : Vague ouverte à côté de Lune (carte de l'étape 10) : Lune garde sa vitesse : la chute libre dure toujours 30 s ± 1."""
+    return lune_temps_reel('S81', noyau, 10, ('VAGUE',))
+
+
+def S81b_lune_temps_reel_etape9(noyau):
+    """Contrat 07 v0.3 §3 : même essai sur la carte de l'étape 9 (sans LINE_V : images longues, 8 à 26 par seconde)."""
+    return lune_temps_reel('S81b', noyau, 9, ('VAGUE',))
+
+
+def S82_lune_plafond(noyau):
+    """Contrat 07 v0.3 §3 : poussée tenue longtemps : le module ne sort pas par le haut (vitesse montante mise à 0 quand le haut du module touche le haut de la zone)."""
+    e = EssaiLune('S82', noyau)
+    e.demarrer_lune()
+    e.commencer()
+    haut0 = int((e.zoneL()[:3, :] != 0).sum())
+    e.ok('§3 au départ le module est loin du haut de la zone (rien d\'allumé dans les 3 premières rangées : %d pixels)' % haut0, haut0 == 0, str(haut0))
+    e.banc.souris(0, 0, 1)
+    ech, plateau = [], None
+    for k in range(40 * 60 // 30):
+        e.banc.images(30)
+        r = e.lire()
+        ech.append((k, r['alt'], r['vit'], r['carb']))
+        if r['carb'] is not None and r['carb'] < 120:
+            break
+    e.banc.souris(0, 0, 0)
+    e.banc.images(4)
+    alts = [a for (k, a, v, c) in ech if a is not None]
+    amax = max(alts) if alts else None
+    e.note('poussée tenue : altitude maximale lue %s ; dernières lectures (altitude, vitesse, carburant) %s' % (amax, ech[-3:]))
+    # plateau : l'altitude cesse de monter AVANT la fin du carburant, vitesse 0 pendant que la poussée continue
+    fin = [x for x in ech if x[3] is not None and x[3] > 250]
+    plat = [x for x in fin if x[1] is not None and amax is not None and x[1] >= amax - 1]
+    e.ok('§3 le module monte puis s\'arrête en haut alors que la poussée continue et que le carburant dure encore (plateau à l\'altitude %s, atteint pendant %d lectures de 0,5 s avec plus de 250 de carburant)' % (amax, len(plat)), len(plat) >= 3, str(ech[-8:]))
+    vit = [x[2] for x in plat]
+    e.ok('§3 sur le plateau la vitesse affichée est nulle (vitesse montante mise à 0) : %s' % vit[-4:], bool(vit) and all(v is not None and abs(v) <= 1 for v in vit[-3:]), str(vit))
+    return e
+
+
+def S82b_lune_plafond_image(noyau):
+    """Plafond, vu à l'écran : au plateau le haut du module touche le haut de la zone (des pixels allumés dans les 4 premières rangées) et rien ne dépasse."""
+    e = EssaiLune('S82b', noyau)
+    e.demarrer_lune()
+    e.commencer()
+    e.banc.souris(0, 0, 1)
+    vu, k = None, 0
+    for k in range(40 * 60 // 30):
+        e.banc.images(30)
+        z = e.zoneL()
+        n = int((z[:4, :] != 0).sum())
+        if n:
+            vu = (k, n)
+            break
+        if (e.lire()['carb'] or 0) < 120:
+            break
+    if vu:
+        e.banc.images(60)
+        z = e.zoneL()
+        e.ok('§3 le haut du module touche le haut de la zone (pixels allumés dans les 4 premières rangées : %d) et il y reste 2 s plus tard (%d)' % (vu[1], int((z[:4, :] != 0).sum())), int((z[:4, :] != 0).sum()) > 0, '')
+    else:
+        e.ok('§3 le haut du module touche le haut de la zone avant la fin du carburant', False, 'aucun pixel allumé dans les 4 premières rangées')
+    e.banc.souris(0, 0, 0)
+    return e
+
+
+def centroides(a, b):
+    """Sens du déplacement d'un objet entre deux images (RGB565 sans le tableau de bord) : x moyen des pixels apparus (b allumé, a éteint) − x moyen des disparus ; None si rien."""
+    hv = LU.HV
+    ap = (b[:hv] != 0) & (a[:hv] == 0)
+    di = (a[:hv] != 0) & (b[:hv] == 0)
+    if not ap.any() or not di.any():
+        return None
+    return float(np.nonzero(ap)[1].mean() - np.nonzero(di)[1].mean())
+
+
+def S83_lune_derive(noyau):
+    """Contrat 07 v0.3 §3 : ← ou → avec poussée fait dériver le module sur le côté (octaèdre repéré à l'écran par différence d'images) ; le sens s'inverse avec l'autre flèche."""
+    e = EssaiLune('S83', noyau)
+    e.demarrer_lune()
+    e.commencer()
+    e.banc.images(10)
+
+    def vitesse_x(images=20):
+        a = e.zoneL()
+        e.banc.images(images)
+        b = e.zoneL()
+        return centroides(a, b)
+    v0 = vitesse_x()
+    # ← tenue 12 images : angle au bout (−32 pas), puis poussée 5 s
+    tenir_touche(e, 0x50, 12)
+    e.banc.cpu.touche(0x52, True)
+    e.banc.images(150)
+    v1 = vitesse_x()
+    e.banc.cpu.touche(0x52, False)
+    e.banc.images(2)
+    sens1 = (v1 or 0)
+    e.ok('§3 ← puis poussée : le module dérive sur le côté (déplacement horizontal de %s px en 20 images, au moins 1 px)' % ('%.1f' % v1 if v1 is not None else '?'), v1 is not None and abs(v1) >= 1.0, str(v1))
+    # → tenue 24 images : angle de −32 à +32 (8 pas de jeu), puis poussée 8 s : la vitesse latérale s'inverse
+    tenir_touche(e, 0x4F, 24)
+    e.banc.cpu.touche(0x52, True)
+    e.banc.images(480)
+    v2 = vitesse_x()
+    e.banc.cpu.touche(0x52, False)
+    e.banc.images(2)
+    e.ok('§3 → puis poussée : la dérive change de sens (%.1f px puis %s px en 20 images)' % (sens1, '%.1f' % v2 if v2 is not None else '?'), v2 is not None and v1 is not None and v1 * v2 < 0, '%s %s' % (v1, v2))
+    e.note('sens de la dérive : ← puis poussée : %s ; la direction « gauche = angle négatif » n\'est pas vérifiée par le banc (le contrat ne donne pas le sens de l\'inclinaison à l\'écran)' % ('vers la droite' if sens1 > 0 else 'vers la gauche'))
+    return e
+
+
 def S79_tenue_souris(noyau):
     """Noyau 07 §2 : version() = 0x0701 ; tenue(code) (34) lit TOUCHES pour la fenêtre active ; souris(f, &x, &y) (35) donne le pointeur dans la zone et les boutons tenus."""
     e = Essai3('S79', noyau, plus=('ECHO',))
@@ -695,8 +847,8 @@ def S79_tenue_souris(noyau):
     return e
 
 
-SCENARIOS = [S70_math_im1, S71_cube_8_angles, S72_sans_lineV, S73_variantes_camera, S74_grand_objet, S79_tenue_souris, S75_lune_depart, S76_lune_chute_libre, S77_lune_commandes, S78_lune_posee, S80_lune_cadence]
-NOMS = ['S70_math_im1', 'S71_cube_8_angles', 'S72_sans_lineV', 'S73_variantes_camera', 'S74_grand_objet', 'S79_tenue_souris', 'S75_lune_depart', 'S76_lune_chute', 'S77_lune_commandes', 'S78_lune_posee', 'S80_lune_cadence']
+SCENARIOS = [S70_math_im1, S71_cube_8_angles, S72_sans_lineV, S73_variantes_camera, S74_grand_objet, S79_tenue_souris, S75_lune_depart, S76_lune_chute_libre, S77_lune_commandes, S78_lune_posee, S80_lune_cadence, S81_lune_temps_reel_vague, S81b_lune_temps_reel_etape9, S82_lune_plafond, S82b_lune_plafond_image, S83_lune_derive]
+NOMS = ['S70_math_im1', 'S71_cube_8_angles', 'S72_sans_lineV', 'S73_variantes_camera', 'S74_grand_objet', 'S79_tenue_souris', 'S75_lune_depart', 'S76_lune_chute', 'S77_lune_commandes', 'S78_lune_posee', 'S80_lune_cadence', 'S81_lune_temps_reel_vague', 'S81b_lune_temps_reel_etape9', 'S82_lune_plafond', 'S82b_lune_plafond_image', 'S83_lune_derive']
 
 
 def main():

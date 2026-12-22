@@ -1413,13 +1413,85 @@ def S20_papier(noyau):
     return e
 
 
+def S21_releve_unique(noyau):
+    """Contrat 05 v0.5 §8 : un appui lu dans le même relevé qu'un déplacement est placé à la position d'AVANT le déplacement : un seul rapport de souris
+    (appui gauche + grand déplacement) sur la barre de titre glisse la fenêtre ; dans la zone utile, l'APPUI part de la position d'avant ; hors fenêtre, rien."""
+    e = Essai('S21_releve_unique', noyau, ['ECHO.IRX'])
+    if not e.demarrer(1):
+        return e
+    a = e.ajouter('ECHO')
+    e.banc.images(4)
+
+    def recaler():
+        """Si un essai a échoué, la fenêtre et le pointeur ne sont plus là où le modèle croit : on les retrouve à l'écran pour que les essais suivants restent justes."""
+        mes = mesurer_fenetre(e, a)
+        if mes:
+            a.x, a.y = mes
+        pp = E.chercher_pointeur(BA.vers565(e.banc.ecran()))
+        if pp:
+            e.p = tuple(pp[0])
+        e.bur.activer(a)
+    # A. barre de titre : un seul rapport « bouton gauche + déplacement »
+    for (dx, dy) in ((100, 60), (127, 0), (-120, 40), (0, 90), (-60, -100)):
+        recaler()
+        px, py = a.point_barre()
+        e.vers(px, py)
+        e.banc.images(3)
+        m = e.marque()
+        e.banc.souris(dx, dy, 1)                       # UN rapport : appui et déplacement ensemble
+        e.banc.images(4)
+        a.x += dx
+        a.y += dy
+        e.p = (min(max(e.p[0] + dx, 0), 1279), min(max(e.p[1] + dy, 0), 719))
+        e.comparer('un seul rapport (appui gauche + déplacement de %+d, %+d) sur la barre de titre : la fenêtre est glissée de la même quantité' % (dx, dy))
+        e.ok('… et le programme ne reçoit pas d\'APPUI dans sa zone utile', not e.evts('ECHO', m, (4,)), str(e.evts('ECHO', m)))
+        e.relacher()
+        e.comparer('… bouton relâché : la fenêtre reste là')
+    # B. zone utile : l'APPUI est placé à la position d'avant
+    recaler()
+    zx, zy = a.zone0()
+    e.vers(zx + 20, zy + 30)
+    e.banc.images(4)
+    m = e.marque()
+    e.banc.souris(12, 7, 1)
+    e.banc.images(4)
+    e.p = (e.p[0] + 12, e.p[1] + 7)
+    ev = e.evts('ECHO', m)
+    ap = [t for t in ev if t[0] == 4]
+    e.ok('zone utile : un seul rapport (appui + déplacement de +12, +7) : l\'APPUI est à la position d\'AVANT (20, 30), boutons 1', len(ap) == 1 and ap[0][2:5] == (20, 30, 1), str(ev))
+    bg = [t for t in ev if t[0] == 3]
+    e.ok('… puis un BOUGE à la position d\'après (32, 37), boutons 1 (l\'appui vient avant le déplacement)', bool(bg) and bg[-1][2:5] == (32, 37, 1) and ev.index(ap[0]) < ev.index(bg[-1]) if ap and bg else False, str(ev))
+    e.relacher()
+    # C. appui avant, sur le fond, déplacement jusque sur la barre de titre : rien n'est saisi (d'abord la fenêtre au milieu, par un glisser ordinaire)
+    recaler()
+    px, py = a.point_barre()
+    e.glisser(px, py, 400 - a.x, 250 - a.y, pas_max=60)
+    e.relacher()
+    recaler()
+    e.vers(max(a.x - 30, 0), a.y + 11)
+    e.banc.images(3)
+    m = e.marque()
+    dx = a.x + 40 - e.p[0]
+    e.banc.souris(min(dx, 127), 0, 1)
+    e.banc.images(4)
+    e.p = (e.p[0] + min(dx, 127), e.p[1])
+    e.banc.souris(30, 20, 1)                          # on continue à tirer, bouton tenu : si la fenêtre avait été saisie elle suivrait
+    e.banc.images(4)
+    e.p = (e.p[0] + 30, e.p[1] + 20)
+    e.comparer('appui sur le fond et déplacement jusque sur la barre de titre dans le même rapport, puis on tire encore : la fenêtre ne bouge pas')
+    e.ok('… et le programme ne reçoit pas d\'APPUI', not e.evts('ECHO', m, (4,)), str(e.evts('ECHO', m)))
+    e.relacher()
+    e.comparer('… bouton relâché : toujours rien')
+    return e
+
+
 SCENARIOS = [S01_demarrage, S02_pointeur, S03_clic_active, S04_deplacer, S05_empiler, S06_fermer_menu, S07_menu_fond, S07b_menu_25_lignes, S08_deux_animes,
              S09_souris_evenements, S10_clavier, S11_effets_programme, S12_quitter_programme, S13a_file_12, S13b_file_pleine, S13c_bouge_17,
              S13d_bouge_limite, S13e_image_unique, S14_banques, S15_lenteur, S16_places, S17_quitter_irchystem, S17b_quitter_sourd, S18_cascade_apres_fermeture,
-             S19_titre_et_bourrage, S20_papier]
+             S19_titre_et_bourrage, S20_papier, S21_releve_unique]
 NOMS = ['S01_demarrage', 'S02_pointeur', 'S03_clic_active', 'S04_deplacer', 'S05_empiler', 'S06_fermer_menu', 'S07_menu_fond', 'S07b_menu_25', 'S08_deux_animes',
         'S09_souris_evenements', 'S10_clavier', 'S11_effets_programme', 'S12_quitter_programme', 'S13a_file_12', 'S13b_file_pleine', 'S13c_bouge_17', 'S13d_bouge_limite', 'S13e_image_unique', 'S14_banques',
-        'S15_lenteur', 'S16_places', 'S17_quitter_irchystem', 'S17b_quitter_sourd', 'S18_cascade', 'S19_titre_bourrage', 'S20_papier']
+        'S15_lenteur', 'S16_places', 'S17_quitter_irchystem', 'S17b_quitter_sourd', 'S18_cascade', 'S19_titre_bourrage', 'S20_papier', 'S21_releve_unique']
 
 
 def main():

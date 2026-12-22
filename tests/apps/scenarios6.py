@@ -921,10 +921,58 @@ def S69f_sans_irchys(noyau):
     return e
 
 
+def releve_charge(nom, noyau, etape):
+    """Contrat 05 v0.5 §8 : un seul rapport de souris (appui gauche + grand déplacement) sur la barre de titre de la fenêtre de devant ; Lune et Vague tournent
+    (carte `etape` : 9 = sans LINE_V, images longues) : la fenêtre doit être glissée de la même quantité, chaque fois."""
+    e = Essai6(nom, noyau, ['Api=API6.IRX', 'Lune=LUNE.IRX', 'Vague=VAGUE.IRX'], ['API6.IRX', 'LUNE.IRX', 'VAGUE.IRX'], etape=etape)
+    e.boot(1, 120)
+    r = fenetres_api(e, 'API6')
+    if not r or len(r[1]) < 3:
+        e.ok('trois fenêtres au départ', False, str(r))
+        return e
+    fv = list(r[1])[-1]                                # la plus en avant (Vague)
+    # témoin : appui d'abord, déplacement ensuite (deux rapports) : le glisser ordinaire marche sous cette charge
+    w = fenetres_api(e, 'API6')[1][fv]
+    e.vers(w['x'] + 56, w['y'] + 11)
+    e.banc.images(3)
+    e.banc.souris(0, 0, 1)
+    e.banc.images(3)
+    e.banc.souris(40, 30, 1)
+    e.banc.images(3)
+    e.banc.souris(0, 0, 0)
+    e.banc.images(4)
+    e.p = (e.p[0] + 40, e.p[1] + 30)
+    w2 = fenetres_api(e, 'API6')[1][fv]
+    e.ok('témoin : appui puis déplacement (deux rapports) : la fenêtre se déplace de (+40, +30) (obtenu (%+d, %+d))' % (w2['x'] - w['x'], w2['y'] - w['y']), (w2['x'] - w['x'], w2['y'] - w['y']) == (40, 30), '%s -> %s' % (w, w2))
+    for (dx, dy) in ((100, 60), (-100, -60), (127, 0), (-127, 0), (0, 80), (0, -80), (90, -50), (-90, 50)):
+        w = fenetres_api(e, 'API6')[1][fv]
+        e.vers(w['x'] + 56, w['y'] + 11)
+        e.banc.images(3)
+        e.banc.souris(dx, dy, 1)                       # UN rapport : appui et déplacement ensemble
+        e.banc.images(3)
+        e.banc.souris(0, 0, 0)
+        e.banc.images(4)
+        e.p = (e.p[0] + dx, e.p[1] + dy)
+        w2 = fenetres_api(e, 'API6')[1][fv]
+        e.ok('un seul rapport (appui gauche + déplacement %+d, %+d) sur la barre de titre de la fenêtre de devant, carte étape %d, Lune + Vague : la fenêtre se déplace de (%+d, %+d) (obtenu (%+d, %+d))'
+             % (dx, dy, etape, dx, dy, w2['x'] - w['x'], w2['y'] - w['y']), (w2['x'] - w['x'], w2['y'] - w['y']) == (dx, dy), '%s -> %s' % (w, w2))
+    return e
+
+
+def S6r_releve_charge9(noyau):
+    """Contrat 05 v0.5 §8, carte de l'étape 9 (sans LINE_V : images longues), Lune + Vague."""
+    return releve_charge('S6r9', noyau, 9)
+
+
+def S6r_releve_charge10(noyau):
+    """Contrat 05 v0.5 §8, carte de l'étape 10, Lune + Vague."""
+    return releve_charge('S6r10', noyau, 10)
+
+
 SCENARIOS = [S60a_dossier_base, S60b_dossier_un, S60c_dossier_300, S60d_dossier_effaces, S60e_dossier_speciales, S61_heure, S62_bureaux_virtuels, S63_terminal_saisie, S64_terminal_commandes,
-             S64b_terminal_rm, S65_outil_compiler, S66_horloge, S67_bureaux_app, S68_vague, S69a_demarrage_auto, S69b_echap_tenue, S69b2_echap_pendant, S69c_octet_uart, S69d_octet_garde_la_main, S69f_sans_irchys]
+             S64b_terminal_rm, S65_outil_compiler, S66_horloge, S67_bureaux_app, S68_vague, S69a_demarrage_auto, S69b_echap_tenue, S69b2_echap_pendant, S69c_octet_uart, S69d_octet_garde_la_main, S69f_sans_irchys, S6r_releve_charge9, S6r_releve_charge10]
 NOMS = ['S60a_dossier_base', 'S60b_dossier_un', 'S60c_dossier_300', 'S60d_dossier_effaces', 'S60e_dossier_speciales', 'S61_heure', 'S62_bureaux', 'S63_terminal_saisie', 'S64_terminal_commandes',
-        'S64b_terminal_rm', 'S65_outil_compiler', 'S66_horloge', 'S67_bureaux_app', 'S68_vague', 'S69a_demarrage_auto', 'S69b_echap_tenue', 'S69b2_echap_pendant', 'S69c_octet_uart', 'S69d_octet_garde_la_main', 'S69f_sans_irchys']
+        'S64b_terminal_rm', 'S65_outil_compiler', 'S66_horloge', 'S67_bureaux_app', 'S68_vague', 'S69a_demarrage_auto', 'S69b_echap_tenue', 'S69b2_echap_pendant', 'S69c_octet_uart', 'S69d_octet_garde_la_main', 'S69f_sans_irchys', 'S6r_releve_charge9', 'S6r_releve_charge10']
 
 
 def main():

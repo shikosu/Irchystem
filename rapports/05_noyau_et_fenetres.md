@@ -176,7 +176,7 @@ La fenêtre **active** a son titre en gras (deux copies décalées d'un pixel, c
 
 **Les boutons** : `SOU_ETAT[6:4]` (rapport 01) dit si un bouton a été appuyé depuis la dernière lecture, pas combien de fois. Un clic plus court qu'une image n'est donc jamais perdu : il donne `APPUI` puis `LACHE`. Deux clics du **même** bouton dans la même image n'en font qu'un.
 
-**Relevés de la souris** : le noyau relit `SOU_X`, `SOU_Y` et `SOU_ETAT` à chaque image **et** chaque fois qu'un programme lui rend la main, pour que les relevés restent rapprochés quand une image dure longtemps. Un appui lu dans le même relevé qu'un déplacement est placé à la position **d'avant** le déplacement, puis le déplacement suit : un glisser rapide d'une barre de titre reste un glisser. Plusieurs boutons **différents** dans la même image : un `APPUI` par bouton, dans l'ordre gauche, droit, milieu, puis un `LACHE` par bouton relâché, dans le même ordre.
+**Relevés de la souris** : le noyau relit `SOU_X`, `SOU_Y` et `SOU_ETAT` à chaque image **et** chaque fois qu'un programme lui rend la main, pour que les relevés restent rapprochés quand une image dure longtemps. Un appui lu dans le même relevé qu'un déplacement est placé à la position **d'avant** le déplacement, puis le déplacement suit : un glisser rapide d'une barre de titre reste un glisser. Limite connue : la carte E/S ne dit pas si l'appui est venu avant ou après le déplacement. Si le pointeur bouge **puis** qu'on appuie entre deux relevés, l'appui est lui aussi placé à l'ancienne position. Avec des relevés toutes les 16 ms, cela ne se voit pas. Avec un programme qui garde la main 60 ms ou plus (Lune sans `LINE_V`), un clic donné juste après un geste rapide peut tomber à côté. Plusieurs boutons **différents** dans la même image : un `APPUI` par bouton, dans l'ordre gauche, droit, milieu, puis un `LACHE` par bouton relâché, dans le même ordre.
 
 ## 9. Lancer un programme
 
@@ -234,13 +234,17 @@ apps/ programmes d'essai de l'étape 5 (au moins : « Carré » qui suit la sour
 
 ## 14. Écarts et mesures du noyau v1 (22/12/2026)
 
-Le noyau de `os/` suit la v0.3. Ce qui suit précise ce que le contrat ne disait pas, ou s'en écarte un peu.
+Le noyau de `os/` suit la v0.5. Ce qui suit précise ce que le contrat ne disait pas, ou s'en écarte un peu.
 
 **Écarts**
 - **`papier` transparent** (v0.4) : c'est `TRANSPARENT` = 0xF81F, pas −1. Sur 16 bits, −1 est `BLANC` : un compteur qui réécrit ses chiffres en `NOIR` sur `BLANC` les aurait superposés sans les effacer. La couleur 0xF81F ne peut donc pas servir de papier opaque ; c'est déjà la clé des `BLIT`.
 - **Zone utile neuve** : blanche (`effacer(f, BLANC)` à la création).
 - **Le cadre n'a pas de surface** : il est dessiné directement dans l'écran caché, coupé au rectangle abîmé et sans la zone utile, que la copie de la surface recouvre. L'image est la même que celle de `fenetre()` de `bureau.py`, au pixel près.
 - **Rectangles abîmés** : deux rectangles dont l'union ne coûte pas plus que les deux (en cases de 16 × 16) n'en font qu'un. Les listes de cette image et de l'image d'avant sont fusionnées avant le dessin : une fenêtre glissée se redessine une fois par image, pas quatre.
+- **Relevés de la souris** (v0.5, §8) :
+  - le noyau relit la souris et le clavier au début de chaque image, puis après le tour de chaque programme ;
+  - dans un relevé, l'ordre est : d'abord la fin d'un appui tenu, lâché puis appuyé de nouveau ; puis les nouveaux appuis, à la position d'avant ; puis le déplacement (`BOUGE`, ou le glisser d'un cadre) ; enfin les lâchers, à la position d'après ;
+  - essai avec Lune en jeu et Vague, sur la carte de l'étape 9 : 3 glissers rapides de la barre de Vague sur 3 ont réussi (contre 0 sur 3 avec le noyau d'avant). L'appui et les premiers 150 px arrivent dans le même relevé, puis 150 px par image.
 - **Bouton du menu** : `FERMER` part à l'appui, pas au lâcher. **Glisser** : par toute partie du cadre hors de la zone utile et du bouton (barre, bords, coins), avec n'importe quel bouton.
 - **Menu du fond** :
   - un clic droit sans bouger (4 px au plus) le laisse ouvert ;
