@@ -1,6 +1,6 @@
 # Irchystem — Rapport 05 : noyau, fenêtres, événements, chargement des programmes
 
-> Contrat de l'étape 5. Statut : **v0.3 — 22/12/2026, écrit pendant la nuit, à valider par Téo** (les choix faits sans lui sont au §13). v0.2 : file d'événements refaite (§8) et points flous tranchés (§7 bis, §8, §9), d'après les bancs écrits sans lire le noyau. v0.3 : six derniers points (titre coupé, arrêt forcé, deux boutons, AltGr, taille du menu).
+> Contrat de l'étape 5. Statut : **v0.3 — 22/12/2026, écrit pendant la nuit, à valider par Téo** (les choix faits sans lui sont au §13). v0.2 : file d'événements refaite (§8) et points flous tranchés (§7 bis, §8, §9), d'après les bancs écrits sans lire le noyau. v0.3 : six derniers points (titre coupé, arrêt forcé, deux boutons, AltGr, menu de 16 lignes).
 > Fini quand : **on déplace, empile et ferme des fenêtres à la souris**, et deux programmes tournent en même temps dans leurs fenêtres.
 
 ---
@@ -146,7 +146,7 @@ La fenêtre **active** a son titre en gras (deux copies décalées d'un pixel, c
 - **Pointeur** : au centre (640, 360) au départ ; borné à 0-1279 × 0-719.
 - **Largeur impaire** : la surface de la zone utile a la largeur paire `(l + 1) & ~1`, comme `bureau.py`. La colonne de bourrage fait partie de la surface et se voit à l'écran : `effacer()` la remplit, et le dessin du programme peut y toucher.
 - **Titre trop long** : coupé au dernier caractère entier qui tient entre le bouton du menu et le coin droit (x < largeur du cadre − 13), et écrit à partir de x = 23, juste après le bouton. Sinon il est centré comme dans `bureau.py`.
-- **Menu du fond** : un clic droit sur le fond l'ouvre à l'endroit du clic, décalé pour rester à l'écran. Il montre une ligne par programme, avec le nom choisi (`Nom=`) ou à défaut le nom du fichier sans `.IRX`, puis « Quitter Irchystem ». Il n'a pas de titre. Il prend les **24 premières** lignes de `DEMARRE.TXT` au plus. Un clic sur une ligne la lance ; un clic ailleurs ou `Échap` le ferme sans rien faire. Son aspect exact est celui de `fenetres.c`. Les bancs vérifient les lignes et ce qu'elles font, pas les pixels du menu.
+- **Menu du fond** : un clic droit sur le fond l'ouvre à l'endroit du clic, décalé pour rester à l'écran. Il montre une ligne par programme, avec le nom choisi (`Nom=`) ou à défaut le nom du fichier sans `.IRX`, puis « Quitter Irchystem ». Il n'a pas de titre. Il prend les **16 premières** lignes de `DEMARRE.TXT` au plus, autant que de places de programme. Un clic sur une ligne la lance ; un clic ailleurs ou `Échap` le ferme sans rien faire. Son aspect exact est celui de `fenetres.c`. Les bancs vérifient les lignes et ce qu'elles font, pas les pixels du menu.
 
 **Ce que coûte une image** : le pointeur seul qui bouge doit tenir dans **2 ms** de la carte (60 images/s sans peine), et une fenêtre de 520 × 520 qui se redessine entière dans **16 ms** de la carte.
 
