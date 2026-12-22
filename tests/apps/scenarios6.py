@@ -32,15 +32,20 @@ import fauxterm         # noqa: E402
 
 IRCH = os.path.normpath(os.path.join(ICI, '..', '..'))
 SORTIE = os.path.join(ICI, 'sortie')
-CFG = dict(apps=os.path.join(IRCH, 'build', 'os'), faux_term=False, monitor=None)
+CFG = dict(apps=os.path.join(IRCH, 'build', 'os'), faux_term=False, faux_lune=False, monitor=None)
 HID_ENTREE, HID_RETOUR, HID_HAUT, HID_BAS, HID_GAUCHE = 0x28, 0x2A, 0x52, 0x51, 0x50
 SEC = 25_200_000                       # cycles par seconde du processeur (60 images de 420 000)
 DEMARRE_TXT = ['Bureaux=BUREAUX.IRX', 'Horloge=HORLOGE.IRX', 'Terminal=TERMINAL.IRX', 'Vague=VAGUE.IRX']
 
 
+EXTRA_DIRS = []          # d'autres dossiers de programmes d'essai (tests/3d/gen)
+
+
 def chemin_app(nom):
     """Le fichier à mettre sur la carte pour NOM.IRX : mes pilotes (gen/), mes programmes du banc 05, le faux Terminal, ou les vraies applications."""
-    for d in (P6.GEN, P5.GEN):
+    if nom == 'LUNE.IRX' and CFG.get('faux_lune'):
+        return os.path.join(EXTRA_DIRS[0], 'FAUXLUNE.IRX') if EXTRA_DIRS else None
+    for d in [P6.GEN, P5.GEN] + EXTRA_DIRS:
         p = os.path.join(d, nom)
         if os.path.exists(p) and not (nom == 'TERMINAL.IRX' and not CFG['faux_term']):
             return p
@@ -55,7 +60,7 @@ class Saute(Exception):
 
 
 class Essai6(S5.Essai):
-    def __init__(self, nom, noyau, demarre, apps, extra=None, supprimes=(), sans_invite=False):
+    def __init__(self, nom, noyau, demarre, apps, extra=None, supprimes=(), sans_invite=False, etape=10):
         self.nom = nom
         self.res, self.notes = [], []
         fich, manque = {}, []
@@ -69,7 +74,7 @@ class Essai6(S5.Essai):
             self.notes.append('SAUTÉ : application(s) absente(s) de %s : %s' % (CFG['apps'], ', '.join(manque)))
             print('   SAUTÉ : %s absente(s)' % ', '.join(manque))
             raise Saute(self)
-        self.banc = B6.Banc6(noyau, fich, demarre, nom=nom, extra=extra, supprimes=supprimes, sans_invite=sans_invite, monitor=CFG['monitor'])
+        self.banc = B6.Banc6(noyau, fich, demarre, nom=nom, extra=extra, supprimes=supprimes, sans_invite=sans_invite, monitor=CFG['monitor'], etape=etape)
         self.bur = M.Bureau()
         self.vu = 0
         self.p = None
@@ -143,7 +148,7 @@ def _dossier(nom, noyau, extra, supprimes=(), titre=''):
     e.ok('%s : %d fichiers listés (attendu %d : IRCHYS.IMX, DEMARRE.TXT, API6.IRX + les autres, d\'après fat_img)' % (titre, len(liste), len(att)), len(liste) == len(att),
          'obtenu %d : %s' % (len(liste), liste[:5]))
     e.ok('%s : noms et tailles dans l\'ordre du répertoire (tailles plafonnées à 65 535)' % titre, liste == att,
-         'premier écart : %s' % next(((i, a, b) for i, (a, b) in enumerate(zip(liste, att)) if a != b), (len(liste), len(att))))
+         'premier écart : %s' % (next(((i, a, b) for i, (a, b) in enumerate(zip(liste, att)) if a != b), (len(liste), len(att))),))
     if liste != att and sorted(liste) == sorted(att):
         e.note('%s : mêmes fichiers mais ordre différent de celui du répertoire (§1 bis : « Ordre : celui du répertoire »)' % titre)
     e.ok('%s : noms en majuscules, NOM.EXT ou NOM sans point (jamais « NOM. »)' % titre, all(n == n.upper() and not n.endswith('.') for n, _ in liste), str([n for n, _ in liste if n != n.upper() or n.endswith('.')]))
@@ -694,6 +699,13 @@ def S67_bureaux_app(noyau):
     zx, zy = gb['x'] + 5, gb['y'] + 22
     e.parker()
     e.banc.images(40)
+    # « Bureaux » est en (40, 40) sous API6 et API7 : un clic sur son titre la met devant (sinon les clics tombent sur les autres fenêtres)
+    e.vers(gb['x'] + 120, gb['y'] + 8)
+    e.banc.images(2)
+    e.banc.clic(1)
+    e.banc.images(3)
+    e.parker()
+    e.banc.images(6)
 
     def liste():
         return fenetres_api(e, 'API6')[1]
@@ -706,12 +718,18 @@ def S67_bureaux_app(noyau):
         w = liste()
         zr = MO.zone_bureaux(par_bureau(w), actif)
         for _ in range(essais // 4):
-            z = e.zone(zx, zy, 200, 118)
-            if (z == zr).all():
+            img = BA.vers565(e.banc.ecran())
+            z = img[zy:zy + 118, zx:zx + 200].copy()
+            pp = E.chercher_pointeur(img)
+            pp = pp[0] if isinstance(pp, list) and pp else (None if isinstance(pp, list) else pp)
+            ig = np.zeros(z.shape, dtype=bool)
+            if pp is not None:                       # pas de comparaison sous le pointeur (sprite 20 x 28 au plus)
+                ig[max(0, pp[1] - zy):max(0, pp[1] - zy + 28), max(0, pp[0] - zx):max(0, pp[0] - zx + 20)] = True
+            if ((z == zr) | ig).all():
                 e.ok(texte, True)
                 return True
             e.banc.images(4)
-        d = np.argwhere(z != zr)
+        d = np.argwhere((z != zr) & ~ig)
         png = os.path.join(SORTIE, 'S67_%s' % ''.join(c if c.isalnum() else '_' for c in texte)[:30])
         os.makedirs(SORTIE, exist_ok=True)
         S5.png(png + '_reel.png', E.rgb(z))
@@ -786,8 +804,8 @@ def S68_vague(noyau):
     e.parker()
     e.banc.images(10)
     img = BA.vers565(e.banc.ecran())
-    t = E.trouver_texte(img, 'Vague', ignore=None)
-    e.ok('§5 : la fenêtre « Vague » (zone 520 x 520, cadre 530 x 547) est ouverte en (40, 40)', len(t) >= 1, 'titre introuvable')
+    t = E.trouver_texte(img, 'Vague', ignore=None) or E.trouver_texte(img, 'Vague', ignore=None, gras=True)
+    e.ok('§5 : la fenêtre « Vague » (zone 520 x 520, cadre 530 x 547) est ouverte en (40, 40) (titre simple ou gras, §1 de 05)', len(t) >= 1, 'titre introuvable')
     z = img[zy:zy + 520, zx:zx + 520]
     cols = np.unique(z)
     e.ok('§5 : la zone contient un dessin (plus d\'une couleur : %d)' % len(cols), len(cols) >= 2)

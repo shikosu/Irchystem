@@ -17,7 +17,7 @@ BUILD = SD.BUILD
 
 
 class Banc6(BA.Banc):
-    def __init__(self, noyau_imx, apps, demarre, nom='banc6', extra=None, supprimes=(), sans_invite=False, monitor=None, avant_extra=None):
+    def __init__(self, noyau_imx, apps, demarre, nom='banc6', extra=None, supprimes=(), sans_invite=False, monitor=None, avant_extra=None, etape=10):
         """apps : {nom 8.3 : chemin} (fichiers ajoutés dans l'ordre) ; extra : [(nom, octets)] ajoutés APRÈS les apps (ordre = ordre dans le répertoire) ;
         supprimes : noms créés puis effacés ; sans_invite : ne pas attendre l'invite du moniteur (démarrage automatique) ; demarre : lignes de DEMARRE.TXT
         (None : pas de fichier)."""
@@ -41,7 +41,7 @@ class Banc6(BA.Banc):
         fat_img.save(fs, img)
         self.attendu_dossier = SD.attendu(img)
         self.card = SDCard.from_image(img)
-        self.gfx = GfxCardRapide(etape=10)
+        self.gfx = GfxCardRapide(etape=etape)
         hexp = monitor or os.path.join(BA.IM1, 'monitor_uart.hex')
         if sans_invite:
             s = SessionRapide.__new__(SessionRapide)           # SessionRapide.__init__ attend l'invite : ici on veut voir ce que fait le moniteur seul
@@ -74,7 +74,18 @@ class Banc6(BA.Banc):
         return chemin
 
     def api(self, prefixe, ligne, max_images=300):
-        """Envoie une ligne de commande au pilote `prefixe` (API6 ou API7) et rend les messages @<prefixe> écrits jusqu'à « OK » (None si pas de réponse)."""
+        """Envoie une ligne de commande au pilote `prefixe` (API6 ou API7) et rend les messages @<prefixe> écrits jusqu'à « OK » (None si pas de réponse).
+        API7 ne lit pas l'UART : « B » attend son prochain rapport spontané (toutes les 20 images) ; toute autre commande est exécutée par API6."""
+        if prefixe == 'API7':
+            if ligne != 'B':
+                return self.api('API6', ligne, max_images)
+            debut = len(self.messages())
+            for _ in range(max_images):
+                self.images(1)
+                m = [x for x in self.messages()[debut:] if x[0] == 'API7']
+                if m and m[-1][1:] == ['OK']:
+                    return m[:-1]
+            return None
         debut = len(self.messages())
         self.cpu.uart_rx.extend(ligne.encode('latin-1') + b'\r')
         for _ in range(max_images):

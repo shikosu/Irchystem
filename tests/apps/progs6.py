@@ -130,7 +130,15 @@ def compiler_c(nom, src, *, force=False):
 
 
 # le même programme sous un autre nom (API7) : deux pilotes sur deux bureaux, car une fenêtre d'un bureau caché ne reçoit peut-être plus d'événements (point flou)
-API7 = API6.replace('@API6', '@API7').replace('"API"', '"API7"')
+# API7 ne lit PAS l'UART (deux lecteurs d'un même UART se volent les octets) : toutes les 20 images il écrit « @API7 B <bureau()> » puis « @API7 OK » ;
+# les autres commandes (W, G, E, L…) passent par API6, qui les fait aussi bien (même depuis un bureau caché).
+_BOUCLE = """        while (UST & 1) {
+            c = UDA;"""
+assert _BOUCLE in API6
+API7 = API6.replace('@API6', '@API7').replace('"API"', '"API7"').replace(_BOUCLE,
+    """        if (e.type == E_IMAGE) { nl++; if (nl >= 20) { nl = 0; pf("B", NK->bureau()); ps("@API7 OK\\n"); } }
+        while (0) {
+            c = UDA;""")
 
 
 def tout_compiler():

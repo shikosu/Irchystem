@@ -90,7 +90,7 @@ def speciales(fs):
     """Ce que dossier() ne doit PAS montrer : un nom de volume, un morceau de nom long, un sous-dossier ; et ce qu'il doit montrer : un fichier caché, un fichier
     en lecture seule, un fichier vide, un fichier sans extension."""
     entree_brute(fs, b'MAVOLUME   ' + bytes([0x08]) + bytes(20))
-    entree_brute(fs, bytes([0x41]) + 'a\0b\0c\0d\0e\0'.encode('latin-1') + bytes([0x0F, 0, 0]) + bytes(20))
+    entree_brute(fs, bytes([0x41]) + 'a\0b\0c\0d\0e\0'.encode('latin-1') + bytes([0x0F, 0, 0]) + bytes(18))
     put(fs, 'SOUSDOSS', b'')
     attribut(fs, 'SOUSDOSS', 0x10)
     put(fs, 'CACHE.TXT', b'secret')

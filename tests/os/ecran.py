@@ -162,10 +162,11 @@ def trouver_gabarit(img565, gab, zone=None):
     return res
 
 
-def trouver_texte(img565, s, hauteur=16, ignore=None):
+def trouver_texte(img565, s, hauteur=16, ignore=None, gras=False):
     """Positions (x, y) d'un texte de police 8 x 16 dans l'image : la zone de 8*len x 16 n'a que deux couleurs (ou une, si transparent sur un fond uni)
     et les pixels d'encre forment exactement les glyphes de s (encre = la couleur la moins fréquente de la zone). `ignore` : tableau booléen de même
-    taille, vrai pour les pixels à ne pas regarder (le pointeur)."""
+    taille, vrai pour les pixels à ne pas regarder (le pointeur). `gras` : le texte en gras de gfx_model/bureau.py = le glyphe OU lui-même décalé de 1 pixel à droite
+    (zone de 8*len + 1 pixels de large)."""
     police = gm.load_font(os.path.join(B.IM1, 'font_ref.hex'))
     n = len(s)
     mask = np.zeros((hauteur, 8 * n), dtype=bool)
@@ -174,13 +175,17 @@ def trouver_texte(img565, s, hauteur=16, ignore=None):
             o = police[ch * 16 + l]
             for b in range(8):
                 mask[l, 8 * k + b] = bool(o >> (7 - b) & 1)
+    if gras:
+        mask = np.concatenate([mask, np.zeros((hauteur, 1), dtype=bool)], axis=1)
+        mask[:, 1:] |= mask[:, :-1].copy()
+    lg = mask.shape[1]
     H, W = img565.shape
     res = []
     for y in range(0, H - hauteur + 1):
-        for x in range(0, W - 8 * n + 1):
-            zone = img565[y:y + hauteur, x:x + 8 * n]
+        for x in range(0, W - lg + 1):
+            zone = img565[y:y + hauteur, x:x + lg]
             if ignore is not None:
-                ig = ignore[y:y + hauteur, x:x + 8 * n]
+                ig = ignore[y:y + hauteur, x:x + lg]
                 vus = zone[~ig]
             else:
                 ig, vus = None, zone
