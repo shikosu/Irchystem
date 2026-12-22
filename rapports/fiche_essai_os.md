@@ -134,7 +134,7 @@ Clique sur la fenêtre Lune, puis clique dedans ou appuie sur Espace : la partie
 
 Avec la Vague ouverte à côté, le jeu doit aller à la même vitesse que seul : une chute sans pousser dure environ **30 secondes** du départ au sol. Chronomètre-la une fois avec la Vague et une fois sans (ferme la Vague, puis relance-la par le menu).
 
-**Question pour toi** : le module fait environ 25 px de large, à l'échelle du sol. Dans la maquette, il en fait environ 105. Dis à Claude si tu le veux plus gros (il faudrait alors une aire plus grande ou une caméra plus proche).
+Le module fait environ 25 px de large, à l'échelle du sol (105 px dans la maquette). **Téo a confirmé cette taille le 22/12, après l'avoir vue sur la carte** (choix L6).
 
 ## 6. Quitter
 
@@ -170,4 +170,23 @@ Puis appuie sur S1 (reset de la carte CPU) : Irchystem repart tout seul, comme a
 - Pour chaque section : OK, ou ce que tu as vu (photo de l'écran si possible).
 - Le temps de `cc suivre.c`.
 - Les deux chutes de Lune chronométrées (avec et sans la Vague).
-- Ta réponse sur la taille du module.
+
+## Résultats du 22/12 (`cpu_rapide_vid1.fs` corrigé, `gfx_lignev_720.fs`)
+
+| Section | Résultat |
+|---|---|
+| CPU : `LIGNES`, `CODESDR` | OK |
+| 1 à 3 : bureau, fenêtres, menu de fenêtre, menu du fond | OK |
+| 3D | OK |
+| 4 : `cc suivre.c` | **raté** : `SUIVRE.S:890: valeur hors limites` (voir plus bas) |
+| 5 : Lune | OK ; taille du module gardée |
+| 6 : Quitter | OK, le moniteur revient |
+| 7 : `vid0` | le bureau et le Terminal marchent ; `cc suivre.c` est raté autrement |
+| 8 : carte graphique v2 | pas encore essayé |
+
+**La panne de `cc`** vient du processeur, pas du compilateur. Le même `CC.IMX` donne le bon `SUIVRE.S` dans l'émulateur. Sur la carte, la faute revient à coup sûr, et toujours au même endroit :
+- **en `vid1`**, 6 constantes de comparaison perdent leur bit 15 (`-1` devient `32767`) ;
+- **en `vid0`**, les deux lignes `ADDI Rd,R0,-1` perdent leur retour à la ligne, puis `AS` se trompe dès la ligne 2.
+
+Après la panne de `vid0`, il a fallu recharger la carte graphique, puis la CPU. En attendant un processeur corrigé, ne pas lancer `cc` ni `as` sur la carte.
+
