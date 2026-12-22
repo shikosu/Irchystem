@@ -1,6 +1,6 @@
 # Irchystem — Rapport 05 : noyau, fenêtres, événements, chargement des programmes
 
-> Contrat de l'étape 5. Statut : **v0.3 — 22/12/2026, écrit pendant la nuit, à valider par Téo** (les choix faits sans lui sont au §13). v0.2 : file d'événements refaite (§8) et points flous tranchés (§7 bis, §8, §9), d'après les bancs écrits sans lire le noyau. v0.3 : six derniers points (titre coupé, arrêt forcé, deux boutons, AltGr, menu de 16 lignes).
+> Contrat de l'étape 5. Statut : **v0.4 — 22/12/2026, écrit pendant la nuit, à valider par Téo** (les choix faits sans lui sont au §13). v0.2 : file d'événements refaite (§8) et points flous tranchés (§7 bis, §8, §9), d'après les bancs écrits sans lire le noyau. v0.3 : six derniers points (titre coupé, arrêt forcé, deux boutons, AltGr, menu de 16 lignes). v0.4 : `TRANSPARENT` = 0xF81F remplace `papier` = −1, qui se confondait avec `BLANC`.
 > Fini quand : **on déplace, empile et ferme des fenêtres à la souris**, et deux programmes tournent en même temps dans leurs fenêtres.
 
 ---
@@ -99,7 +99,7 @@ Les fonctions du noyau sont appelées par la table en `0x1040` : `irx.h` déclar
 | 8 | `void effacer(int f, int c)` | toute la zone utile |
 | 9 | `void rect(int f, int x, int y, int l, int h, int c)` | coordonnées dans la zone utile ; la carte coupe aux bords |
 | 10 | `void ligne(int f, int x0, int y0, int x1, int y1, int c)` | |
-| 11 | `void texte(int f, int x, int y, char *s, int encre, int papier)` | caractères 8 × 16 ; `papier` = −1 : transparent |
+| 11 | `void texte(int f, int x, int y, char *s, int encre, int papier)` | caractères 8 × 16 ; `papier` = `TRANSPARENT` (0xF81F, la couleur `CLE` de `bureau.py`) : fond transparent ; toute autre couleur, `BLANC` compris, est opaque |
 | 12 | `void copie(int f, int sx, int sy, int l, int h, int x, int y)` | à l'intérieur de la zone utile |
 | 13 | `void cible(int f)` | la carte dessine maintenant dans la zone utile de *f* : après, un programme peut envoyer ses propres commandes (`gfx()` de `cc`) |
 | 14 | `void place(int n)` | attend *n* places dans la file de la carte |
@@ -228,13 +228,14 @@ apps/ programmes d'essai de l'étape 5 (au moins : « Carré » qui suit la sour
 | C4 | double tampon (2 × 921 600 mots) | un seul écran (moins de mémoire, mais on verrait les fenêtres se dessiner) |
 | C5 | 16 places de programme, 16 banques chacune | |
 | C6 | l'extension `.IRX` | garder `.IMX` (mais `RUN` du moniteur les lancerait par erreur) |
+| C7 | papier transparent = la couleur 0xF81F (magenta, `TRANSPARENT`) | un 7e argument à `texte()`, ou une fonction `texte_transparent()` |
 
 ## 14. Écarts et mesures du noyau v1 (22/12/2026)
 
 Le noyau de `os/` suit la v0.3. Ce qui suit précise ce que le contrat ne disait pas, ou s'en écarte un peu.
 
 **Écarts**
-- **`papier = −1` et `BLANC`** : sur 16 bits, `BLANC` (0xFFFF) vaut −1. Un texte sur papier `BLANC` est donc transparent : sur un fond blanc, cela ne se voit pas. Pour un papier blanc opaque, `irx.h` donne `BLANC_` = 0xFFDF, un blanc à peine plus sombre.
+- **`papier` transparent** (v0.4) : c'est `TRANSPARENT` = 0xF81F, pas −1. Sur 16 bits, −1 est `BLANC` : un compteur qui réécrit ses chiffres en `NOIR` sur `BLANC` les aurait superposés sans les effacer. La couleur 0xF81F ne peut donc pas servir de papier opaque ; c'est déjà la clé des `BLIT`.
 - **Zone utile neuve** : blanche (`effacer(f, BLANC)` à la création).
 - **Le cadre n'a pas de surface** : il est dessiné directement dans l'écran caché, coupé au rectangle abîmé et sans la zone utile, que la copie de la surface recouvre. L'image est la même que celle de `fenetre()` de `bureau.py`, au pixel près.
 - **Rectangles abîmés** : deux rectangles dont l'union ne coûte pas plus que les deux (en cases de 16 × 16) n'en font qu'un. Les listes de cette image et de l'image d'avant sont fusionnées avant le dessin : une fenêtre glissée se redessine une fois par image, pas quatre.
