@@ -29,8 +29,17 @@ cd ~/Documents/Irchystem
 | Carte | Ce qui est chargé |
 |---|---|
 | E/S | `es_souris.fs`, comme aujourd'hui, avec le clavier et la souris branchés dessus |
-| Graphique | `gfx_lignev_720.fs` (fiche graphique, §2) |
+| Graphique | `gfx_v2_lignev_720.fs`, la v2 avec `LINE_V` : c'est la carte d'Irchystem depuis le 22/12 (commande ci-dessous). L'ancienne `gfx_lignev_720.fs` marche aussi. |
 | CPU | `cpu_rapide_vid1.fs` corrigé du 22/12 (fiche CPU, §1) |
+
+Pour charger les cartes, la graphique d'abord, puis la CPU :
+
+```
+openFPGALoader -b tangnano20k --ftdi-serial 685377B6BD4D -m ~/Documents/IM-1-irchystem/build/irchystem/gfx_v2_lignev_720.fs
+openFPGALoader -b tangnano20k --ftdi-serial 7488A869497B -m ~/Documents/IM-1-irchystem/build/irchystem/cpu_rapide_vid1.fs
+```
+
+Empreintes sha256 : `gfx_v2_lignev_720.fs` commence par `1f13c83e`, et `cpu_rapide_vid1.fs` par `538b7742`. Après un blocage, S1 ne suffit pas : il faut recharger les deux cartes, dans cet ordre.
 
 **Les fichiers** sont prêts dans `build/carte_sd/`. Il y en a 28 :
 - le noyau `IRCHYS.IMX` et `DEMARRE.TXT` ;

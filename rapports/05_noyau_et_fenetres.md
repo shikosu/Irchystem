@@ -212,6 +212,14 @@ Au départ, `gdebut()` lit, dans cet ordre :
 
 `carte()` rend bit 0 = `LINE_V`, bit 1 = v2. Les quatre cartes possibles : étape 9 (0), étape 10 (1), v2 (2), v2 avec `LINE_V` reporté (3).
 
+**Décision de Téo (22/12) : Irchystem vise la v2 avec `LINE_V`** (`carte()` = 3). Le fichier est `gfx_v2_lignev_720.fs`, sha256 `1f13c83e…`, rangé dans `IM-1-irchystem/build/irchystem/`. Il a été essayé sur la carte le 22/12 : le texte, les menus, la 3D et la composition sont justes. Le portage reste hors de git, comme Téo l'a demandé pour tout le travail sur la v2. Deux choix de ce portage, pris par Téo le même jour, sont ceux de la carte essayée :
+- le tracé d'une ligne de `LINE_V` attend la fin d'un triangle en cours (`tri_busy = 0`), comme toute commande de la v2 ;
+- la carte annonce `LINE_V` par `GFX_STAT[12] = 1`, comme l'étape 10, et `GFX_CAPS` reste à 2. Le noyau ne change donc pas.
+
+Le code 0x1F est `LINE_V` sur cette carte, et un code inconnu sur la v2 telle quelle. Il manque à la liste des codes inconnus de l'ancienne carte du rapport 18 d'IM-1-gfx (0x0A, 0x0B, 0x17, 0x18, 0x19, 0x1C). On le note ici, parce qu'IM-1-gfx est fini et qu'on n'y écrit pas. Le noyau n'envoie 0x1F que si `GFX_STAT[12] = 1`.
+
+Les autres cartes restent reconnues et essayées, par les bancs du §12 dans l'émulateur et sur la carte : l'ancienne avec `LINE_V`, et la v2 sans `LINE_V`, plus lente pour la 3D.
+
 Ce qui ne change pas sur la v2 : `SET_STATE` garde ses bits 6 à 15 à 0 (la v2 donne alors la même image que l'ancienne carte, au bit près) ; la composition (`FILL_RECT`, `BLIT`), `SWAP`, la 3D et le repli 3D. Le noyau n'envoie aucun des nouveaux codes ailleurs qu'au §10.2.
 
 ### 10.2 Le texte sur la v2 (v0.8)
