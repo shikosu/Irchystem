@@ -32,7 +32,7 @@ cd ~/Documents/Irchystem
 - le compilateur `CC.IMX` et l'assembleur `AS.IMX`, avec les fichiers de `lib/` ;
 - `SUIVRE.C`, un exemple à compiler sur la carte.
 
-Ils viennent du commit `ab831f9` (menu de la fenêtre, contrat 05 v0.7), vérifié sur une copie propre : toutes les suites de bancs passent.
+Ils viennent du commit `3949d44` (carte graphique v2 et texte par `GLYPH`, contrat 05 v0.8), vérifié sur une copie propre : toutes les suites de bancs passent.
 
 Vérifie qu'ils n'ont pas changé :
 
@@ -137,6 +137,27 @@ Clic droit sur le fond, puis « Quitter Irchystem ». Les fenêtres se ferment, 
 ## 7. (Facultatif) Avec `cpu_rapide_vid0.fs`
 
 C'est le réglage prévu pour Irchystem : la carte CPU n'a plus de sortie vidéo, et le cache de données est en service. Charge-le comme au §6 de la fiche CPU, puis refais les §1, §2 et §5. Tout doit être pareil, un peu plus fluide.
+
+## 8. Avec la carte graphique v2
+
+C'est la carte refaite (rapport 18 d'IM-1-gfx), qui a déjà tourné sur tes cartes le 22/12 avec ses propres programmes. Ici, c'est Irchystem qui tourne dessus. Le noyau la reconnaît tout seul (registre `GFX_CAPS`) et envoie alors son texte en 1 mot par caractère au lieu de 7 (`GLYPH`). Cette v2 n'a pas `LINE_V` : la 3D de Vague et de Lune passe par le repli du noyau, plus lent (Lune et Vague ensemble : environ 24 images par seconde au lieu de 45, mesuré dans l'émulateur sur l'ancienne carte sans `LINE_V` ; pas encore mesuré sur la v2).
+
+La carte CPU, la carte E/S et la microSD ne changent pas. Charge seulement la carte graphique, puis vérifie son empreinte (elle doit commencer par `f483b67d`) :
+
+```
+openFPGALoader -b tangnano20k --ftdi-serial 685377B6BD4D -m /Users/shikosu/Documents/IM-1-gfx/build/syn17/v2_720/gfx/impl/pnr/v2_720.fs
+shasum -a 256 /Users/shikosu/Documents/IM-1-gfx/build/syn17/v2_720/gfx/impl/pnr/v2_720.fs
+```
+
+Puis appuie sur S1 (reset de la carte CPU) : Irchystem repart tout seul, comme au §1. Refais les §1 à §5.
+
+**Ce qui doit être pareil qu'avec l'ancienne carte, au pixel près** : les titres des fenêtres (en gras pour la fenêtre active), les deux menus et leur ligne surlignée, le texte du Terminal, les accents (« Mettre en arrière », « Carré »). Pousse une fenêtre à moitié hors de l'écran, à gauche puis à droite : son titre doit être coupé net au bord, sans lettre qui manque ni lettre en trop.
+
+**Ce qui change** : Vague et Lune plus lentes, et le départ un peu plus rapide (les polices ne sont plus coloriées au départ).
+
+**Pour revenir à l'ancienne carte** : recharge `gfx_lignev_720.fs` comme dans la fiche graphique, §2.
+
+**À noter pour Claude** : un titre ou un menu sans texte, des lettres décalées ou en double, des taches de couleur près des lettres, un bureau qui ne s'affiche pas.
 
 ## À renvoyer à Claude
 
