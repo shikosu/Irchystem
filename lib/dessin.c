@@ -69,14 +69,16 @@ extern unsigned police[];          /* police.s : 8 mots par caractère, deux lig
 /* Dessine la police dans l'image p, par la fenêtre 0xE000 : une page de 4 096 mots contient
    deux rangées de 16 caractères. */
 void gcolorie(struct surface *p, int encre, int papier) {
-    unsigned a, *d, *q, b;
+    unsigned a, h, o, *d, *q, b;
     int c, y, x;
     gattend();
     for (c = 0; c < 256; c++) {
-        a = p->l + ((c & 0xF0) << 7) + ((c & 15) << 3);
+        o = ((c & 0xF0) << 7) + ((c & 15) << 3);
+        a = p->l + o;
+        h = p->h + (a < o);        /* la retenue : une police peut passer d'une banque de 64 K mots à la suivante */
         q = police + (c << 3);
         for (y = 0; y < 16; y++) {
-            GWIN_BANK = p->h << 4 | a >> 12;
+            GWIN_BANK = h << 4 | a >> 12;
             d = GFX_FENETRE + (a & 0xFFF);
             b = y & 1 ? *q++ << 8 : *q;
             for (x = 0; x < 8; x++) {
@@ -84,6 +86,7 @@ void gcolorie(struct surface *p, int encre, int papier) {
                 b <<= 1;
             }
             a += 128;
+            if (a < 128) h++;
         }
     }
 }
@@ -92,10 +95,16 @@ struct surface *gpolice;           /* police en cours */
 
 void gencre(int encre, int papier) {
     int i;
+    unsigned l;
     for (i = 0; i < gnpol; i++)
         if (gencres[i] == encre && gpapiers[i] == papier) { gpolice = gpol + i; return; }
     if (i == 8) i = gnpol = 7;     /* la dernière place sert pour tous les couples en trop */
-    else if (!gsurface(gpol + i, 128, 256)) return;
+    else {
+        l = gmeml;                 /* police à un multiple de 8 mots : les 8 pixels d'une ligne restent dans la page de la fenêtre */
+        gmeml = (gmeml + 7) & -8;
+        if (gmeml < l) gmemh++;
+        if (!gsurface(gpol + i, 128, 256)) return;
+    }
     gpolice = gpol + i;
     gencres[i] = encre;
     gpapiers[i] = papier;
