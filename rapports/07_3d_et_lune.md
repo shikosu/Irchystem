@@ -151,20 +151,23 @@ Dans l'émulateur, nouveau cœur et carte de l'étape 10 :
   - **plafond** (v0.3) : le centre du module reste sous y = 621. Le sommet du haut (y + 32, profondeur 816) arrive alors sur la ligne 0 de la zone. Penché, son point le plus haut s'arrête jusqu'à 9 unités (4 px) plus bas.
 - **`version()`** rend `0x0701`.
 
-**Mesures** (§4, v0.3 ; émulateur : nouveau cœur, 1280 × 720, Lune en jeu, 10 s ; fenêtres aux places de la maquette) :
+**Mesures** (§4, v0.3 ; émulateur : nouveau cœur, 1280 × 720, Lune en jeu, 10 s ; fenêtres aux places de la maquette, pointeur immobile). « Avant » : le noyau du commit 3008204, avec `SWAP` p0 = 1. « Après » : `SWAP` p0 = 0 et l'attente de l'échange dans `gcache()` (rapport 05 §14). Seules les deux premières colonnes de chiffres changent ; le reste bouge de 0,3 % au plus :
 
-| Ce qui tourne | Carte | Images par seconde | Pas de Lune par seconde | Carte par image | Mots par image | Processeur par image |
+| Ce qui tourne | Carte | Images par seconde, avant → après | Pas de Lune par seconde, avant → après | Carte par image | Mots par image | Processeur par image |
 |---|---|---|---|---|---|---|
-| Lune seule | étape 10 (`LINE_V`) | 60 | **30,0** (300 en 10 s) | 4,67 ms (au plus 5,64) | 1 419 | 2,5 ms |
-| Lune et Vague | étape 10 | 30 | **30,0** | 14,05 ms (au plus 14,76) | 6 601 | 12,9 ms |
-| Lune seule | étape 9 (sans `LINE_V`) | 15,6 | 30,1 | 5,52 ms (au plus 5,65) | 6 286 | 63 ms |
-| Lune et Vague | étape 9 | 5,4 | 22,0 | 14,63 ms (au plus 14,72) | 17 376 | 174 ms |
+| Lune seule | étape 10 (`LINE_V`) | 50,1 → 50,1 | **30,0** → **30,0** | 4,84 ms | 1 696 | 3,1 ms |
+| Vague seule | étape 10 | 60,0 → 60,1 | – | 9,09 ms | 4 726 | 9,3 ms |
+| Lune et Vague | étape 10 | 30,0 → **44,4** | **30,0** → **30,0** | 14,06 ms | 6 621 | 12,8 ms |
+| Lune seule | étape 9 (sans `LINE_V`) | 15,5 → 15,5 | 30,1 → 30,1 | 5,52 ms | 6 287 | 63 ms |
+| Vague seule | étape 9 | 8,6 → 9,0 | – | 9,10 ms | 11 086 | 109 ms |
+| Lune et Vague | étape 9 | 5,5 → 5,7 | 21,6 → 22,8 | 14,64 ms | 17 380 | 172 ms |
 
+- **Images par seconde** : les images nouvelles montrées (un `SWAP` chacune). Lune seule n'en montre que 50 : elle ne dessine que lorsqu'un pas est dû, 30 fois par seconde, et chaque dessin passe dans les deux écrans, à deux images de suite. Quand deux `IMAGE` de suite n'apportent aucun pas, la seconde n'a rien de neuf à montrer. Mesurée à sa place de départ (v0.3, avant ce tableau), elle en montrait 60, avec 1 419 mots par image.
 - **Seuil tenu** : Lune seule fait 300 pas en 10 s, sans en sauter.
-- **Lune et Vague, étape 10** : 30 images par seconde, et Lune fait un pas par image : le jeu garde sa vitesse. En v0.2, il n'en faisait que 15 par seconde.
-- **Sans `LINE_V`**, le noyau projette lui-même les sommets (repli du rapport 05 §6, n° 25). Un dessin de Lune lui prend environ 60 ms. Seule, Lune tient ses 30 pas par seconde à 15,6 images par seconde. Avec Vague, il n'y a plus que 5,4 images par seconde : avec 4 pas au plus par image, le jeu va à 22 pas par seconde (27 % trop lent). Pour tenir les 30 pas, il faudrait 7,5 images par seconde au moins.
-- Le temps du processeur est mesuré en relevant le PC toutes les 10 000 cycles, sans compter l'attente (`gplace`, `main`). Il est donné par image affichée.
+- **Lune et Vague, étape 10** : avant, 30 images par seconde ; les deux tenaient chacune sous 16,7 ms, mais la carte attendait le blanking à chaque `SWAP`, et le calcul de l'image suivante l'attendait aussi. Après, 44,4 images par seconde. Lune fait toujours ses 30 pas par seconde : elle en fait 0, 1 ou 2 par image. La chronologie, et ce qui manque encore pour 60, sont au rapport 05 §14.
+- **Sans `LINE_V`**, le noyau projette lui-même les sommets (repli du rapport 05 §6, n° 25). Un dessin de Lune lui prend environ 60 ms : c'est le processeur qui limite, et l'échange des écrans n'y change presque rien. Seule, Lune tient ses 30 pas par seconde à 15,5 images par seconde. Avec Vague, il n'y a plus que 5,7 images par seconde : avec 4 pas au plus par image, le jeu va à 22,8 pas par seconde (24 % trop lent). Pour tenir les 30 pas, il faudrait 7,5 images par seconde au moins.
+- Le temps du processeur est mesuré en relevant le PC toutes les 10 000 cycles, sans compter l'attente (`gplace`, `gattend`, `gcache`, `main`). Il est donné par image affichée.
 
-**Taille** : `LUNE.IRX` fait 2 782 mots (dont la bibliothèque 3D et sa table de 256 sinus), plus 2 995 mots de variables. Le noyau fait 10 721 mots, plus 11 155 mots de variables.
+**Taille** : `LUNE.IRX` fait 2 782 mots (dont la bibliothèque 3D et sa table de 256 sinus), plus 2 995 mots de variables. Le noyau fait 10 755 mots, plus 11 156 mots de variables.
 
 **Capture** : le bureau des 5 programmes, fenêtres aux places de la maquette (`build/os/capture_bureau_7.png`). Les cadres et les barres de Lune et du Terminal sont ceux de la maquette au pixel près. Le reste diffère par le contenu (heure, texte du Terminal, phase de la Vague, tableau de bord au départ) et par le titre des fenêtres inactives. Le module de Lune est à l'échelle du sol : il fait environ 25 px de large, contre 105 px dans la maquette, pour tenir sur l'aire de 3 × 3 cases.

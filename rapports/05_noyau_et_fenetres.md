@@ -1,6 +1,6 @@
 # Irchystem — Rapport 05 : noyau, fenêtres, événements, chargement des programmes
 
-> Contrat de l'étape 5. Statut : **v0.5 — 22/12/2026, écrit pendant la nuit, à valider par Téo** (les choix faits sans lui sont au §13). v0.2 : file d'événements refaite (§8) et points flous tranchés (§7 bis, §8, §9), d'après les bancs écrits sans lire le noyau. v0.3 : six derniers points (titre coupé, arrêt forcé, deux boutons, AltGr, menu de 16 lignes). v0.4 : `TRANSPARENT` = 0xF81F remplace `papier` = −1, qui se confondait avec `BLANC`. v0.5 : souris relue entre deux programmes, appui placé avant le déplacement (§8).
+> Contrat de l'étape 5. Statut : **v0.6 — 22/12/2026, écrit pendant la nuit, à valider par Téo** (les choix faits sans lui sont au §13). v0.2 : file d'événements refaite (§8) et points flous tranchés (§7 bis, §8, §9), d'après les bancs écrits sans lire le noyau. v0.3 : six derniers points (titre coupé, arrêt forcé, deux boutons, AltGr, menu de 16 lignes). v0.4 : `TRANSPARENT` = 0xF81F remplace `papier` = −1, qui se confondait avec `BLANC`. v0.5 : souris relue entre deux programmes, appui placé avant le déplacement (§8). v0.6 : `SWAP` avec p0 = 0, calcul et dessin en même temps (§7, §14).
 > Fini quand : **on déplace, empile et ferme des fenêtres à la souris**, et deux programmes tournent en même temps dans leurs fenêtres.
 
 ---
@@ -135,7 +135,7 @@ La fenêtre **active** a son titre en gras (deux copies décalées d'un pixel, c
 **Composition, du fond vers l'avant** :
 - le noyau tient une liste de **rectangles abîmés** : fenêtre créée, fermée ou déplacée (ancien et nouveau cadre), `montrer()`, titre, pointeur (ancienne et nouvelle place) ;
 - pour chacun : fond `FOND`, puis chaque fenêtre qui le coupe, découpée au rectangle (cadre puis zone utile copiée depuis sa surface), puis le pointeur (`BLIT` avec clé, sprite `CURSEUR` de `bureau.py`, pointe en haut à gauche) ;
-- **double tampon** : on dessine dans l'écran caché, puis `SWAP` (p0 = 1). Un rectangle abîmé est donc redessiné **deux** images de suite, une fois dans chaque écran.
+- **double tampon** : on dessine dans l'écran caché, puis `SWAP` (p0 = 0 depuis la v0.6 : la carte passe aussitôt aux dessins des programmes, et la composition suivante attend que l'échange soit pris, voir §14). Un rectangle abîmé est donc redessiné **deux** images de suite, une fois dans chaque écran.
 
 ### 7 bis. Précisions
 
@@ -260,6 +260,11 @@ Le noyau de `os/` suit la v0.5. Ce qui suit précise ce que le contrat ne disait
 - **`lancer()`** se sert du flux de lecture du moniteur : un programme ne doit pas l'appeler avec un fichier ouvert en lecture. Le nom du fichier est mis en majuscules pour les messages.
 - **Banques rendues** : la place redevient libre, et le programme suivant de la place reprend ses banques telles quelles (sans remise à zéro).
 - **`cible()` puis `gfx()`** : jusqu'à la fin du tour du programme, le noyau ne suppose plus rien de la cible, de la source ni de la clé de la carte. Il relit `GFX_FREE` avant chacune de ses commandes.
+- **Échange des écrans** (§7, double tampon ; v0.6, 22/12/2026) : `SWAP` part avec p0 = **0** (p0 = 1 jusqu'à la v0.5).
+  - Le moteur de la carte n'attend plus le blanking. Il passe tout de suite aux commandes de l'image suivante : les dessins des programmes, qui vont dans leurs surfaces.
+  - Seule la composition écrit dans l'écran caché. Elle attend donc que l'échange soit pris : `gcache()` relit `DISP_BASE_L`, `DISP_BASE_H` puis `GFX_STAT`. Elle continue quand `DISP_BASE` est l'écran visible et que `GFX_STAT[3]` est à 0.
+  - C'est sûr parce que `SWAP` écrit `DISP_BASE` et met `GFX_STAT[3]` à 1 au même cycle, avec p0 = 0 comme avec p0 = 1 (rapport 16 §8.4 ; `gfx_ref.v`, dans IM-1 et IM-1-gfx). `DISP_BASE` est lu en premier : si l'échange y est visible, il était déjà décodé quand `GFX_STAT` est lu.
+  - L'image affichée ne change pas. Rien n'est écrit dans l'écran affiché : contrôlé à chaque trame (mesures plus bas).
 - **3D** : `sommets()` envoie `SET_VIEW` avec K = 256 et NEAR = 1. Sans `LINE_V` (`carte()` bit 0 à 0), le noyau garde la matrice, la vue et les 256 sommets projetés, avec les calculs exacts du rapport 16 §11.1 sur 32 bits. Il trace par `LINE` comme `LINE_V` (§29). L'image est la même au pixel près, vérifiée sur la carte de l'étape 9 contre celle de l'étape 10.
 - **Fenêtres** : 20 au plus en tout, numérotées de 0 à 19 (la première place libre). Les surfaces sont prises par blocs de 64 mots à partir de 0x202100, avec une liste des blocs libres (48 morceaux), recollés quand on les rend.
 
@@ -276,6 +281,30 @@ Le noyau de `os/` suit la v0.5. Ce qui suit précise ce que le contrat ne disait
 | première image (les deux écrans effacés) | 28 ms | 1 208 |
 
 Les plafonds du §7 sont tenus : 2 ms pour le pointeur seul, 16 ms pour une fenêtre de 520 × 520.
+
+**Calcul et dessin en même temps** (22/12/2026 ; Lune en jeu et Vague, places de la maquette, carte de l'étape 10). Chronologie relevée dans l'émulateur. Chaque commande de la carte est notée avec son début et sa fin, et le PC du processeur est relevé tous les 500 cycles. Les temps sont en ms depuis un blanking ; les blankings tombent à 16,7, 33,3, 50,0…
+- **Avant** (`SWAP` avec p0 = 1) : 30 images par seconde.
+  - Carte : composition de l'image N de 0 à 7,6. Puis le `SWAP` arrête le moteur jusqu'au blanking de 16,7.
+  - Processeur : il commence l'image N+1 (Vague) dès 0,3. Ses commandes s'entassent derrière la composition et le `SWAP`. Dès 1,8, la file (1 024 mots) est pleine : il attend une place jusqu'à 18,7.
+  - Carte : de 16,7 à 26,9, dessin des fenêtres, au rythme du processeur (Vague puis Lune). De 27,0 à 35,1, composition. Le `SWAP` est décodé à 35,1, après le blanking de 33,3 : l'image n'est montrée qu'à 50,0.
+  - Une image tous les deux blankings. Par tranche de 16,7 ms : le processeur passe 10,6 ms à attendre une place et 6,0 ms à calculer. La carte reste 6,0 ms arrêtée par le `SWAP`, travaille 7,0 ms et n'a rien à faire pendant 3,7 ms.
+  - **Pourquoi on rate la fenêtre** : le `SWAP` p0 = 1 bloque les dessins de l'image suivante jusqu'au blanking. Le dessin des fenêtres (10,2 ms, au rythme du processeur) commence donc au blanking, et la composition (8,1 ms) le suit : 18,3 ms, plus qu'une image.
+- **Après** (`SWAP` avec p0 = 0 et la garde de `gcache()`) : 44,4 images par seconde.
+  - La carte n'attend plus jamais le blanking. Elle enchaîne le dessin des fenêtres (10,2 ms), la composition (8,1 ms), puis le dessin de l'image suivante.
+  - Les `SWAP` sont décodés à 22,9, 47,1, 65,6 et 89,7. Ils sont pris aux blankings de 33,3, 50,0, 66,7 et 100,0 : rien de neuf au blanking de 83,3, car le retard s'est accumulé. Sur 10 s, une image nouvelle sort à 3 blankings sur 4 environ.
+  - Le processeur ne passe plus que 6,6 ms par tranche à attendre une place dans la file, et aucune à attendre le blanking ou l'échange.
+- **Ce qui reste** : une image coûte toujours 10,2 + 8,1 = 18,3 ms, parce que les deux parties se suivent.
+  - Pendant la composition de l'image N, les commandes de l'image N+1 remplissent la file en 0,7 ms environ, puis le processeur attend. Le calcul ne recouvre donc la composition que de 1 024 mots.
+  - Pour tenir 60 images par seconde, il faudrait une composition plus courte (8 ms pour ces deux fenêtres) ou une file plus longue (dans la RAM du noyau, ou dans la refonte de la carte).
+- **Contrôle de l'image** : à chaque trame, l'écran affiché est relu juste après le blanking, puis juste avant le suivant. Les deux copies sont égales dans toutes les trames :
+  - Lune et Vague, carte de l'étape 10 : 120 trames, 88 échanges ;
+  - Lune seule, étape 10 : 90 trames, 74 échanges ;
+  - Vague seule, étape 10 : 90 trames, 89 échanges ;
+  - Lune et Vague, carte de l'étape 9 : 90 trames, 9 échanges.
+
+  Le contrôle est lui-même vérifié : sans la garde et sans l'attente de `GFX_VFRAME`, il trouve une trame où 41 pixels de l'écran affiché changent.
+- **Taille** : le noyau fait 10 755 mots, plus 11 156 mots de variables, soit 34 et 1 de plus qu'avant.
+- Images par seconde et pas de Lune, avant et après : rapport 07 §7.
 
 **Taille du noyau** : 8 902 mots de code, constantes et données (`0x1000`-`0x32C5`), plus 10 859 mots de variables (jusqu'à `0x5D31`). La pile a donc `0x5D31`-`0x7BFF`, soit 7 886 mots. Le départ (`crt0_noyau.s`) tient sous `0x1040`.
 

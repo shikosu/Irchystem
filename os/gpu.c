@@ -262,15 +262,37 @@ void gfin(void) {                  /* rend l'affichage du moniteur */
 #endif
 }
 
-/* L'écran caché devient visible au prochain blanking ; la carte n'exécute rien d'autre avant. */
+/* L'écran caché devient visible au prochain blanking. SWAP p[0] = 0 : le moteur n'attend pas ce blanking, il passe
+   tout de suite aux commandes suivantes (les dessins des programmes dans leurs fenêtres). Seule l'écriture dans l'écran
+   caché doit attendre que l'échange soit pris : gcache() l'attend. */
+int gswap;                         /* 1 : un SWAP envoyé n'est peut-être pas encore pris par l'affichage */
 void gechange(void) {
     struct surface *s;
     gvisible ^= 1;
     s = gecran + gvisible;
     gplace(3);
-    gfx(0x0701, s->h, s->l);
+    gfx(0x0700, s->h, s->l);
+    gswap = 1;
 }
-struct surface *gcache(void) { return gecran + (gvisible ^ 1); }
+/* L'écran caché, prêt à recevoir des écritures : le dernier SWAP est exécuté (DISP_BASE = l'écran visible) et le
+   blanking qui le suit est passé (GFX_STAT[3] = 0). DISP_BASE est lu AVANT GFX_STAT : l'échange vu dans DISP_BASE
+   était donc déjà décodé quand GFX_STAT[3] est lu à 0. */
+struct surface *gcache(void) {
+#ifdef IM1
+    struct surface *s;
+    unsigned l, h, st;
+    if (gswap) {
+        s = gecran + gvisible;
+        do {
+            l = DISP_BASE_L;
+            h = DISP_BASE_H;
+            st = GFX_STAT;
+        } while (l != s->l || h != s->h || st & 8);
+        gswap = 0;
+    }
+#endif
+    return gecran + (gvisible ^ 1);
+}
 
 /* ---- 3D (rapport 16 §10.3, §11) ----
    Sans LINE_V (GFX_STAT[12] = 0, carte d'avant l'étape 10), le noyau garde lui aussi la matrice, la vue et les sommets
