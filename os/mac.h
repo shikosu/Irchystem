@@ -20,7 +20,7 @@ static int glong(int code) {
     switch (code) {
     case 0x01: return 5; case 0x02: return 3; case 0x03: return 6; case 0x04: return 6;
     case 0x05: return 7; case 0x06: return 2; case 0x07: return 3; case 0x08: return 1;
-    case 0x09: return 2; case 0x11: return 13; case 0x12: return 6; case 0x13: return 5;
+    case 0x09: return 2; case 0x0A: return 5; case 0x0B: return 1; case 0x11: return 13; case 0x12: return 6; case 0x13: return 5;
     case 0x1F: return 2;
     }
     fprintf(stderr, "gfx : code inconnu 0x%02X\n", code);

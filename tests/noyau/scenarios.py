@@ -132,7 +132,7 @@ TAILLE_FEN = 313                   # mots d'une struct fen (os/fenetres.c)
 
 
 class Essai:
-    def __init__(self, img, etape=10):
+    def __init__(self, img, etape=None):
         self.m = Machine(img, etape=etape)
         self.S = symboles(os.path.join(B, 'noyau.sym'))
         self.bu = Bureau()
@@ -394,6 +394,9 @@ def repli():
 
 
 if __name__ == '__main__':
+    import emu as _emu
+    if not _emu.CA.principal_verifie(_emu.IM1):                 # IM1_CARTE=v2 / v2lv : outils v2 absents -> on le dit et on s'arrête
+        sys.exit(2)
     principal()
     grand()
     fil()

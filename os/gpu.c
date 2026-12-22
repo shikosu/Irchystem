@@ -11,6 +11,9 @@
    rejouent dans gfx_model.py. */
 
 enum { ECRAN_L = 1280, ECRAN_H = 720, CLE = 0xF81F };
+#ifdef IM1
+#define GFX_CAPS (*(unsigned *)0xF0B4)   /* rapport 18 d'IM-1-gfx §2 : 2 = carte v2, 0 = étapes 9 et 10 */
+#endif
 enum { BLOC0 = 0x8084, BLOC1 = 0xFC00, NLIB = 48 };    /* blocs de 64 mots des surfaces de fenêtres */
 
 struct surface {                   /* une image dans la mémoire de la carte */
@@ -21,7 +24,7 @@ struct surface {                   /* une image dans la mémoire de la carte */
 struct surface gecran[2];          /* écrans A et B */
 int gvisible;                      /* celui que l'on voit ; on dessine dans l'autre */
 struct surface gcurs;              /* le pointeur */
-int gcarte;                        /* carte() : bit 0 = LINE_V */
+int gcarte;                        /* carte() : bit 0 = LINE_V, bit 1 = carte v2 (rapport 18 d'IM-1-gfx ; §10.1) */
 int glibre;                        /* places que l'on sait libres dans la file */
 
 /* ---- l'accès à la carte ---- */
@@ -135,14 +138,16 @@ int gnpol, gencres[8], gpapiers[8];
 #ifdef IM1
 extern unsigned police[];          /* lib/police.s : 8 mots par caractère, deux lignes par mot */
 void gcolorie(struct surface *p, int encre, int papier) {
-    unsigned a, *d, *q, b;
+    unsigned a, h, o, *d, *q, b;
     int c, y, x;
     gattend();
     for (c = 0; c < 256; c++) {
-        a = p->l + ((c & 0xF0) << 7) + ((c & 15) << 3);
+        o = ((c & 0xF0) << 7) + ((c & 15) << 3);
+        a = p->l + o;
+        h = p->h + (a < o);        /* la retenue : une police peut passer d'une banque de 64 K mots à la suivante */
         q = police + (c << 3);
         for (y = 0; y < 16; y++) {
-            GWIN_BANK = p->h << 4 | a >> 12;
+            GWIN_BANK = h << 4 | a >> 12;
             d = GFX_FENETRE + (a & 0xFFF);
             b = y & 1 ? *q++ << 8 : *q;
             for (x = 0; x < 8; x++) {
@@ -150,6 +155,7 @@ void gcolorie(struct surface *p, int encre, int papier) {
                 b <<= 1;
             }
             a += 128;
+            if (a < 128) h++;
         }
     }
 }
@@ -170,17 +176,10 @@ struct surface *gpolice(int encre, int papier) {
     return gpol + i;
 }
 
-/* Texte dans la cible : un BLIT par caractère (rapport 05 §10 ; la carte refaite aura TEXT). */
-void gtexte(int x, int y, char *s, int encre, int papier) {
-    int c, k;
-    gsource(gpolice(encre, papier));
-    k = papier == CLE;
-    if (k) gcle(CLE);
-    while ((c = *s++ & 255)) {
-        gblit(k, (c & 15) << 3, c & 0xF0, 8, 16, x, y);
-        x += 8;
-    }
-}
+/* v2 (§10.2 ; rapport 18 §4) : SET_TEXT (5 mots ; p0 = 1 : papier transparent), puis GLYPH (1 mot) par caractère ; la
+   carte avance x de 8 à chaque GLYPH. Seulement pour des caractères entiers dans la cible : voir ktexte(). */
+void gset_texte(int x, int y, int encre, int papier) { gplace(5); gfx(0x0A00 | (papier == CLE), x, y, encre, papier); }
+void gglyphe(int c) { gplace(1); gfx(0x0B00 | c); }
 
 /* ---- le pointeur : CURSEUR de maquettes/bureau.py, X = blanc, . = noir, le reste transparent ---- */
 char *gforme[] = {
@@ -217,6 +216,7 @@ int gdebut(void) {                 /* 0 = pas de carte graphique utilisable */
     while (!(GFX_STAT & 0x100)) if (TIMER_MS - t > 3000) return 0;     /* auto-test de la SDRAM */
     if ((GFX_STAT & 0x230) != 0x30) return 0;                          /* SDRAM prête, 720p, pas d'erreur */
     gcarte = GFX_STAT >> 12 & 1;
+    if (GFX_CAPS >= 2) gcarte |= 2;                                     /* carte v2 (§10.1) */
 #endif
     glibre = 0;
     glibrecmd = 0;
@@ -235,8 +235,10 @@ int gdebut(void) {                 /* 0 = pas de carte graphique utilisable */
     libd[0] = BLOC0;
     libn[0] = BLOC1 - BLOC0;
     nlib = 1;
-    gpolice(0, CLE);               /* police 0 : noir sur transparent ; 1 : blanc sur transparent */
-    gpolice(0xFFFF, CLE);
+    if (!(gcarte & 2)) {           /* ancienne carte : police 0 noir et 1 blanc sur transparent ; v2 : à la demande (§10.2) */
+        gpolice(0, CLE);
+        gpolice(0xFFFF, CLE);
+    }
     gpointeur();
     gvisible = 0;
     for (i = 0; i < 2; i++) { gcible(gecran + i); gefface(0x4518); }

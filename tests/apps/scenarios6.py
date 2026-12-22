@@ -61,7 +61,7 @@ class Saute(Exception):
 
 
 class Essai6(S5.Essai):
-    def __init__(self, nom, noyau, demarre, apps, extra=None, supprimes=(), sans_invite=False, etape=10):
+    def __init__(self, nom, noyau, demarre, apps, extra=None, supprimes=(), sans_invite=False, etape=None):
         self.nom = nom
         self.res, self.notes = [], []
         fich, manque = {}, []
@@ -1087,6 +1087,8 @@ def main():
         return 0
     if not a.noyau or not os.path.exists(a.noyau):
         print('il faut --noyau IRCHYS.IMX')
+        return 2
+    if not BA.CA.principal_verifie():                       # IM1_CARTE=v2 / v2lv : outils v2 absents -> on le dit et on s'arrête
         return 2
     CFG.update(apps=a.apps, faux_term=a.faux_terminal, monitor=a.monitor)
     os.makedirs(SORTIE, exist_ok=True)

@@ -9,7 +9,7 @@ import os
 import sys
 
 Q = 16384
-IM1 = '/Users/shikosu/Documents/IM-1-irchystem/outils'
+IM1 = os.path.join(os.environ.get("IM1_DIR") or "/Users/shikosu/Documents/IM-1-irchystem", "outils")
 if IM1 not in sys.path:
     sys.path.insert(0, IM1)
 

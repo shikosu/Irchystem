@@ -78,6 +78,10 @@ PROGS = {
                    # réécrire : sur BLANC l'ancien texte est effacé (seul « ZZZZZZ » reste), sur TRANSPARENT les deux se superposent
                    ('texte', 8, 74, 'MMMMMM', NOIR0, 0xFFFF), ('texte', 8, 74, 'iiiiii', NOIR0, 0xFFFF),
                    ('texte', 8, 98, 'MMMMMM', NOIR0, TRANSP), ('texte', 8, 98, 'iiiiii', NOIR0, TRANSP)]),
+    # v0.8 : encre TRANSPARENT (ancien chemin pour toute la chaîne sur la v2), papier opaque / transparent, caractères coupés par le bord de la zone utile (à droite, en bas)
+    'ENCRE': dict(mode='echo', titre='Encre', l=200, h=150, motif=0, ops=[('effacer', 0x39E7), ('texte', 8, 8, 'Encre transp', TRANSP, 0xFFFF), ('texte', 8, 30, 'Rien du tout', TRANSP, TRANSP),
+                  ('texte', 8, 52, 'Noir/blanc', NOIR0, 0xFFFF), ('texte', 8, 74, 'Blanc/noir', BLANC, NOIR0), ('texte', 8, 96, 'Papier transp', NOIR0, TRANSP),
+                  ('texte', 180, 30, 'ENCRE', TRANSP, 0xFFE0), ('texte', 180, 118, 'COUPE', BLANC, NOIR0), ('texte', 90, 118, 'COU', NOIR0, TRANSP), ('texte', 8, 140, 'Bas coupe', NOIR0, TRANSP)]),
     'IMPAIR': dict(mode='echo', titre='Un titre assez long pour depasser', l=131, h=130, motif=2),
 }
 

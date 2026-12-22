@@ -1,6 +1,6 @@
 # Irchystem — Rapport 05 : noyau, fenêtres, événements, chargement des programmes
 
-> Contrat de l'étape 5. Statut : **v0.8 — 22/12/2026 ; choix C1-C7 validés par Téo le 22/12 ; le §10 (v2) est à coder** (§13 : C2 et C3 changés par lui, les autres gardés). v0.2 : file d'événements refaite (§8) et points flous tranchés (§7 bis, §8, §9), d'après les bancs écrits sans lire le noyau. v0.3 : six derniers points (titre coupé, arrêt forcé, deux boutons, AltGr, menu de 16 lignes). v0.4 : `TRANSPARENT` = 0xF81F remplace `papier` = −1, qui se confondait avec `BLANC`. v0.5 : souris relue entre deux programmes, appui placé avant le déplacement (§8). v0.6 : `SWAP` avec p0 = 0, calcul et dessin en même temps (§7, §14). v0.7 : menu de la fenêtre et `.IRX` de la carte dans le menu du fond (C2 et C3 changés par Téo, §7 bis). v0.8 : la carte graphique v2 (rapport 18 d'IM-1-gfx) : `carte()` bit 1, texte par `GLYPH` (§10).
+> Contrat de l'étape 5. Statut : **v0.8 — 22/12/2026 ; choix C1-C7 validés par Téo le 22/12 ; le §10 (v2) est codé (§14), essayé dans l'émulateur sur les quatre cartes** (§13 : C2 et C3 changés par lui, les autres gardés). v0.2 : file d'événements refaite (§8) et points flous tranchés (§7 bis, §8, §9), d'après les bancs écrits sans lire le noyau. v0.3 : six derniers points (titre coupé, arrêt forcé, deux boutons, AltGr, menu de 16 lignes). v0.4 : `TRANSPARENT` = 0xF81F remplace `papier` = −1, qui se confondait avec `BLANC`. v0.5 : souris relue entre deux programmes, appui placé avant le déplacement (§8). v0.6 : `SWAP` avec p0 = 0, calcul et dessin en même temps (§7, §14). v0.7 : menu de la fenêtre et `.IRX` de la carte dans le menu du fond (C2 et C3 changés par Téo, §7 bis). v0.8 : la carte graphique v2 (rapport 18 d'IM-1-gfx) : `carte()` bit 1, texte par `GLYPH` (§10).
 > Fini quand : **on déplace, empile et ferme des fenêtres à la souris**, et deux programmes tournent en même temps dans leurs fenêtres.
 
 ---
@@ -268,7 +268,7 @@ Téo a changé C2 et C3 (« ok pour C2 et C3, fais le petit menu ») et gardé l
 
 ## 14. Écarts et mesures du noyau v1 (22/12/2026)
 
-Le noyau de `os/` suit la v0.7. Ce qui suit précise ce que le contrat ne disait pas, ou s'en écarte un peu.
+Le noyau de `os/` suit la v0.8. Ce qui suit précise ce que le contrat ne disait pas, ou s'en écarte un peu.
 
 **Écarts**
 - **`papier` transparent** (v0.4) : c'est `TRANSPARENT` = 0xF81F, pas −1. Sur 16 bits, −1 est `BLANC` : un compteur qui réécrit ses chiffres en `NOIR` sur `BLANC` les aurait superposés sans les effacer. La couleur 0xF81F ne peut donc pas servir de papier opaque ; c'est déjà la clé des `BLIT`.
@@ -304,6 +304,18 @@ Le noyau de `os/` suit la v0.7. Ce qui suit précise ce que le contrat ne disait
 
   En revanche, **choisir une ligne** lance le programme par `lancer()`, qui se sert du flux. Témoin, dans le même essai : le programme ne lit plus que 2 048 caractères sur 20 000. La règle d'`irx.h` suffit (« pas d'`evenement()` avec un fichier ouvert ») : le noyau n'ouvre le menu et ne lance qu'entre deux tours.
 - **Taille** (v0.7) : le noyau fait 11 287 mots, plus 11 167 mots de variables, soit 320 et 1 de plus qu'avant les menus (lignes de la carte : 117 mots ; menu de la fenêtre et « Mettre en arrière » : environ 150).
+- **Texte sur la v2** (v0.8, §10.2) :
+  - les caractères entiers dans le rectangle de dessin **se suivent toujours** : la chaîne est sur une ligne et le rectangle est d'un seul tenant. Le pilote envoie donc un seul `SET_TEXT`, avant le premier, puis un `GLYPH` par caractère. Il n'a jamais à renvoyer `SET_TEXT` ;
+  - les caractères tout à fait hors du rectangle ne sont pas envoyés. Il reste au plus deux caractères coupés, un à chaque bout, par l'ancien `BLIT`. Si la chaîne ne tient pas en hauteur dans le rectangle (y < `ky0` ou y + 16 > `ky1`), toute la chaîne passe par `BLIT` ;
+  - le rectangle de dessin est toujours dans la cible : les rectangles abîmés sont coupés à l'écran, et `gtexte()` prend la cible entière. Un caractère entier dans le rectangle l'est donc aussi dans la cible, et `GLYPH` le dessine ;
+  - `gtexte()` (le `texte()` des programmes) passe maintenant par `ktexte()`, sur les deux cartes. Sur l'ancienne carte, les caractères tout à fait hors de la cible ne sont plus envoyés (la carte les coupait déjà) : moins de mots, même image ;
+  - polices coloriées à la demande sur la v2 : dans l'essai des captures plus bas, 1 police coloriée au lieu de 3 (32 768 mots écrits par le processeur pour chacune).
+- **Retenue de `gcolorie()`** (faute d'avant la v0.8, corrigée le 22/12) :
+  - l'adresse d'un caractère dans une police était calculée sur 16 bits sans retenue vers le mot haut. Les polices 1, 3, 5 et 7 commencent à 0xA000 dans leur banque : leurs caractères 0xC0 à 0xFF (é, è, à, É…) étaient écrits 64 K mots trop bas ;
+  - pour la police 1 (blanc sur transparent), cela tombait dans les 8 192 derniers mots de l'écran B (0x1C0000-0x1C1FFF, un peu plus de 6 lignes) ; pour les polices 3, 5 et 7, sur les accents de la police d'avant. Le « é » blanc de « Carré » dans une ligne surlignée du menu du fond était donc faux sur l'étape 10 ;
+  - dans les captures plus bas, c'est la seule image de l'étape 10 que la v0.8 change : elle donne maintenant le même « é » que `GLYPH` ;
+  - `lib/dessin.c` (programmes sans le noyau) avait le même calcul, corrigé de la même façon. Ses polices sont placées où `gsurface()` en est (pas à 0x2000 ou 0xA000 comme dans le noyau) : `gencre()` les met en plus à un multiple de 8 mots. Sinon, les 8 pixels d'une ligne pouvaient sortir de la page de la fenêtre (0xE000-0xEFFF), et les derniers étaient écrits dans les registres du clavier et de la souris (0xF000-0xF005).
+- **Taille** (v0.8) : le noyau fait 11 481 mots, plus 11 167 mots de variables, soit 194 et 0 de plus qu'en v0.7. `ktexte` 184 mots au lieu de 50 ; `gset_texte` 32 et `gglyphe` 15 ; `gtexte` 29 au lieu de 49 ; `gdebut` +11 (`GFX_CAPS`) ; `gcolorie` +11 (la retenue) ; titres et menus +11.
 - **`DEMARRE.TXT`** :
   - les lignes vides et celles qui commencent par `#` sont sautées, et les espaces au bout des lignes enlevés ;
   - le fichier est lu en entier avant le premier lancement (2 048 caractères au plus) ;
@@ -405,6 +417,30 @@ Les plafonds du §7 sont tenus : 2 ms pour le pointeur seul, 16 ms pour une fen�
   - L'inverse coûte environ 85 cycles, et chaque division n'en gagne qu'environ 50. Il n'en reste que 15 à 20 cycles par sommet.
 - **Taille** : le noyau fait 10 967 mots, plus 11 166 mots de variables (`vsom` remplace `vxs`, `vys`, `vcoul` et `vok` ; `vmt` : 15 mots de plus).
 
+**Texte sur la v2, mesures** (v0.8, 22/12/2026) :
+- **Sur le Mac** (`tests/noyau/mac_essai.py`, 40 suites, rejouées dans `gfx_model` sur l'ancienne carte et dans celui de la v2) : 440 chaînes entières dans leur rectangle, 2 382 caractères.
+
+  | | Ancienne carte | v2 |
+  |---|---|---|
+  | Mots pour ces chaînes (cible et source comprises) | 21 020 | 6 722 |
+  | Mots par caractère | 8,82 | 2,82 |
+  | Mots sur les 40 suites de fenêtres, en tout | 942 500 | 847 169 |
+
+  Sur la v2, une chaîne coûte 5 + n mots, plus la cible quand elle change. Sur les 40 suites : 29 191 mots de `SET_TEXT` et `GLYPH`, 116 592 de `BLIT` en moins.
+- **Dans l'émulateur** (`im1fenetre` d'IM-1-irchystem, carte SD avec Terminal, Écho et Carré) : démarrage, Carré glissé à moitié hors de l'écran à droite, Terminal à moitié hors de l'écran à gauche, « ls » tapé, menu du fond ouvert, une de ses lignes surlignée, menu de la fenêtre de Carré. Mots envoyés à la carte, comptés dans l'émulateur de référence :
+
+  | Code | Étape 10 | v2 |
+  |---|---|---|
+  | `SET_TARGET`, `SET_SOURCE` (0x01) | 1 805 | 1 540 |
+  | `BLIT` (0x05) | 7 252 | 1 631 |
+  | `SET_TEXT` (0x0A) | — | 585 |
+  | `GLYPH` (0x0B) | — | 803 |
+  | les autres (0x02, 0x03, 0x06, 0x07) | 10 496 | 10 496 |
+  | **Total** | **19 553** | **15 055** (−23 %) |
+
+  803 caractères entiers : 803 `BLIT` (5 621 mots) et 53 `SET_SOURCE` (265 mots) deviennent 117 `SET_TEXT` et 803 `GLYPH` (1 388 mots). Cela fait 7,33 mots par caractère avant et 1,73 sur la v2, avec 6,9 caractères par chaîne en moyenne.
+- **Captures comparées au pixel près**, aux 7 étapes de cet essai : étape 10 (cœur en C et émulateur de référence), v2 sans `LINE_V` (référence), v2 avec `LINE_V` (cœur en C). Les 7 images sont les mêmes sur les quatre. Ce sont : le bureau, deux titres coupés par les bords de l'écran, le Terminal avec du texte, le menu du fond, une ligne surlignée et le menu de la fenêtre. Pour la v2 : le lanceur `build/v2_lignev/im1fenetre_v2.py` d'IM-1-irchystem.
+
 **Taille du noyau** : 8 902 mots de code, constantes et données (`0x1000`-`0x32C5`), plus 10 859 mots de variables (jusqu'à `0x5D31`). La pile a donc `0x5D31`-`0x7BFF`, soit 7 886 mots. Le départ (`crt0_noyau.s`) tient sous `0x1040`.
 
 **Vérifications faites** :
@@ -414,3 +450,4 @@ Les plafonds du §7 sont tenus : 2 ms pour le pointeur seul, 16 ms pour une fen�
   - l'écran est comparé au pixel près à la même référence à 9 étapes du scénario ;
   - la 3D avec et sans `LINE_V`.
 - **Les bancs indépendants** (`tests/os/scenarios.py`) passent tous.
+- **La v2** (v0.8) : `mac_essai.py` rejoue aussi ses 40 suites de fenêtres et de textes dans le `gfx_model` de la v2 (`outils/gfx_model.py` d'IM-1-gfx) : 40 sur 40 au pixel près. Une faute glissée exprès dans la borne des caractères entiers (`< kx1` au lieu de `<= kx1 - 8`) y fait 5 échecs. Captures de l'émulateur : plus haut.

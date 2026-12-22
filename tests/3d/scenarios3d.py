@@ -38,7 +38,8 @@ class Saute(Exception):
 
 def decoder(mots, lv=True):
     """Le journal des mots écrits dans GFX_CMD -> [(offset, code, p, args)] avec les longueurs du modèle de la carte (étape 10 : 0x1F = 2 mots)."""
-    lon = dict(G.LONGUEURS_LV if lv else G.LONGUEURS_TEX)
+    lon = dict(BA.CA.V2_LONGUEURS)                    # SET_TEXT, GLYPH, CALL, VERTEX_TEX... de la v2 (le modèle de la carte, s'il les connaît, prime)
+    lon.update(G.LONGUEURS_LV if lv else G.LONGUEURS_TEX)
     out, i, n = [], 0, len(mots)
     while i < n:
         h = mots[i]
@@ -60,10 +61,12 @@ def s16(v):
 
 
 class Essai3(S6.Essai6):
-    def __init__(self, nom, noyau, etape=10, plus=()):
+    def __init__(self, nom, noyau, etape=None, plus=()):
         S6.EXTRA_DIRS[:] = [P3.GEN]
         super().__init__(nom, noyau, ['M3D=M3D.IRX'] + ['%s=%s.IRX' % (p.capitalize(), p) for p in plus], ['M3D.IRX'] + ['%s.IRX' % p for p in plus], etape=etape)
-        self.lv = etape >= 10
+        self.carte = self.banc.carte                 # la carte émulée (IM1_CARTE, ou 9 / 10 si le scénario l'exige)
+        self.lv = self.carte.ligne_v
+        self.v2 = self.carte.v2
 
     def demarrer3(self):
         ok = self.boot(1, 20)
@@ -177,7 +180,7 @@ def S70_math_im1(noyau):
     return e
 
 
-def S71_cube_8_angles(noyau, etape=10):
+def S71_cube_8_angles(noyau, etape=None):
     """Un cube vu sous 8 angles, caméra immobile : commandes envoyées à la carte (SET_VIEW, SET_MATRIX, VERTEX, LINE_V) et image à l'écran (rapport 07 §1, §4)."""
     e = Essai3('S71', noyau, etape)
     if not e.demarrer3():
@@ -229,7 +232,7 @@ def S71_cube_8_angles(noyau, etape=10):
             e.ok('%s : carte sans LINE_V : aucun mot 0x1F, 12 lignes tracées par LINE (repli du noyau) ou par la carte' % tag, not lv and len(ln) + len(vt) > 0, '%d LINE %d LINE_V' % (len(ln), len(lv)))
         pc = pts_cube(k)
         segs = [(pc[a][0], pc[a][1], pc[b][0], pc[b][1]) for a, b in (tuple(sorted(x)) for x in aretes)]
-        comparer_traces(e, tag + ' : écran', zone, segs, os.path.join(SORTIE, 'S71_%d_%d' % (etape, k)))
+        comparer_traces(e, tag + ' : écran', zone, segs, os.path.join(SORTIE, 'S71_%s_%d' % (e.carte.nom, k)))
     e.images_cube = images
     return e
 
@@ -337,7 +340,7 @@ LX, LY = 45, 62
 
 
 class EssaiLune(S6.Essai6):
-    def __init__(self, nom, noyau, avec=(), etape=10):
+    def __init__(self, nom, noyau, avec=(), etape=None):
         """`avec` : noms d'autres programmes (VAGUE) lancés AVANT Lune, donc derrière elle (Lune, la dernière, est devant et active)."""
         S6.EXTRA_DIRS[:] = [P3.GEN]
         progs = [p.capitalize() + '=' + p + '.IRX' for p in avec] + ['Lune=LUNE.IRX']
@@ -1021,6 +1024,8 @@ def main():
         return 0
     if not a.noyau or not os.path.exists(a.noyau):
         print('il faut --noyau IRCHYS.IMX')
+        return 2
+    if not BA.CA.principal_verifie():                       # IM1_CARTE=v2 / v2lv : outils v2 absents -> on le dit et on s'arrête
         return 2
     os.makedirs(SORTIE, exist_ok=True)
     S6.CFG.update(apps=a.apps, faux_lune=a.faux_lune)

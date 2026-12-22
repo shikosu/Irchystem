@@ -11,6 +11,8 @@ sys.dont_write_bytecode = True
 RACINE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 IM1 = os.environ.get('IM1_DIR', os.path.join(RACINE, 'build', 'im1k'))
 sys.path.insert(0, os.path.join(IM1, 'outils'))
+sys.path.insert(0, os.path.join(RACINE, 'tests', 'os'))
+import carte as CA                                # IM1_CARTE : la carte émulée (défaut : étape 10)
 import im1emu, im1rapide, gfx_card
 from fs_test_util import load_card, dump_card
 
@@ -42,10 +44,11 @@ class Mesure:
 
 
 class Machine:
-    def __init__(self, img, moniteur=None, etape=10, lancer=True):
+    def __init__(self, img, moniteur=None, etape=None, lancer=True):
         self.img = img
         self.sd = im1emu.SDCard(load_card(img))
-        self.gfx = im1rapide.GfxCardRapide(etape=etape, p720=True)
+        self.carte = CA.spec(etape)                  # None : IM1_CARTE ; 9 ou 10 : ce que le banc exige
+        self.gfx = CA.fabriquer(im1rapide.GfxCardRapide, etape, p720=True)
         self.mesure = Mesure(self.gfx)
         mon = moniteur or os.path.join(IM1, 'monitor_uart.hex')
         self.s = im1rapide.SessionRapide(mon, self.sd, gfx=self.gfx, timing='nouveau')

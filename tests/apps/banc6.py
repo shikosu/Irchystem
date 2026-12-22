@@ -17,7 +17,7 @@ BUILD = SD.BUILD
 
 
 class Banc6(BA.Banc):
-    def __init__(self, noyau_imx, apps, demarre, nom='banc6', extra=None, supprimes=(), sans_invite=False, monitor=None, avant_extra=None, etape=10):
+    def __init__(self, noyau_imx, apps, demarre, nom='banc6', extra=None, supprimes=(), sans_invite=False, monitor=None, avant_extra=None, etape=None):
         """apps : {nom 8.3 : chemin} (fichiers ajoutés dans l'ordre) ; extra : [(nom, octets)] ajoutés APRÈS les apps (ordre = ordre dans le répertoire) ;
         supprimes : noms créés puis effacés ; sans_invite : ne pas attendre l'invite du moniteur (démarrage automatique) ; demarre : lignes de DEMARRE.TXT
         (None : pas de fichier)."""
@@ -41,7 +41,8 @@ class Banc6(BA.Banc):
         fat_img.save(fs, img)
         self.attendu_dossier = SD.attendu(img)
         self.card = SDCard.from_image(img)
-        self.gfx = GfxCardRapide(etape=etape)
+        self.carte = BA.CA.spec(etape)               # None : IM1_CARTE (défaut : étape 10)
+        self.gfx = BA.CA.fabriquer(GfxCardRapide, etape)
         hexp = monitor or os.path.join(BA.IM1, 'monitor_uart.hex')
         if sans_invite:
             s = SessionRapide.__new__(SessionRapide)           # SessionRapide.__init__ attend l'invite : ici on veut voir ce que fait le moniteur seul

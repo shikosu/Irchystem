@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """banc.py : le banc d'essai d'Irchystem dans l'émulateur rapide d'IM-1 (rapport 05 §12) : carte SD en image FAT32 (IRCHYS.IMX, DEMARRE.TXT, les .IRX),
-vrai moniteur (« RUN IRCHYS.IMX »), nouveau cœur avec caches et exécution depuis la SDRAM, carte graphique de l'étape 10 (GfxCardRapide).
+vrai moniteur (« RUN IRCHYS.IMX »), nouveau cœur avec caches et exécution depuis la SDRAM, carte graphique émulée choisie par IM1_CARTE (défaut : l'étape 10, GfxCardRapide).
 Le banc tourne image par image (420 000 cycles) et sait : bouger la souris, appuyer, taper une touche, prendre l'écran, lire l'UART.
 Il ne lit RIEN du noyau : seulement ce que le contrat promet (UART, écran, SD)."""
 import os
@@ -8,10 +8,11 @@ import re
 import sys
 
 ICI = os.path.dirname(os.path.abspath(__file__))
-OUTILS = '/Users/shikosu/Documents/IM-1-irchystem/outils'
-IM1 = '/Users/shikosu/Documents/IM-1-irchystem'
-sys.path.insert(0, OUTILS)
 sys.path.insert(0, ICI)
+import carte as CA                                   # noqa: E402  (IM1_CARTE : la carte émulée ; IM1_DIR : les outils)
+OUTILS = CA.dossier_outils()
+IM1 = CA.dossier_im1()
+sys.path.insert(0, OUTILS)
 os.environ['PATH'] = '/opt/homebrew/sbin:/opt/homebrew/bin:' + os.environ.get('PATH', '')
 import numpy as np                                   # noqa: E402
 import fat_img                                       # noqa: E402
@@ -56,7 +57,7 @@ def hid_lettre(c):
 
 
 class Banc:
-    def __init__(self, noyau_imx, fichiers, demarre=None, nom='banc'):
+    def __init__(self, noyau_imx, fichiers, demarre=None, nom='banc', etape=None):
         """noyau_imx : chemin de IRCHYS.IMX ; fichiers : {nom 8.3 : chemin} (les .IRX) ; demarre : liste de lignes de DEMARRE.TXT (None : pas de fichier)."""
         os.makedirs(BUILD, exist_ok=True)
         img = self.img = os.path.join(BUILD, nom + '.img')
@@ -69,7 +70,8 @@ class Banc:
             fs.put(n, open(p, 'rb').read())
         fat_img.save(fs, img)
         self.card = SDCard.from_image(img)
-        self.gfx = GfxCardRapide(etape=10)
+        self.carte = CA.spec(etape)                  # None : celle de IM1_CARTE (défaut : l'étape 10) ; 9 ou 10 : ce que le banc exige
+        self.gfx = CA.fabriquer(GfxCardRapide, etape)
         self.s = SessionRapide(os.path.join(IM1, 'monitor_uart.hex'), self.card, gfx=self.gfx, timing='nouveau')
         self.cpu = self.s.cpu
         self.cpu.sd_timing = True

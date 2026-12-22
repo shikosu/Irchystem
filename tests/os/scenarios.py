@@ -63,6 +63,11 @@ class Essai:
         self.notes.append(texte)
         print('   NOTE  ' + texte)
 
+    def saute(self, texte):
+        """Une vérification qui ne s'applique pas à la carte émulée (ex. : propre à la v2 sur l'étape 10) : notée « SAUTÉ », ni OK ni ECHEC."""
+        self.notes.append('SAUTÉ : ' + texte)
+        print('   SAUTÉ ' + texte)
+
     # ---- l'UART ----
     def msgs(self, prog=None, depuis=0):
         m = self.banc.messages()[depuis:]
@@ -1181,7 +1186,7 @@ def S14_banques(noyau):
     ms = e.msgs('INFO')
     v = {x[1]: int(x[2]) for x in ms if len(x) == 3 and x[1] in ('V', 'L', 'H', 'C')}
     e.ok('version() >= 0x0501 (0x0501 au contrat 05, 0x0601 au 06, 0x0701 au 07), ecran_large() = 1280, ecran_haut() = 720', (v.get('V') or 0) in (0x0501, 0x0601, 0x0701) and v.get('L') == 1280 and v.get('H') == 720, str(v))
-    e.ok('carte() : bit 0 (LINE_V) à 1 avec la carte de l\'étape 10', v.get('C', 0) & 1 == 1, str(v))
+    e.ok('carte() : bit 0 (LINE_V) et bit 1 (v2) comme la carte émulée (%s)' % e.banc.carte, v.get('C') == e.banc.carte.code, str(v))
     return e
 
 
@@ -2043,17 +2048,251 @@ def S23b_fond_16(noyau):
     return e
 
 
+# ======================================================================================================
+#  v0.8 : la carte (carte()) et le texte de la v2 (contrat 05 §10.1, §10.2, §12 point 5)
+# ======================================================================================================
+CA = BA.CA
+
+
+def journal_texte(e, depuis=0):
+    """Les chaînes de texte écrites dans GFX_CMD depuis le mot `depuis` du journal (CA.runs_texte)."""
+    return CA.runs_texte(CA.decoder(list(e.banc.gfx.cmd_log)[depuis:]))
+
+
+def mots_attendus(e, n):
+    """Coût en mots d'une chaîne de n caractères entiers : 5 + n sur la v2, 7 n avec l'ancien chemin (§10.2)."""
+    return 5 + n if e.banc.carte.v2 else 7 * n
+
+
+def verifier_chaines(e, texte, runs, motif, n_att, titre_x=None, y=None):
+    """Parmi `runs`, toutes les chaînes qui valent `motif` (à la position y si donnée) : au moins une, toutes écrites comme la carte le veut et au bon prix."""
+    r = [x for x in runs if x['texte'] == motif and (y is None or x['y'] == y)]
+    v2 = e.banc.carte.v2
+    e.ok('%s : « %s » est écrit dans GFX_CMD (%d fois)' % (texte, motif, len(r)), len(r) >= 1, str([(x['x'], x['y'], x['n']) for x in runs][:12]))
+    e.ok('%s : chaque écriture de « %s » (%d caractères entiers) coûte %d mots (%s)' % (texte, motif, n_att, mots_attendus(e, n_att), 'SET_TEXT + GLYPH : 5 + n' if v2 else 'un BLIT de 7 mots par caractère'),
+         bool(r) and all(x['v2'] == v2 and x['n'] == n_att and x['mots'] == mots_attendus(e, n_att) for x in r), str([(x['v2'], x['n'], x['mots']) for x in r]))
+    return r
+
+
+def S24a_carte_registre(noyau):
+    """§10.1 : carte() vaut 0 (étape 9), 1 (étape 10), 2 (v2), 3 (v2 avec LINE_V) selon la carte émulée ; bit 0 = LINE_V, bit 1 = v2."""
+    e = Essai('S24a_carte', noyau, ['INFO.IRX'])
+    if not e.demarrer(1):
+        return e
+    e.banc.images(10)
+    c = e.banc.carte
+    v = {x[1]: int(x[2]) for x in e.msgs('INFO') if len(x) == 3 and x[1] in ('V', 'L', 'H', 'C')}
+    e.note('carte émulée : %s' % c)
+    e.ok('§10.1 : carte() = %d avec la carte « %s »' % (c.code, c.nom), v.get('C') == c.code, str(v))
+    e.ok('§10.1 : bit 0 de carte() (LINE_V) = %d' % c.ligne_v, (v.get('C', -1) & 1) == int(c.ligne_v), str(v))
+    e.ok('§10.1 : bit 1 de carte() (v2) = %d' % c.v2, (v.get('C', -1) >> 1 & 1) == int(c.v2), str(v))
+    e.ok('l\'écran est de 1280 x 720 sur toutes les cartes', v.get('L') == 1280 and v.get('H') == 720, str(v))
+    return e
+
+
+def S24b_titre_mots(noyau):
+    """§10.2 : un titre de n caractères entiers coûte 5 + n mots (SET_TEXT + n GLYPH) sur la v2, 7 n avant (un BLIT par caractère) ; même chose pour le texte des programmes ;
+    papier TRANSPARENT = p0 de SET_TEXT à 1."""
+    e = Essai('S24b_titre_mots', noyau, ['ECHO.IRX'])
+    if not e.demarrer(1):
+        return e
+    a = e.ajouter('ECHO')
+    e.banc.images(4)
+    W, _ = a.cadre
+    v2 = e.banc.carte.v2
+    runs = journal_texte(e)
+    ty = a.y + 3                                                 # le titre est écrit à 3 pixels sous le haut du cadre
+    r = verifier_chaines(e, '§10.2 titre « Echo » (fenêtre active)', runs, 'Echo', 4, y=ty)
+    x0 = a.x + (W - 8 * 4) // 2
+    e.ok('le titre est centré : première écriture en x = %d (cadre de %d)' % (x0, W), bool(r) and min(x['x'] for x in r) == x0, str([x['x'] for x in r]))
+    e.ok('titre en gras (fenêtre active) : deux écritures décalées d\'un pixel (x et x + 1)', {x['x'] for x in r} >= {x0, x0 + 1}, str(sorted({x['x'] for x in r})))
+    # le contenu : « Fenetre 0 » papier TRANSPARENT (9 caractères), « AaBb 123 » BLANC sur NOIR0 (8 caractères)
+    r1 = verifier_chaines(e, '§10.2 texte() d\'un programme, papier TRANSPARENT', runs, 'Fenetre 0', 9, y=70)
+    r2 = verifier_chaines(e, '§10.2 texte() d\'un programme, papier opaque', runs, 'AaBb 123', 8, y=90)
+    if v2:
+        e.ok('§10.2 SET_TEXT : p0 = 1 quand le papier est TRANSPARENT, encre NOIR0', bool(r1) and all(x['papier_transparent'] and x['encre'] == P.NOIR0 for x in r1), str(r1[:1]))
+        e.ok('§10.2 SET_TEXT : p0 = 0, encre BLANC, papier NOIR0 quand le papier est opaque', bool(r2) and all(not x['papier_transparent'] and x['encre'] == P.BLANC and x['papier'] == P.NOIR0 for x in r2), str(r2[:1]))
+        e.ok('§10.2 SET_TEXT du titre : encre NOIR, papier transparent', bool(r) and all(x['papier_transparent'] for x in r), str(r[:1]))
+    else:
+        e.saute('SET_TEXT (p0, encre, papier) : propre à la v2 (carte émulée : %s)' % e.banc.carte)
+    # un titre plus long : « Autre titre » (11 caractères)
+    m = len(e.banc.gfx.cmd_log)
+    e.banc.touche(BA.hid_lettre('t'))
+    e.banc.images(6)
+    a.titre = 'Autre titre'
+    e.comparer('titre(f, "Autre titre")')
+    runs = journal_texte(e, m)
+    verifier_chaines(e, '§10.2 titre « Autre titre »', runs, 'Autre titre', 11, y=ty)
+    return e
+
+
+def aller_bord_droit(e, a, v, car=1):
+    """Tire la fenêtre `a` (seule, ou devant) pour que le bord droit de l'écran (x = 1280) coupe le caractère n° `car` du titre : v pixels de ce caractère restent visibles."""
+    W, _ = a.cadre
+    s = (W - 8 * len(a.titre)) // 2
+    cible = 1280 - v - s - 8 * car
+    if a.x + 56 < 20:                                        # le point de saisie habituel serait hors de l'écran : on ramène d'abord la fenêtre vers le milieu
+        e.glisser(a.x + W - 58, a.y + 11, 300 - a.x, 0, pas_max=60)
+        e.relacher()
+        a.x = 300
+    px, py = a.point_barre()
+    e.glisser(px, py, cible - a.x, 0, pas_max=60)
+    e.relacher()
+    a.x = cible
+
+
+def aller_bord_gauche(e, a, v, car=1):
+    """Tire `a` pour que le bord gauche (x = 0) coupe le caractère n° `car` du titre : v pixels de ce caractère sont cachés à gauche."""
+    W, _ = a.cadre
+    s = (W - 8 * len(a.titre)) // 2
+    cible = -v - s - 8 * car
+    px, py = a.x + W - 58, a.y + 11                          # on saisit la barre loin à droite : le pointeur ne peut pas aller sous 0
+    e.glisser(px, py, cible - a.x, 0, pas_max=60)
+    e.relacher()
+    a.x = cible
+
+
+def S24c_coupe_bord(noyau):
+    """§10.2 : un caractère du titre coupé par un bord de l'écran est coupé au même pixel qu'avant (écran = modèle, pixel pour pixel)."""
+    e = Essai('S24c_coupe_bord', noyau, ['ECHO.IRX'])
+    if not e.demarrer(1):
+        return e
+    a = e.ajouter('ECHO')
+    e.banc.images(4)
+    for v in (1, 4, 7, 3):
+        aller_bord_gauche(e, a, v)
+        e.comparer('titre « Echo » : le bord gauche de l\'écran cache %d pixel(s) du « c »' % v)
+    for v in (1, 4, 7, 5):
+        aller_bord_droit(e, a, v)
+        e.comparer('titre « Echo » : le bord droit de l\'écran ne laisse voir que %d pixel(s) du « c »' % v)
+    m = len(e.banc.gfx.cmd_log)
+    aller_bord_droit(e, a, 3)
+    e.banc.images(4)
+    e.comparer('titre « Echo » : 3 pixels du « c » visibles (journal relevé)')
+    runs = journal_texte(e, m)
+    if e.banc.carte.v2:
+        ty = a.y + 3
+        e.ok('§10.2 (v2) : le « E » entier part en SET_TEXT + GLYPH, le « c » coupé par le bord part par l\'ancien chemin (BLIT depuis une police coloriée)',
+             any(x['v2'] and x['texte'] == 'E' for x in runs) and any((not x['v2']) and x['y'] == ty and x['texte'].startswith('c') for x in runs), str(runs[:6]))
+    else:
+        e.saute('« c » coupé par BLIT, « E » par GLYPH : propre à la v2 (carte émulée : %s)' % e.banc.carte)
+    aller_bord_droit(e, a, 0, 2)                              # le « h » commence juste au bord : le « c » est entier, rien du « h » ni du « o »
+    e.comparer('titre « Echo » : le « c » est entier, le « h » commence au bord droit de l\'écran')
+    aller_bord_droit(e, a, 11, 1)                            # le « c » est entier (de 1269 à 1276), 3 pixels du « h » restent visibles
+    e.comparer('titre « Echo » : le « c » est entier, 3 pixels du « h » visibles')
+    return e
+
+
+def S24d_coupe_fenetre(noyau):
+    """§10.2 : un caractère du titre d'une fenêtre coupé par une fenêtre qui passe devant (rectangle de dessin du noyau) est coupé au même pixel qu'avant."""
+    e = Essai('S24d_coupe_fenetre', noyau, ['ECHO.IRX', 'ECHO2.IRX'])
+    if not e.demarrer(2):
+        return e
+    a, b = e.ajouter('ECHO'), e.ajouter('ECHO2')
+    e.banc.images(4)
+    Wa, _ = a.cadre
+    Wb, _ = b.cadre
+    cx = a.x + (Wa - 8 * len(a.titre)) // 2 + 8                 # début du « c » du titre de ECHO
+    e.comparer('départ : ECHO derrière ECHO2')
+    for v in (1, 4, 7, 6):                                       # le bord GAUCHE de ECHO2 coupe le « c » : v pixels du « c » restent visibles à gauche
+        cible = cx + v
+        px, py = b.x + 120, b.y + 11
+        e.glisser(px, py, cible - b.x, 30 - b.y, pas_max=60)
+        e.relacher()
+        b.x, b.y = cible, 30
+        e.comparer('titre de ECHO coupé par le bord gauche de ECHO2 : %d pixel(s) du « c » visibles' % v)
+    for v in (1, 4, 7, 2):                                       # le bord DROIT de ECHO2 coupe le « c » : v pixels du « c » cachés à gauche
+        cible = cx + v - Wb
+        px, py = b.x + 120, b.y + 11
+        e.glisser(px, py, cible - b.x, 0, pas_max=60)
+        e.relacher()
+        b.x = cible
+        e.comparer('titre de ECHO coupé par le bord droit de ECHO2 : %d pixel(s) du « c » cachés' % v)
+    # le bord HAUT ou BAS d'une fenêtre devant coupe le titre dans sa hauteur : ECHO2 en dessous du haut du titre (y = 43 + 5)
+    for yb in (46, 50, 54):
+        px, py = b.x + 120, b.y + 11
+        e.glisser(px, py, 0, yb - b.y, pas_max=60)
+        e.relacher()
+        b.y = yb
+        e.comparer('titre de ECHO coupé en hauteur par le haut de ECHO2 (y = %d, titre de 43 à 58)' % yb)
+    return e
+
+
+def zone_polices(e):
+    """(mots non nuls dans les 8 polices coloriées de la SDRAM de la carte, 0x1C2000 + 8 x 0x8000 mots ; SET_TARGET du journal vers cette zone)."""
+    g = e.banc.gfx
+    z = np.array(g.sdram_read(0x1C2000, 8 * 0x8000), dtype=np.uint16)
+    cm = CA.decoder(list(g.cmd_log))
+    st = [c for c in cm if c[1] == 0x01 and len(c[3]) >= 2 and 0x1C2000 <= (c[3][0] << 16 | c[3][1]) < 0x1C2000 + 8 * 0x8000]
+    return int(np.count_nonzero(z)), st
+
+
+def S24e_polices_depart(noyau):
+    """§10.2 : sur la v2 les polices coloriées (0x1C2000...) ne sont pas faites au départ ; chacune l'est au premier caractère coupé qui en a besoin. Sur l'ancienne carte : faites au départ."""
+    e = Essai('S24e_polices', noyau, ['ECHO.IRX'])
+    if not e.demarrer(1):
+        return e
+    a = e.ajouter('ECHO')
+    e.banc.images(6)
+    nz, st = zone_polices(e)
+    v2 = e.banc.carte.v2
+    e.note('au départ : %d mots non nuls dans la zone des polices coloriées (0x1C2000, 8 x 0x8000 mots) ; %d SET_TARGET vers cette zone' % (nz, len(st)))
+    if v2:
+        e.ok('§10.2 (v2) : rien n\'est écrit dans la SDRAM de la carte à partir de 0x1C2000 avant le premier caractère coupé', nz == 0, '%d mots non nuls' % nz)
+        e.ok('§10.2 (v2) : aucun SET_TARGET vers la zone des polices coloriées avant le premier caractère coupé', not st, str(st[:3]))
+        e.comparer('fenêtre ECHO sans police coloriée : le titre et le texte du programme sont entiers et corrects')
+        aller_bord_droit(e, a, 3)                                  # un « c » coupé
+        e.banc.images(4)
+        e.comparer('un caractère du titre coupé par le bord de l\'écran')
+        nz2, st2 = zone_polices(e)
+        e.ok('§10.2 (v2) : une police coloriée est faite au premier caractère coupé (SDRAM écrite à partir de 0x1C2000)', nz2 > 0, '%d mots non nuls' % nz2)
+        e.ok('§10.2 (v2) : et le journal montre un SET_TARGET vers cette zone', len(st2) > 0, str(st2[:3]))
+    else:
+        e.ok('§10.2 (ancienne carte) : les polices coloriées sont faites au départ (SDRAM écrite à partir de 0x1C2000)', nz > 0, '%d mots non nuls' % nz)
+        e.ok('§10.2 (ancienne carte) : le journal montre un SET_TARGET vers cette zone (police source des BLIT de texte)', len(st) > 0, '')
+        e.saute('« aucune police coloriée au départ » : propre à la v2 (carte émulée : %s)' % e.banc.carte)
+    return e
+
+
+def S24f_encre_transparente(noyau):
+    """§10.2 : encre TRANSPARENT = ancien chemin pour toute la chaîne (7 mots par caractère, aucun SET_TEXT d'encre TRANSPARENT) ; l'image est celle de l'ancien chemin, y compris les
+    caractères coupés par le bord de la zone utile (à droite, en bas) et les papiers opaque / transparent."""
+    e = Essai('S24f_encre', noyau, ['ENCRE.IRX'], programmes=('ENCRE',))
+    if not e.demarrer(1):
+        return e
+    a = e.ajouter('ENCRE')
+    e.banc.images(6)
+    e.comparer('encre TRANSPARENT (papier blanc, papier transparent), caractères coupés par la zone utile : écran = modèle')
+    runs = journal_texte(e)
+    r = [x for x in runs if x['texte'] == 'Encre transp']
+    e.ok('encre TRANSPARENT : la chaîne « Encre transp » est écrite dans GFX_CMD', len(r) >= 1, str(runs[:6]))
+    e.ok('encre TRANSPARENT : ancien chemin pour toute la chaîne, 12 BLIT de 7 mots = 84 mots (pas de SET_TEXT)', bool(r) and all(not x['v2'] and x['mots'] == 84 for x in r), str(r[:2]))
+    e.ok('aucun SET_TEXT d\'encre TRANSPARENT (0xF81F) : GLYPH peindrait le magenta', not [x for x in runs if x['v2'] and x['encre'] == P.TRANSP], str([x for x in runs if x['v2'] and x['encre'] == P.TRANSP][:2]))
+    r = [x for x in runs if x['texte'] == 'Noir/blanc']
+    verifier_chaines(e, 'papier BLANC opaque, encre NOIR0', runs, 'Noir/blanc', 10, y=52)
+    verifier_chaines(e, 'papier TRANSPARENT, encre NOIR0', runs, 'Papier transp', 13, y=96)
+    verifier_chaines(e, 'encre BLANC, papier NOIR0', runs, 'Blanc/noir', 10, y=74)
+    if e.banc.carte.v2:
+        # la chaîne « COUPE » dont le dernier caractère entier est le 3e : « COU » (x = 90) est entière, « COUPE » (x = 180) est coupée : mélange GLYPH et ancien chemin
+        e.ok('§10.2 : « COU » (entière) passe par SET_TEXT + 3 GLYPH = 8 mots', any(x['v2'] and x['texte'] == 'COU' and x['mots'] == 8 for x in runs), str([x for x in runs if 'COU' in x['texte']][:4]))
+    else:
+        e.saute('« COU » en SET_TEXT + GLYPH : propre à la v2 (carte émulée : %s)' % e.banc.carte)
+    return e
+
+
 SCENARIOS = [S01_demarrage, S02_pointeur, S03_clic_active, S04_deplacer, S05_empiler, S06_fermer_menu, S07_menu_fond, S07b_menu_25_lignes, S08_deux_animes,
              S09_souris_evenements, S10_clavier, S11_effets_programme, S12_quitter_programme, S13a_file_12, S13b_file_pleine, S13c_bouge_17,
              S13d_bouge_limite, S13e_image_unique, S14_banques, S15_lenteur, S16_places, S17_quitter_irchystem, S17b_quitter_sourd, S18_cascade_apres_fermeture,
              S19_titre_et_bourrage, S20_papier, S21_releve_unique,
              S22a_menu_ouvre, S22b_fermer_clic, S22c_fermer_glisse, S22d_arriere_clic, S22e_arriere_glisse, S22f_arriere_seule, S22g_sans_rien, S22l_clic_autre_fenetre, S22h_evenements,
-             S22i_exclusifs, S22j_bord, S22k_fermee_par_son_programme, S23a_fond_irx, S23b_fond_16]
+             S22i_exclusifs, S22j_bord, S22k_fermee_par_son_programme, S23a_fond_irx, S23b_fond_16,
+             S24a_carte_registre, S24b_titre_mots, S24c_coupe_bord, S24d_coupe_fenetre, S24e_polices_depart, S24f_encre_transparente]
 NOMS = ['S01_demarrage', 'S02_pointeur', 'S03_clic_active', 'S04_deplacer', 'S05_empiler', 'S06_fermer_menu', 'S07_menu_fond', 'S07b_menu_25', 'S08_deux_animes',
         'S09_souris_evenements', 'S10_clavier', 'S11_effets_programme', 'S12_quitter_programme', 'S13a_file_12', 'S13b_file_pleine', 'S13c_bouge_17', 'S13d_bouge_limite', 'S13e_image_unique', 'S14_banques',
         'S15_lenteur', 'S16_places', 'S17_quitter_irchystem', 'S17b_quitter_sourd', 'S18_cascade', 'S19_titre_bourrage', 'S20_papier', 'S21_releve_unique',
         'S22a_menu_ouvre', 'S22b_fermer_clic', 'S22c_fermer_glisse', 'S22d_arriere_clic', 'S22e_arriere_glisse', 'S22f_arriere_seule', 'S22g_sans_rien', 'S22l_clic_autre_fenetre', 'S22h_evenements',
-        'S22i_exclusifs', 'S22j_bord', 'S22k_fermee_par_son_programme', 'S23a_fond_irx', 'S23b_fond_16']
+        'S22i_exclusifs', 'S22j_bord', 'S22k_fermee_par_son_programme', 'S23a_fond_irx', 'S23b_fond_16',
+        'S24a_carte_registre', 'S24b_titre_mots', 'S24c_coupe_bord', 'S24d_coupe_fenetre', 'S24e_polices_depart', 'S24f_encre_transparente']
 
 
 def main():
@@ -2067,6 +2306,8 @@ def main():
         return 0
     if not a.noyau or not os.path.exists(a.noyau):
         print('il faut --noyau IRCHYS.IMX (os/faire.sh le fabrique)')
+        return 2
+    if not BA.CA.principal_verifie():                       # IM1_CARTE=v2 / v2lv : outils v2 absents -> on le dit et on s'arrête
         return 2
     os.makedirs(SORTIE, exist_ok=True)
     P.tout_compiler()

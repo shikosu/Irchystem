@@ -109,14 +109,37 @@ void kblit(int cle, int sx, int sy, int l, int h, int x, int y) {   /* la source
     if (x < x1 && y < y1) gblit(cle, sx, sy, x1 - x, y1 - y, x, y);
 }
 
-void ktexte(int x, int y, char *s, int n, struct surface *pol) {   /* n caractères au plus, sur fond transparent */
-    int c;
-    gsource(pol);
-    gcle(CLE);
-    while (n-- > 0 && (c = *s++ & 255)) {
-        kblit(1, (c & 15) << 3, c & 0xF0, 8, 16, x, y);
-        x += 8;
+/* Texte (n caractères au plus) coupé au rectangle de dessin ; papier CLE = transparent. Ancienne carte : un BLIT par
+   caractère depuis une police coloriée. v2 (§10.2) : SET_TEXT et GLYPH pour les caractères entiers dans le rectangle, BLIT
+   (coupé par kblit) pour les autres, la police n'étant coloriée qu'à ce moment ; même image au pixel près. */
+void ktexte(int x, int y, char *s, int n, int encre, int papier) {
+    int c, i, ax, ay, k, a, b;
+    ax = x + ox; ay = y + oy;      /* dans la cible */
+    a = b = 0;
+    if (gcarte & 2 && encre != CLE && ay >= ky0 && ay <= ky1 - 16) {    /* v2 : les caractères entiers, qui se suivent */
+        for (a = 0; a < n && s[a] & 255 && ax + 8 * a < kx0; a++) ;
+        for (b = a; b < n && s[b] & 255 && ax + 8 * b <= kx1 - 8; b++) {
+            if (b == a) gset_texte(ax + 8 * a, ay, encre, papier);
+            gglyphe(s[b] & 255);
+        }
     }
+    k = papier == CLE;
+    for (i = 0; i < n && (c = s[i] & 255); i++) {
+        if ((i < a || i >= b) && ax < kx1 && ax > kx0 - 8 && ay < ky1 && ay > ky0 - 16) {   /* coupé : l'ancien BLIT */
+            gsource(gpolice(encre, papier));
+            if (k) gcle(CLE);
+            kblit(k, (c & 15) << 3, c & 0xF0, 8, 16, x, y);
+        }
+        x += 8;
+        ax += 8;
+    }
+}
+
+void gtexte(int x, int y, char *s, int encre, int papier) {    /* texte() des programmes : dans toute la cible */
+    kx0 = ky0 = ox = oy = 0;
+    kx1 = gc_w;
+    ky1 = gc_ht;
+    ktexte(x, y, s, 32767, encre, papier);
 }
 
 /* Comme krect, sans la zone utile (zx0, zy0) - (zx1, zy1) que la copie de la surface recouvrira :
@@ -166,8 +189,8 @@ void dessine_fen(struct fen *w) {
             n = W < 36 ? 0 : (W - 36) >> 3;
             x = 23;
         }
-        ktexte(x, 3, w->titre, n, gpol);
-        if (w == fens + active) ktexte(x + 1, 3, w->titre, n, gpol);   /* gras : deux copies */
+        ktexte(x, 3, w->titre, n, 0, CLE);
+        if (w == fens + active) ktexte(x + 1, 3, w->titre, n, 0, CLE);   /* gras : deux copies */
         khors(BORD - 1, BARRE - 1, w->w + 2, w->h + 2, 0);
     }
     gsource(&w->s);
@@ -214,8 +237,8 @@ void dessine_menu(void) {
     for (i = 0; i < mnb; i++) {
         if (i == mchoix) {
             krect(4, 4 + MLIGNE * i, ml - 8, MLIGNE, SOMBRE_);
-            ktexte(8, 5 + MLIGNE * i, mtextes[i], NOMMENU, gpol + 1);
-        } else ktexte(8, 5 + MLIGNE * i, mtextes[i], NOMMENU, gpol);
+            ktexte(8, 5 + MLIGNE * i, mtextes[i], NOMMENU, 0xFFFF, CLE);
+        } else ktexte(8, 5 + MLIGNE * i, mtextes[i], NOMMENU, 0, CLE);
     }
 }
 

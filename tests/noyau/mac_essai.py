@@ -12,8 +12,12 @@ lui-même (classe Menu, d'après l'aspect du menu de fenetres.c que le contrat f
 Puis les files d'événements : des suites au hasard de poste/prendre (avec des rafales qui remplissent les files), contre
 un modèle des règles du §8 (v0.2) écrit ici d'après le contrat : chaque événement rendu doit être celui du modèle.
 
+Fenêtres et textes sont essayés deux fois : comme sur l'ancienne carte (un BLIT par caractère), puis comme sur la carte v2
+(rapport 05 v0.8 §10.2 : SET_TEXT et GLYPH, BLIT pour les caractères coupés), rejouée dans le modèle v2 d'IM-1-gfx
+(outils/gfx_model.py, Moteur(v2=True)) : l'image doit être la même, au pixel près, que celle de bureau.py.
+
 Lancer :  PYTHONDONTWRITEBYTECODE=1 ../IM-1/.venv/bin/python tests/noyau/mac_essai.py [graine] [suites]"""
-import os, random, subprocess, sys
+import importlib.util, os, random, subprocess, sys
 sys.dont_write_bytecode = True
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ICI)
@@ -22,6 +26,17 @@ from scenarios import Bureau, reference, png565, BARRE, BORD, RACINE, B, bureau
 import gfx_model as gm
 
 PROG = os.path.join(B, 'mac_essai')
+GFX_V2 = '/Users/shikosu/Documents/IM-1-gfx/outils/gfx_model.py'    # le modèle de la carte v2 (lu seulement)
+_gm2 = None
+
+
+def modele_v2():
+    global _gm2
+    if _gm2 is None:
+        spec = importlib.util.spec_from_file_location('gfx_model_v2', GFX_V2)
+        _gm2 = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_gm2)
+    return _gm2
 POLICE = gm.load_font(os.path.join(RACINE, 'build', 'im1k', 'font_ref.hex'))
 CURSEUR = ['X           ', 'XX          ', 'X.X         ', 'X..X        ', 'X...X       ', 'X....X      ', 'X.....X     ',
            'X......X    ', 'X.......X   ', 'X........X  ', 'X.....XXXXX ', 'X..X..X     ', 'X.X X..X    ', 'XX  X..X    ',
@@ -45,12 +60,15 @@ def construit():
 
 
 class Rejoue:
-    """Le journal du noyau dans gfx_model : l'écran affiché après chaque image."""
+    """Le journal du noyau dans gfx_model (v2 : celui d'IM-1-gfx) : l'écran affiché après chaque image ; mots[code] : les mots
+    envoyés, par code de commande ; texte : les mots de chaque texte() (entre les lignes T et t du journal)."""
 
-    def __init__(self):
+    def __init__(self, v2=False):
         self.mem = np.zeros(1 << 22, dtype=np.uint16)
-        self.m = gm.Moteur(self.mem)
+        self.m = modele_v2().Moteur(self.mem, v2=True) if v2 else gm.Moteur(self.mem)
         self.vue = 0
+        self.mots = {}
+        self.texte = None
 
     def ligne(self, l):
         p = l.split()
@@ -72,8 +90,16 @@ class Rejoue:
                     self.mem[a + 12 * j + i] = {'X': 0xFFFF, '.': 0, ' ': 0xF81F}[ch]
         elif p[0] == 'C':
             return True
+        elif p[0] == 'T':
+            self.texte = 0
+        elif p[0] == 't':
+            self.textes.append(self.texte)
+            self.texte = None
         else:
             w = [int(v, 16) for v in p]
+            self.mots[w[0] >> 8] = self.mots.get(w[0] >> 8, 0) + len(w)
+            if self.texte is not None:
+                self.texte += len(w)
             self.m.execute(w)
             if w[0] >> 8 == 0x07:
                 self.vue = w[1] << 16 | w[2]
@@ -86,10 +112,11 @@ class Rejoue:
 class Noyau:
     """Le programme mac_essai : on lui écrit des ordres, il répond ; le journal est relu au fur et à mesure."""
 
-    def __init__(self):
-        self.j = os.path.join(B, 'mac_journal.txt')
-        self.p = subprocess.Popen([PROG, self.j], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
-        self.r = Rejoue()
+    def __init__(self, v2=False):
+        self.j = os.path.join(B, 'mac_journal%s.txt' % ('_v2' if v2 else ''))
+        self.p = subprocess.Popen([PROG, self.j] + (['v2'] if v2 else []), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+        self.r = Rejoue(v2)
+        self.r.textes = []
         self.lu = 0
         self.surf = {}                             # fenêtre -> (adresse de la surface, largeur paire)
 
@@ -192,9 +219,9 @@ def vers(no, bu, x, y, b=0):
     bu.px, bu.py = x, y
 
 
-def suite(graine, n=60):
+def suite(graine, n=60, v2=False, mots=None):
     rnd = random.Random(graine)
-    no = Noyau()
+    no = Noyau(v2)
     bu = Bureau()
     ids = {}                                       # numéro du noyau -> Fen du test
     no.ordre('Q', True)
@@ -320,6 +347,9 @@ def suite(graine, n=60):
                           f'fenetres {[(w.titre, w.x, w.y, w.W, w.H) for w in bu.fen]}')
             break
     verifie(f'{graine} : sortie du programme', no.fin() == 0)
+    if mots is not None:
+        for c, v in no.r.mots.items():
+            mots[c] = mots.get(c, 0) + v
     return ok
 
 
@@ -405,12 +435,12 @@ def files(graine, n=400):
     return ok
 
 
-def textes(graine, n=40):
+def textes(graine, n=40, v2=False, mots=None):
     """texte() dans une zone utile (rapport 05 v0.4, §6 n° 11) : papier TRANSPARENT (0xF81F) = fond transparent, toute autre
     couleur (BLANC compris) opaque. Des rectangles et des textes au hasard ; après chaque image, la zone du noyau (dans la mémoire
     rejouée) est comparée à la même suite dessinée par bureau.Carte (papier None = transparent)."""
     rnd = random.Random(graine)
-    no = Noyau()
+    no = Noyau(v2)
     no.ordre('Q', True)
     W, H = rnd.randint(40, 300), rnd.randint(20, 200)
     r = no.ordre(f'N 0 {W} {H} Textes', True)
@@ -435,6 +465,8 @@ def textes(graine, n=40):
             if papier == encre:
                 papier = 0xF81F
             no.ordre(f'T {f} {x} {y} {encre:X} {papier:X} {t}')
+            if mots is not None:
+                mots.append((len(t), x, y, W, H))
             g.cible(z)
             g.texte(x, y, t.replace('_', ' '), encre, None if papier == 0xF81F else papier)
         no.image()
@@ -446,6 +478,10 @@ def textes(graine, n=40):
             ok &= verifie(f'textes {graine}/{pas} : zone', False, f'{int(d.sum())} pixels de ({xs.min()}, {ys.min()}) a ({xs.max()}, {ys.max()})')
             break
     verifie(f'textes {graine} : sortie du programme', no.fin() == 0)
+    if mots is not None:                           # (caractères, x, y, W, H) -> + mots envoyés pour ce texte
+        k = [i for i, m in enumerate(mots) if len(m) == 5]
+        for i, m in zip(k, no.r.textes):
+            mots[i] = mots[i] + (m,)
     return ok
 
 
@@ -453,18 +489,28 @@ def principal():
     construit()
     graine = int(sys.argv[1]) if len(sys.argv) > 1 else 1
     n = int(sys.argv[2]) if len(sys.argv) > 2 else 20
-    bons = 0
-    for g in range(graine, graine + n):
-        bons += suite(g)
-    print(f'fenetres : {bons} suites sur {n} au pixel pres')
+    mots = [{}, {}]
+    for v2 in (False, True):
+        bons = sum(suite(g, v2=v2, mots=mots[v2]) for g in range(graine, graine + n))
+        print(f'fenetres{" (carte v2)" if v2 else ""} : {bons} suites sur {n} au pixel pres')
     bons = 0
     for g in range(graine, graine + n):
         bons += files(g)
     print(f'files d\'evenements : {bons} suites sur {n}')
-    bons = 0
-    for g in range(graine, graine + n):
-        bons += textes(g)
-    print(f'textes (papier TRANSPARENT ou opaque) : {bons} suites sur {n} au pixel pres')
+    tx = [[], []]
+    for v2 in (False, True):
+        bons = sum(textes(g, v2=v2, mots=tx[v2]) for g in range(graine, graine + n))
+        print(f'textes (papier TRANSPARENT ou opaque){" (carte v2)" if v2 else ""} : {bons} suites sur {n} au pixel pres')
+    tot = [sum(m.values()) for m in mots]
+    txt = [mots[1].get(0x0A, 0) + mots[1].get(0x0B, 0), mots[0].get(0x05, 0) - mots[1].get(0x05, 0)]
+    print(f'mots envoyes, fenetres : {tot[0]} (ancienne carte), {tot[1]} (v2) ; SET_TEXT + GLYPH {txt[0]} mots, {txt[1]} mots de BLIT en moins')
+    for v2 in (False, True):
+        t = [m for m in tx[v2] if len(m) == 6]
+        dedans = [m for m in t if m[1] >= 0 and m[2] >= 0 and m[1] + 8 * m[0] <= m[3] and m[2] + 16 <= m[4]]
+        if dedans:
+            print(f'textes entiers dans la zone{" (v2)" if v2 else ""} : {len(dedans)} textes, {sum(m[0] for m in dedans)} caracteres, '
+                  f'{sum(m[5] for m in dedans)} mots : {sum(m[5] for m in dedans) / sum(m[0] for m in dedans):.2f} mots par caractere')
+        print(f'tous les textes{" (v2)" if v2 else ""} : {len(t)} textes, {sum(m[0] for m in t)} caracteres, {sum(m[5] for m in t)} mots')
     print('ECHECS :', echecs)
     return echecs
 
