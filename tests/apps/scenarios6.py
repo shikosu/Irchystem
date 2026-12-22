@@ -139,15 +139,14 @@ def _dossier(nom, noyau, extra, supprimes=(), titre=''):
     f0 = [x for x in m if x[1] == 'F0']
     liste = [(x[3], int(x[4], 16)) for x in m if x[1] == 'F']
     fin = [x for x in m if x[1] == 'FFIN']
-    e.ok('%s : dossier(0) rend %s (n part de 0)' % (titre, '1' if att else '0'), bool(f0) and (f0[0][2] == '1') == bool(att), str(f0))
-    if f0 and f0[0][2] == '0' and att:
-        e.note('dossier(0, ...) rend 0 alors que le dossier n\'est pas vide : n compte-t-il à partir de 1 ? (le contrat dit « n-ième »)')
+    e.ok('%s : dossier(0, ...) rend 1 (n part de 0, §1 bis)' % titre, bool(f0) and f0[0][2] == '1', str(f0))
     e.ok('%s : %d fichiers listés (attendu %d : IRCHYS.IMX, DEMARRE.TXT, API6.IRX + les autres, d\'après fat_img)' % (titre, len(liste), len(att)), len(liste) == len(att),
          'obtenu %d : %s' % (len(liste), liste[:5]))
     e.ok('%s : noms et tailles dans l\'ordre du répertoire (tailles plafonnées à 65 535)' % titre, liste == att,
          'premier écart : %s' % next(((i, a, b) for i, (a, b) in enumerate(zip(liste, att)) if a != b), (len(liste), len(att))))
     if liste != att and sorted(liste) == sorted(att):
-        e.note('%s : mêmes fichiers mais ordre différent de celui du répertoire (le contrat dit « n-ième fichier du dossier racine »)' % titre)
+        e.note('%s : mêmes fichiers mais ordre différent de celui du répertoire (§1 bis : « Ordre : celui du répertoire »)' % titre)
+    e.ok('%s : noms en majuscules, NOM.EXT ou NOM sans point (jamais « NOM. »)' % titre, all(n == n.upper() and not n.endswith('.') for n, _ in liste), str([n for n, _ in liste if n != n.upper() or n.endswith('.')]))
     e.ok('%s : la liste s\'arrête (dossier rend 0 après le dernier)' % titre, bool(fin) and int(fin[0][3]) == len(liste), str(fin))
     noms = [n for n, _ in liste]
     e.ok('%s : pas de doublon' % titre, len(set(noms)) == len(noms))
@@ -167,6 +166,11 @@ def S60b_dossier_un(noyau):
 def S60c_dossier_300(noyau):
     """dossier() : 300 fichiers : le répertoire racine tient sur plusieurs clusters."""
     return _dossier('S60c', noyau, [('F%03d.TXT' % k, bytes([65 + k % 26]) * (k + 1)) for k in range(300)], titre='300 fichiers')
+
+
+def S60e_dossier_speciales(noyau):
+    """dossier() §1 bis : fichiers cachés, en lecture seule, vides, sans extension COMPTÉS ; nom de volume, morceau de nom long, sous-dossier NON comptés."""
+    return _dossier('S60e', noyau, [('AVANT.TXT', b'x'), SD.speciales], titre='entrées spéciales')
 
 
 def S60d_dossier_effaces(noyau):
@@ -240,64 +244,100 @@ def fenetres_api(e, pref):
     return n, ws
 
 
+OPS_API = [('effacer', 0xFFFF), ('texte', 8, 8, 'API 26-33', 0, 0xF81F)]       # ce que dessinent API6 et API7
+
+
+def modele_desk(fens):
+    """Un bureau modèle : fens = [(prog, titre, l, h, ops, x, y)] du fond vers l'avant ; la plus en avant est active (§1 bis)."""
+    b = M.Bureau()
+    for prog, titre, l, h, ops, x, y in fens:
+        g = b.creer(prog, 0, titre, l, h, ops, False)
+        g.x, g.y = x, y
+    if b.fen:
+        b.activer(b.fen[-1])
+    return b
+
+
 def S62_bureaux_virtuels(noyau):
-    """bureau(), aller_bureau(), fenetres(), envoyer() : une fenêtre naît sur le bureau affiché ; on ne voit que le bureau affiché."""
-    e = Essai6('S62', noyau, ['Api=API6.IRX', 'Api7=API7.IRX', 'Echo=ECHO.IRX'], ['API6.IRX', 'API7.IRX', 'ECHO.IRX'])
+    """bureau(), aller_bureau(), fenetres(), envoyer() (§1, §1 bis) : naissance sur le bureau affiché, bureaux cachés qui tournent, −1 = tous les bureaux."""
+    e = Essai6('S62', noyau, ['Api=API6.IRX', 'Api7=API7.IRX', 'Echo=ECHO.IRX'], ['API6.IRX', 'API7.IRX', 'ECHO.IRX', 'ECHO2.IRX'])
     if not e.boot(3, 10):
         return e
     f6, f7, fe = e.pilote_f('API6'), e.pilote_f('API7'), e.pilote_f('ECHO')
-    e.ok('§1 : bureau() = 0 au départ', (lambda m: bool(m) and m[0][2] == '0')(e.api('API6', 'B')), '')
-    # le modèle : API6 (220 x 60), API7 (220 x 60), ECHO (300 x 160) en cascade
-    sp6 = e.bur.creer('API6', f6, 'API', 220, 60, [], False)
-    sp7 = e.bur.creer('API7', f7, 'API7', 220, 60, [], False)
-    spe = e.bur.creer('ECHO', fe, 'Echo', 300, 160, [], True)
+    m = e.api('API6', 'B')
+    e.ok('§1 : bureau() = 0 au départ', bool(m) and m[0][2] == '0', str(m))
+    A6 = ('API6', 'API', 220, 60, OPS_API, 40, 40)
+    A7 = ('API7', 'API7', 220, 60, OPS_API, 64, 64)
+    EC = ('ECHO', 'Echo', 300, 160, P5.ops_fixes(0), 88, 88)
     r = fenetres_api(e, 'API6')
     if r:
         n, ws = r
-        e.ok('§1 : fenetres() rend 3 fenêtres', n == 3 and len(ws) == 3, 'n=%d %s' % (n, ws))
-        for f, g in ((f6, sp6), (f7, sp7), (fe, spe)):
+        e.ok('§1 : fenetres() rend 3 fenêtres, du fond vers l\'avant (API6, API7, ECHO : §1 bis)', n == 3 and list(ws) == [f6, f7, fe], 'n=%d %s' % (n, list(ws)))
+        for f, g in ((f6, A6), (f7, A7), (fe, EC)):
             w = ws.get(f)
-            e.ok('fenetres() : la fenêtre %d est en (%d, %d), cadre %dx%d, bureau 0' % (f, g.x, g.y, E.taille_cadre(g.l, g.h)[0], E.taille_cadre(g.l, g.h)[1]),
-                 w is not None and (w['x'], w['y'], w['w'], w['h'], w['bur']) == (g.x, g.y) + tuple(E.taille_cadre(g.l, g.h)) + (0,), str(w))
-    # envoyer API7 (mon deuxième pilote) sur le bureau 1 : il disparaît du bureau 0
-    e.api('API6', 'E %d 1' % f7)
-    e.banc.images(6)
-    e.bur.fermer(sp7, reactiver=False)
-    e.bur.fermer(spe, reactiver=False)
-    e.bur.fen.append(spe)
-    e.bur.activer(spe)
-    r = fenetres_api(e, 'API6')
-    if r:
-        e.ok('envoyer(API7, 1) : fenetres() montre API7 sur le bureau 1 et les autres sur le 0', r[1].get(f7, {}).get('bur') == 1 and r[1].get(f6, {}).get('bur') == 0 and r[1].get(fe, {}).get('bur') == 0, str(r))
+            cw, ch = E.taille_cadre(g[2], g[3])
+            e.ok('fenetres() : la fenêtre %d est en (%d, %d), cadre %dx%d, bureau 0' % (f, g[5], g[6], cw, ch), w is not None and (w['x'], w['y'], w['w'], w['h'], w['bur']) == (g[5], g[6], cw, ch, 0), str(w))
     e.parker()
     e.banc.images(4)
-    e.comparer('API7 envoyée au bureau 1 : le bureau 0 ne montre plus que API6 et ECHO', max_images=10)
-    # aller au bureau 1 : seul API7 est visible (pilote 2)
+    e.comparer('départ : API6, API7 et ECHO en cascade (ECHO active)', modele_desk([A6, A7, EC]), max_images=10)
+    # envoyer API7 sur le bureau 1 : elle disparaît du bureau 0 mais TOURNE toujours (§1 bis : elle reçoit ses IMAGE, donc répond)
+    e.api('API6', 'E %d 1' % f7)
+    e.banc.images(6)
+    m = e.api('API7', 'B')
+    e.ok('§1 bis : un programme dont la fenêtre est sur un bureau caché tourne toujours (API7 répond depuis le bureau 1, caché)', bool(m) and m[0][2] == '0', str(m))
+    r = fenetres_api(e, 'API6')
+    if r:
+        e.ok('envoyer(API7, 1) : fenetres() montre API7 sur le bureau 1, les autres sur le 0', r[1].get(f7, {}).get('bur') == 1 and r[1].get(f6, {}).get('bur') == 0 and r[1].get(fe, {}).get('bur') == 0, str(r))
+        e.ok('fenetres() donne toujours l\'ordre du fond vers l\'avant (tous bureaux) : API6, API7, ECHO', list(r[1]) == [f6, f7, fe], str(list(r[1])))
+    e.comparer('API7 envoyée au bureau 1 : le bureau 0 ne montre plus que API6 et ECHO', modele_desk([A6, EC]), max_images=10)
+    # aller au bureau 1 : API7 seule ; la fenêtre la plus en avant visible devient active
     e.api('API6', 'G 1')
     e.banc.images(6)
     m = e.api('API7', 'B')
-    e.ok('aller_bureau(1) : bureau() rend 1 (demandé à API7, devenu visible)', bool(m) and m[0][2] == '1', str(m))
-    b1 = M.Bureau()
-    b1.suivant = (88, 88)
-    g7 = b1.creer('API7', f7, 'API7', 220, 60, [], True)
-    e.comparer('bureau 1 : seule la fenêtre API7 est visible', b1, max_images=14)
-    # une fenêtre naît sur le bureau affiché : API7 lance ECHO2.IRX
-    # (pas de commande « lancer » dans API6/7 : on utilise le menu ; non testé ici)
-    # retour
+    e.ok('aller_bureau(1) : bureau() rend 1', bool(m) and m[0][2] == '1', str(m))
+    e.comparer('bureau 1 : seule la fenêtre API7 est visible (et active)', modele_desk([A7]), max_images=14)
+    # une fenêtre naît sur le bureau AFFICHÉ, même si le programme qui la lance est sur un autre bureau (API6 est sur le bureau 0, caché)
+    m = e.api('API6', 'L ECHO2.IRX', max_images=400)
+    e.banc.images(40)
+    r = fenetres_api(e, 'API7')
+    e2 = None
+    if r:
+        nouv = [w for f, w in r[1].items() if f not in (f6, f7, fe)]
+        e2 = nouv[0] if nouv else None
+        e.ok('§1 bis : ECHO2 lancée depuis le bureau 0 pendant que le bureau 1 est affiché naît sur le bureau 1', len(nouv) == 1 and nouv[0]['bur'] == 1, str(nouv))
+        if e2:
+            e.ok('§1 bis : la cascade compte toutes les fenêtres, tous bureaux confondus (4e fenêtre : (112, 112))', (e2['x'], e2['y']) == (112, 112), str((e2['x'], e2['y'])))
+            B2 = ('ECHO2', 'Deux', 240, 140, P5.ops_fixes(1), e2['x'], e2['y'])
+            e.comparer('bureau 1 : API7 et ECHO2 (ECHO2 en avant et active)', modele_desk([A7, B2]), max_images=14)
+    # retour : la fenêtre la plus en avant du bureau 0 redevient active
     e.api('API7', 'G 0')
     e.banc.images(6)
     m = e.api('API6', 'B')
     e.ok('aller_bureau(0) : bureau() rend 0', bool(m) and m[0][2] == '0', str(m))
-    e.comparer('retour au bureau 0 : API6 et ECHO comme avant', max_images=14)
-    # hors limites : notes
+    e.comparer('retour au bureau 0 : API6 et ECHO, ECHO active', modele_desk([A6, EC]), max_images=14)
+    # hors limites : rien (§1 bis)
     e.api('API6', 'G 7')
+    e.api('API6', 'G -1')
     e.banc.images(4)
     m = e.api('API6', 'B')
-    e.note('aller_bureau(7) (hors limites) : bureau() rend %s ; le contrat ne dit rien' % (m[0][2] if m else None))
-    e.api('API6', 'G 0')
+    e.ok('§1 bis : aller_bureau(7) et aller_bureau(−1) ne font rien (bureau() reste 0)', bool(m) and m[0][2] == '0', str(m))
     e.api('API6', 'E %d 9' % fe)
+    e.api('API6', 'E %d -2' % fe)
     r = fenetres_api(e, 'API6')
-    e.note('envoyer(ECHO, 9) (hors limites) : la fenêtre ECHO est sur le bureau %s' % (r[1].get(fe, {}).get('bur') if r else None))
+    e.ok('§1 bis : envoyer(ECHO, 9) et envoyer(ECHO, −2) ne font rien (ECHO reste sur le bureau 0)', bool(r) and r[1][fe]['bur'] == 0, str(r))
+    # −1 : sur tous les bureaux
+    e.api('API6', 'E %d -1' % fe)
+    r = fenetres_api(e, 'API6')
+    e.ok('envoyer(ECHO, −1) : fenetres() donne −1 pour le bureau de ECHO (6e mot)', bool(r) and r[1][fe]['bur'] == -1, str(r and r[1][fe]))
+    e.banc.images(4)
+    e.api('API6', 'G 2')
+    e.banc.images(6)
+    e.comparer('bureau 2 (vide) : seule ECHO, qui est sur tous les bureaux, est visible', modele_desk([EC]), max_images=14)
+    m = e.api('API6', 'B')
+    e.ok('aller_bureau(2) : bureau() rend 2', bool(m) and m[0][2] == '2', str(m))
+    e.api('API6', 'G 0')
+    e.banc.images(6)
+    e.comparer('retour au bureau 0 : API6 et ECHO comme avant', modele_desk([A6, EC]), max_images=14)
     return e
 
 
@@ -364,10 +404,11 @@ def S63_terminal_saisie(noyau):
     e.banc.touche(HID_RETOUR)
     e.banc.touche(HID_RETOUR)
     lignes, cur, anom, ident = lire_terminal(e)
-    e.ok('« ← » efface (Retour arrière, code 8) : il reste « irchystem> a », curseur colonne 12', lignes[0] == 'irchystem> a' and cur == (0, 12), '%s %s' % (lignes[0], cur))
+    e.ok('Retour arrière (8) efface : il reste « irchystem> a », curseur colonne 12', lignes[0] == 'irchystem> a' and cur == (0, 12), '%s %s' % (lignes[0], cur))
     e.banc.touche(HID_GAUCHE)
-    lignes, cur, anom, ident = lire_terminal(e)
-    e.note('la flèche gauche (0x150) : le curseur est en %s, texte %r (le contrat écrit « ← efface » : Retour arrière ou flèche ?)' % (cur, lignes[0]))
+    e.banc.touche(0x4F)
+    lignes2, cur2, anom, ident = lire_terminal(e)
+    e.ok('§3 v0.2 : les flèches ← et → ne font rien (la ligne et le curseur restent comme avant)', (lignes2[0], cur2) == (lignes[0], cur), '%s %s puis %s %s' % (lignes[0], cur, lignes2[0], cur2))
     for _ in range(3):
         e.banc.touche(HID_RETOUR)
     lignes, cur, anom, ident = lire_terminal(e)
@@ -392,8 +433,8 @@ def S63_terminal_saisie(noyau):
         e.banc.touche(HID_HAUT)
         l, c, a, i = lire_terminal(e)
         vus.append(l[c[0]][11:] if c else None)
-    e.ok('↑ rappelle les lignes d\'avant, de la plus récente à la plus ancienne : z9, z8, ... z2', vus[:8] == ['z%d' % k for k in range(9, 1, -1)], str(vus))
-    e.note('↑ une 9e et une 10e fois : %s (les 8 dernières lignes seulement : z1 est-elle perdue ?)' % vus[8:])
+    e.ok('↑ rappelle les 8 commandes d\'avant, de la plus récente à la plus ancienne : z9, z8, ... z2', vus[:8] == ['z%d' % k for k in range(9, 1, -1)], str(vus))
+    e.ok('§3 v0.2 : ↑ s\'arrête sur la plus ancienne (z2) : une 9e et une 10e fois', vus[8:] == ['z2', 'z2'], str(vus[8:]))
     for k in range(3):
         e.banc.touche(HID_BAS)
     l, c, a, i = lire_terminal(e)
@@ -402,7 +443,7 @@ def S63_terminal_saisie(noyau):
     for _ in range(12):
         e.banc.touche(HID_BAS)
     l, c, a, i = lire_terminal(e)
-    e.ok('↓ jusqu\'en bas : la ligne est vide', c is not None and l[c[0]] == 'irchystem>', str(l[c[0]] if c else l))
+    e.ok('§3 v0.2 : ↓ après la plus récente donne une ligne vide', c is not None and l[c[0]] == 'irchystem>', str(l[c[0]] if c else l))
     # défilement : beaucoup de lignes
     for k in range(30):
         taper_ligne(e, 'aide', 1)
@@ -420,207 +461,223 @@ def S63_terminal_saisie(noyau):
     # ligne trop longue
     taper_ligne(e, 'x' * 80, 2)
     lignes, cur, anom, ident = lire_terminal(e)
-    e.note('80 caractères tapés sur une ligne de 73 colonnes : curseur %s, ligne 0 = %r…, ligne 1 = %r (retour à la ligne, coupure ou refus : le contrat ne dit rien)' % (cur, lignes[0][:20], lignes[1][:10]))
-    e.ok('ligne trop longue : le dessin reste = modèle (rien ne déborde de la zone)', ident or cur is None)
+    e.ok('§3 v0.2 : 60 caractères au plus par commande : 80 « x » tapés, il en reste 60 (curseur colonne 71)', lignes[0] == 'irchystem> ' + 'x' * 60 and cur == (0, 71), '%r %s' % (lignes[0], cur))
+    e.ok('commande de 60 caractères : le dessin reste = modèle', ident)
     return e
 
 
+def ls_attendu(att):
+    """§3 v0.2 : `ls` en deux colonnes : nom sur 12 colonnes à gauche, taille sur 6 colonnes à droite, 3 espaces entre les deux couples."""
+    return ['   '.join('%-12s%6d' % (n, t) for n, t in att[i:i + 2]).rstrip() for i in range(0, len(att), 2)]
+
+
+def derniere_sortie(lignes, cur, cmd):
+    """Les lignes écrites par la dernière commande `cmd` (entre sa ligne « irchystem> cmd » et l'invite finale)."""
+    if not cur:
+        return []
+    deb = max((i for i, l in enumerate(lignes[:cur[0]]) if l == 'irchystem> ' + cmd), default=None)
+    return lignes[deb + 1:cur[0]] if deb is not None else []
+
+
+def commande(e, cmd, attente=12):
+    taper_ligne(e, cmd, 2)
+    entree(e, attente)
+    lignes, cur, anom, ident = attendre_invite(e)
+    return lignes, cur, ident, derniere_sortie(lignes, cur, cmd)
+
+
 def S64_terminal_commandes(noyau):
-    """Terminal : ls, cat, rm, heure, aide, commande inconnue, lancement de NOM et NOM &."""
-    texte = b'Premiere ligne\r\nDeuxieme ligne\r\nTroisieme\r\n'
+    """Terminal §3 v0.2 : ls (deux colonnes 12 + 6), cat (ligne longue), aide, heure, erreurs, lancement de NOM et NOM &."""
+    texte = b'Premiere ligne\r\nDeuxieme ligne\r\n' + b'L' * 100 + b'\r\nTroisieme\r\n'
     bj = os.path.join(P6.GEN, 'BONJOUR.IRX')
     extra = [('NOTES.TXT', texte), ('BONJOUR.IRX', open(bj, 'rb').read()), ('ZERO.TXT', b''), ('GRAND.BIN', b'g' * 70000)]
     e = terminal_seul('S64', noyau, extra=extra)
     attendu = e.banc.attendu_dossier
-    lignes, cur, anom, ident = attendre_invite(e)
-    taper_ligne(e, 'ls', 2)
-    entree(e, 12)
-    lignes, cur, anom, ident = attendre_invite(e)
-    sortie = lignes[1:cur[0]] if cur else []
+    attendre_invite(e)
+    lignes, cur, ident, sortie = commande(e, 'ls')
+    e.ok('§3 ls : exactement deux fichiers par ligne, nom sur 12 colonnes + taille sur 6, 3 espaces entre les couples, dans l\'ordre de dossier()', sortie == ls_attendu(attendu), 'obtenu %s ; attendu %s' % (sortie, ls_attendu(attendu)))
     jetons = ' '.join(sortie).split()
-    paires = {}
-    for i in range(len(jetons) - 1):
-        if jetons[i + 1].isdigit() and ('.' in jetons[i] or jetons[i].isupper()):
-            paires[jetons[i].upper()] = int(jetons[i + 1])
-    e.ok('§3 ls : chaque fichier de la carte apparaît avec sa taille en décimal (65 535 au plus)', all(paires.get(n) == t for n, t in attendu), 'manquants/faux : %s ; sortie %s' % (
-        [(n, t, paires.get(n)) for n, t in attendu if paires.get(n) != t][:4], sortie[:4]))
+    paires = {jetons[i].upper(): int(jetons[i + 1]) for i in range(len(jetons) - 1) if jetons[i + 1].isdigit() and not jetons[i].isdigit()}
+    e.ok('§3 ls : chaque fichier de la carte apparaît avec sa taille décimale (65 535 pour GRAND.BIN, 0 pour ZERO.TXT)', all(paires.get(n) == t for n, t in attendu), 'faux : %s' % [(n, t, paires.get(n)) for n, t in attendu if paires.get(n) != t][:4])
     e.ok('§3 ls : le dessin reste = modèle', ident)
-    taper_ligne(e, 'cat notes.txt', 2)
-    entree(e, 12)
-    lignes, cur, anom, ident = attendre_invite(e)
-    e.ok('§3 cat NOTES.TXT (nom en minuscules) : les 3 lignes du fichier s\'affichent', all(t in lignes for t in ('Premiere ligne', 'Deuxieme ligne', 'Troisieme')), str(lignes[:8]))
-    taper_ligne(e, 'cat nexistepas.txt', 2)
-    entree(e, 12)
-    lignes, cur, anom, ident = attendre_invite(e)
-    e.note('cat d\'un fichier absent : lignes = %s' % [l for l in lignes[:cur[0]] if l][-2:])
-    taper_ligne(e, 'aide', 2)
-    entree(e, 8)
-    lignes, cur, anom, ident = attendre_invite(e)
-    mots = ' '.join(lignes)
-    e.ok('§3 aide : cite les commandes ls cat rm cc as heure efface', all(w in mots for w in ('ls', 'cat', 'rm', 'cc', 'as', 'heure', 'efface')), mots[-200:])
-    taper_ligne(e, 'heure 12:34', 2)
-    entree(e, 8)
-    lignes, cur, anom, ident = attendre_invite(e)
-    taper_ligne(e, 'heure', 2)
-    entree(e, 8)
-    lignes, cur, anom, ident = attendre_invite(e)
-    aff = ' '.join(lignes)
-    e.ok('§3 heure HH:MM règle ; heure affiche 12:34:xx', '12:34' in aff, aff[-160:])
-    taper_ligne(e, 'qqch', 2)
-    entree(e, 8)
-    lignes, cur, anom, ident = attendre_invite(e)
-    e.note('commande inconnue « qqch » : %s' % [l for l in lignes[:cur[0]] if l][-1:])
-    e.ok('commande inconnue : le Terminal reste utilisable (invite) et son dessin = modèle', cur is not None and ident)
+    for nom_cmd in ('cat notes.txt', 'CAT NOTES.TXT'):
+        lignes, cur, ident, sortie = commande(e, nom_cmd)
+        e.ok('§3 %s (minuscules ou majuscules) : lignes du fichier, la ligne de 100 caractères continue sur la suivante (73 colonnes)' % nom_cmd,
+             sortie[:2] == ['Premiere ligne', 'Deuxieme ligne'] and sortie[2:4] == ['L' * 73, 'L' * 27] and sortie[4:5] == ['Troisieme'], str(sortie))
+        e.ok('%s : dessin = modèle' % nom_cmd, ident)
+    lignes, cur, ident, sortie = commande(e, 'cat nexistepas.txt')
+    e.ok('§3 cat d\'un fichier absent : « NEXISTEPAS.TXT : fichier introuvable » (casse du nom : celle de la carte ou celle tapée)', len(sortie) == 1 and sortie[0].upper() == 'NEXISTEPAS.TXT : FICHIER INTROUVABLE', str(sortie))
+    if sortie:
+        e.note('nom dans le message d\'erreur : %r' % sortie[0].split(' : ')[0])
+    lignes, cur, ident, sortie = commande(e, 'rm nexistepas.txt')
+    e.ok('§3 rm d\'un fichier absent : « NEXISTEPAS.TXT : fichier introuvable »', len(sortie) == 1 and sortie[0].upper() == 'NEXISTEPAS.TXT : FICHIER INTROUVABLE', str(sortie))
+    lignes, cur, ident, sortie = commande(e, 'qqch')
+    e.ok('§3 commande inconnue (ni commande ni QQCH.IRX) : « QQCH : commande inconnue »', len(sortie) == 1 and sortie[0].upper() == 'QQCH : COMMANDE INCONNUE', str(sortie))
+    e.ok('commande inconnue : le Terminal reste utilisable et son dessin = modèle', ident)
+    lignes, cur, ident, sortie = commande(e, 'aide')
+    mots = ' '.join(sortie)
+    e.ok('§3 aide : cite ls cat rm cc as heure efface', all(w in mots.split() or w in mots for w in ('ls', 'cat', 'rm', 'cc', 'as', 'heure', 'efface')), mots[-200:])
+    # heure
+    lignes, cur, ident, sortie = commande(e, 'heure 12:34')
+    e.ok('§3 heure HH:MM : règle sans rien écrire', sortie == [], str(sortie))
+    lignes, cur, ident, sortie = commande(e, 'heure')
+    e.ok('§3 heure : affiche HH:MM:SS, ici 12:34:0x (secondes à 0 sans :SS)', len(sortie) == 1 and sortie[0][:6] == '12:34:' and sortie[0][6:].isdigit() and len(sortie[0]) == 8 and int(sortie[0][6:]) <= 20, str(sortie))
+    lignes, cur, ident, sortie = commande(e, 'heure 08:15:42')
+    lignes, cur, ident, sortie = commande(e, 'heure')
+    e.ok('§3 heure HH:MM:SS : règle aussi les secondes (08:15:4x)', len(sortie) == 1 and sortie[0][:7] == '08:15:4', str(sortie))
+    for bad in ('25:00', '12:60', '12:30:75'):
+        lignes, cur, ident, sortie = commande(e, 'heure ' + bad)
+        e.ok('§3 heure %s : « heure : de 00:00 à 23:59 », rien n\'est changé' % bad, sortie == ['heure : de 00:00 à 23:59'], str(sortie))
+    lignes, cur, ident, sortie = commande(e, 'heure')
+    e.ok('§3 après les valeurs refusées l\'heure est toujours 08:15:xx', len(sortie) == 1 and sortie[0][:5] == '08:15', str(sortie))
     # lancement
-    avant = lire_terminal(e)[0]
-    taper_ligne(e, 'bonjour &', 2)
-    entree(e, 8)
-    e.banc.images(150)
-    img = BA.vers565(e.banc.ecran())
-    pos = E.trouver_texte(img, 'Bonjour Irchystem', ignore=None)
-    e.ok('§3 NOM & : BONJOUR.IRX est lancé, sa fenêtre affiche « Bonjour Irchystem »', len(pos) >= 1, 'texte introuvable')
-    t = E.trouver_texte(img, 'Bonjour')
-    e.ok('§3 : le Terminal n\'attend pas : son invite est revenue (même avec la nouvelle fenêtre devant)', len(t) >= 1)
-    # fermer la nouvelle fenêtre puis relancer sans « & »
-    e.banc.images(1)
-    e.note('NOM sans « & » : les deux font pareil d\'après le contrat ; non rejoué ici (la 2e fenêtre masque le Terminal)')
-    # rm
-    # (la nouvelle fenêtre est devant : on la ferme par son bouton menu en haut à gauche -> clic ; trop dépendant du noyau : on rm sans la voir)
+    for cmd in ('bonjour &', 'bonjour'):
+        avant = BA.vers565(e.banc.ecran())
+        lignes, cur, ident, sortie = commande(e, cmd, attente=10)
+        e.ok('§3 %s : rien n\'est écrit si le lancement réussit, et le Terminal n\'attend pas (l\'invite est déjà là)' % cmd, sortie == [], str(sortie))
+        e.banc.images(150)
+        img = BA.vers565(e.banc.ecran())
+        n = len(E.trouver_texte(img, 'Bonjour Irchystem'))
+        e.ok('§3 %s : BONJOUR.IRX est lancé, une fenêtre affiche « Bonjour Irchystem » (%d vues)' % (cmd, n), n >= 1, 'texte introuvable')
+        break
     return e
 
 
 def S64b_terminal_rm(noyau):
-    """Terminal : rm NOM supprime le fichier (la carte est relue avec fat_img)."""
+    """Terminal : rm NOM supprime le fichier (la carte est relue avec fat_img), nom en minuscules."""
     extra = [('NOTES.TXT', b'abc\r\n'), ('AUTRE.TXT', b'xyz\r\n')]
     e = terminal_seul('S64b', noyau, extra=extra)
     attendre_invite(e)
-    taper_ligne(e, 'rm notes.txt', 2)
-    entree(e, 20)
-    lignes, cur, anom, ident = attendre_invite(e)
-    e.ok('rm : le Terminal rend l\'invite', cur is not None)
+    lignes, cur, ident, sortie = commande(e, 'rm notes.txt', attente=20)
+    e.ok('rm : le Terminal rend l\'invite sans rien écrire', cur is not None and sortie == [], str(sortie))
     chem = e.banc.carte_finale()
     noms = [n for n, cl, sz, o in SD.fat_img.load(chem).root_entries()]
-    e.ok('§3 rm NOTES.TXT : le fichier a disparu de la carte (relue avec fat_img)', 'NOTES.TXT' not in noms and 'AUTRE.TXT' in noms, str(noms))
-    taper_ligne(e, 'ls', 2)
-    entree(e, 12)
-    lignes, cur, anom, ident = attendre_invite(e)
-    e.ok('rm : ls ne montre plus NOTES.TXT mais montre AUTRE.TXT', 'NOTES.TXT' not in ' '.join(lignes) and 'AUTRE.TXT' in ' '.join(lignes), str(lignes[:6]))
+    e.ok('§3 rm NOTES.TXT : le fichier a disparu de la carte (relue avec fat_img), AUTRE.TXT est resté', 'NOTES.TXT' not in noms and 'AUTRE.TXT' in noms, str(noms))
+    lignes, cur, ident, sortie = commande(e, 'ls')
+    e.ok('rm : ls ne montre plus NOTES.TXT mais montre AUTRE.TXT', 'NOTES.TXT' not in ' '.join(sortie) and 'AUTRE.TXT' in ' '.join(sortie), str(sortie))
     return e
 
 
 def S65_outil_compiler(noyau):
-    """outil() : compiler bonjour.c depuis le Terminal (cc, as), le lancer ; le noyau continue comme avant."""
+    """outil() : cc bonjour.c depuis le Terminal (§3 v0.2 : cc puis as, donne BONJOUR.IRX), puis le lancer ; le noyau continue comme avant (§9)."""
     cc, asm = os.path.join(IRCH, 'build', 'cc_im1.imx'), os.path.join(IRCH, 'build', 'as_im1.imx')
     extra = [('CC.IMX', open(cc, 'rb').read()), ('AS.IMX', open(asm, 'rb').read()), ('BONJOUR.C', open(os.path.join(P6.GEN, 'BONJOUR.C'), 'rb').read())]
-    for f in ('crt0.s', 'libc.s', 'libc.h', 'im1.h', 'irx0.s', 'irx.h'):
+    for f in sorted(os.listdir(os.path.join(IRCH, 'lib'))):          # §3 « la carte contient … les fichiers de lib/ dont ils ont besoin », en majuscules
         p = os.path.join(IRCH, 'lib', f)
-        if os.path.exists(p):
+        if os.path.isfile(p) and f.upper() not in ('CC.IMX', 'AS.IMX'):
             extra.append((f.upper(), open(p, 'rb').read()))
     e = Essai6('S65', noyau, ['Api=API6.IRX', 'Terminal=TERMINAL.IRX'], ['API6.IRX', 'TERMINAL.IRX'], extra=extra)
     e.boot(1, 150)
-    sp6 = e.bur.creer('API6', e.pilote_f('API6'), 'API', 220, 60, [], False)
-    e.p = e.pointeur_mesure()
     r0 = fenetres_api(e, 'API6')
     e.ok('départ : API6 et le Terminal sont ouverts', bool(r0) and r0[0] == 2, str(r0))
     tz = (64 + 5, 64 + 22)             # le Terminal est la 2e fenêtre : cascade (64, 64)
+    e.p = e.pointeur_mesure()
     e.vers(tz[0] + 300, tz[1] + 100)
     e.banc.clic(1)
     e.parker()
     e.banc.images(8)
-    t0 = time.time()
+    avant = BA.vers565(e.banc.ecran())
+    tcw, tch = E.taille_cadre(600, 340)
+    st = attendre_invite(e)
     taper_ligne(e, 'cc bonjour.c', 2)
     entree(e, 10)
     st = None
-    for _ in range(40):       # jusqu'à 40 x 60 images (40 s) pour 100 lignes (≈ 1 s attendue)
+    for _ in range(60):       # jusqu'à 60 s d'émulation : bonjour.c fait une dizaine de lignes (≈ 1 s attendue)
         e.banc.images(60)
         st = lire_terminal(e, *tz)
-        if st[1] and st[0][st[1][0]].startswith('irchystem>') and st[1][0] >= 2 and st[1][1] == 11:
+        if st[1] and st[0][st[1][0]].startswith('irchystem>') and st[1][1] == 11 and st[1][0] >= 1:
             break
     lignes, cur, anom, ident = st
-    secondes = (time.time() - t0)
-    e.ok('§2 cc bonjour.c : le Terminal revient à l\'invite (outil() rend la main)', cur is not None and cur[1] == 11, str(lignes[:6]))
+    e.ok('§2 cc bonjour.c : le Terminal revient à l\'invite (cc puis as ont rendu la main)', cur is not None and cur[1] == 11 and cur[0] >= 1, str(lignes[:6]))
     e.ok('§2 cc : l\'écran du Terminal est de nouveau cohérent avec le modèle (le noyau a remis l\'écran)', ident)
-    e.ok('§2 cc : pas de message d\'erreur de cc', not any('rreur' in l and '0 erreur' not in l for l in lignes), str(lignes[:8]))
+    sortie = derniere_sortie(lignes, cur, 'cc bonjour.c')
+    e.ok('§3 cc affiche ce que les outils ont écrit, sans message d\'erreur', not any('rreur' in l and '0 erreur' not in l for l in sortie), str(sortie))
+    e.note('sortie de « cc bonjour.c » : %s' % sortie[:6])
     chem = e.banc.carte_finale()
     noms = [n for n, cl, sz, o in SD.fat_img.load(chem).root_entries()]
-    e.ok('§2 cc bonjour.c a écrit BONJOUR.S sur la carte', 'BONJOUR.S' in noms, str(noms))
-    taper_ligne(e, 'as bonjour.s', 2)
-    entree(e, 10)
-    for _ in range(30):
-        e.banc.images(60)
-        st = lire_terminal(e, *tz)
-        if st[1] and st[0][st[1][0]].startswith('irchystem>') and st[1][1] == 11:
-            break
-    chem = e.banc.carte_finale()
-    noms = [n for n, cl, sz, o in SD.fat_img.load(chem).root_entries()]
-    sortie_as = [n for n in noms if n.startswith('BONJOUR.')]
-    e.note('fichiers BONJOUR.* après cc puis as : %s (le contrat ne dit pas comment on obtient un .IRX : options -t/-d, départ irx0.s)' % sortie_as)
+    e.ok('§3 cc bonjour.c a écrit BONJOUR.S et BONJOUR.IRX sur la carte', 'BONJOUR.S' in noms and 'BONJOUR.IRX' in noms, str(noms))
+    apres = BA.vers565(e.banc.ecran())
+    hors = np.ones(apres.shape, dtype=bool)
+    hors[64:64 + tch, 64:64 + tcw] = False
+    pt = E.chercher_pointeur(apres)
+    for (px, py) in pt:
+        hors[max(py, 0):py + 17, max(px, 0):px + 12] = False
+    e.ok('§9 le noyau continue comme avant : tout ce qui est hors du Terminal (fenêtre API6, fond) est resté identique', (avant[hors] == apres[hors]).all(), '%d pixels changés' % int((avant[hors] != apres[hors]).sum()))
     if 'BONJOUR.IRX' in noms:
-        taper_ligne(e, 'bonjour', 2)
-        entree(e, 8)
+        lignes, cur, ident, sortie = commande_t(e, 'bonjour', tz)
         e.banc.images(150)
         img = BA.vers565(e.banc.ecran())
-        e.ok('§9 : le programme compilé se lance : « Bonjour Irchystem » dans sa fenêtre', len(E.trouver_texte(img, 'Bonjour Irchystem')) >= 1)
+        e.ok('§9 le programme compilé se lance : « Bonjour Irchystem » dans sa fenêtre', len(E.trouver_texte(img, 'Bonjour Irchystem')) >= 1)
         r = fenetres_api(e, 'API6')
-        e.ok('§9 : le noyau continue comme avant : API6 répond et 3 fenêtres sont ouvertes', bool(r) and r[0] == 3, str(r))
-    else:
-        e.ok('§9 : cc puis as donnent BONJOUR.IRX (lançable)', False, 'fichiers : %s' % sortie_as)
+        e.ok('§9 le noyau continue : API6 répond et 3 fenêtres sont ouvertes', bool(r) and r[0] == 3, str(r))
+    taper_ligne(e, 'as bonjour.s', 2)
     return e
 
 
+def commande_t(e, cmd, tz, attente=10):
+    taper_ligne(e, cmd, 2)
+    entree(e, attente)
+    st = lire_terminal(e, *tz)
+    return st[0], st[1], st[3], derniere_sortie(st[0], st[1], cmd)
+
+
 # ======================================================================================================
-#  Horloge
+#  Horloge (§4 v0.2 : 60 traits, aiguilles de bureau.py, trotteuse rvb(220, 30, 30) de 1 px, 0,80 r, 6° par seconde)
 # ======================================================================================================
 def S66_horloge(noyau):
-    """Horloge : dessin de bureau.horloge() + trotteuse rouge ; heure réglée ; redessin à chaque seconde."""
+    """Horloge §4 v0.2 : dessin de bureau.horloge() à 60 traits + trotteuse rouge ; heure réglée ; redessin à chaque seconde."""
     e = Essai6('S66', noyau, ['Api=API6.IRX', 'Horloge=HORLOGE.IRX'], ['API6.IRX', 'HORLOGE.IRX'])
     e.boot(1, 120)
-    e.bur.creer('API6', e.pilote_f('API6'), 'API', 220, 60, [], False)
-    g = e.bur.creer('H', 99, 'Horloge', 170, 170, [], True)
-    zx, zy = g.x + 5, g.y + 22
+    zx, zy = 64 + 5, 64 + 22            # l'Horloge est la 2e fenêtre : cascade (64, 64)
+    e.p = e.pointeur_mesure()
     e.parker()
     e.banc.images(4)
-    e.api('API6', 'H 3 15 20')
-    e.banc.images(4)
-    t = lire_heure(e)
-    z = e.zone(zx, zy, 170, 170)
-    tr = MO.trotteuse(z)
-    e.ok('§4 : une trotteuse rouge est dessinée', tr is not None, 'aucun pixel rouge')
-    if tr:
-        n, ang, ln = tr
-        s = t[2] if t else 0
-        attendu = [(6 * x) % 360 for x in (s - 1, s, s + 1)]
-        e.ok('§4 : la trotteuse montre la seconde : angle %.1f° (seconde %s, attendu %s ±3°)' % (ang, s, attendu),
-             any(min(abs(ang - a), 360 - abs(ang - a)) <= 3.5 for a in attendu), 'longueur %.1f, %d pixels' % (ln, n))
-        e.note('trotteuse : %d pixels rouges, longueur %.0f px (rayon des traits = 79) ; contrat : « une trotteuse rouge » (couleur, longueur et épaisseur libres)' % (n, ln))
-    bons = MO.horloge_hors_rouge(z, MO.variantes_horloge(3, 15, t[2] if t else 20))
-    e.ok('§4 : hors trotteuse, le cadran est celui de bureau.horloge() à 3:15 (l\'une des variantes du contrat)', bool(bons), 'aucune variante ne colle')
-    if bons:
-        e.note('Horloge 3:15:%02d colle à : %s' % (t[2], ' | '.join(bons)))
+    for (h, m) in ((3, 15), (11, 59), (0, 0), (7, 30)):
+        e.api('API6', 'H %d %d 20' % (h, m))
+        e.banc.images(8)
+        t = lire_heure(e)
+        z = e.zone(zx, zy, 170, 170)
+        ref = MO.horloge_v02(h, m)
+        r = MO.trotteuse_v02(z, ref[:, :170])
+        e.ok('§4 %02d:%02d : une trotteuse est dessinée sur un cadran à 60 traits et aiguilles de bureau.horloge() (grande : %d°, petite : %.1f°)' % (h, m, 6 * m, 30 * (h % 12) + m / 2),
+             r is not None, 'aucune différence avec le modèle')
+        if r is None:
+            continue
+        n, ang, ln, cols, autres = r
+        e.ok('§4 %02d:%02d : tout ce qui diffère du modèle est de la couleur rvb(220, 30, 30) (0x%04X) : couleurs vues %s, pixels d\'une autre couleur %d' % (h, m, MO.ROUGE, ['%04X' % c for c in cols], autres),
+             autres == 0, str(cols))
+        s = t[2] if t else 20
+        att = [(6 * x) % 360 for x in (s - 1, s, s + 1)]
+        e.ok('§4 %02d:%02d : la trotteuse montre la seconde (angle %.1f°, secondes %s, attendu %s ±3°)' % (h, m, ang, s, att), any(min(abs(ang - a), 360 - abs(ang - a)) <= 3.5 for a in att), str(ang))
+        e.ok('§4 la trotteuse mesure 0,80 × r = %.1f px du centre (obtenu %.1f, ±2) ; 1 px d\'épaisseur : %d pixels rouges (attendu 55 à 75)' % (0.8 * 79, ln, n),
+             abs(ln - 0.8 * 79) <= 2.5 and 55 <= n <= 75, '%.1f %d' % (ln, n))
     # une seconde après l'autre
+    e.api('API6', 'H 3 15 20')
     angles = []
-    for k in range(18):
+    ref = MO.horloge_v02(3, 15)[:, :170]
+    for k in range(20):
         e.banc.images(10)
-        tr = MO.trotteuse(e.zone(zx, zy, 170, 170))
-        angles.append(round(tr[1]) if tr else None)
+        r = MO.trotteuse_v02(e.zone(zx, zy, 170, 170), ref)
+        angles.append(round(r[1]) if r else None)
     distincts = [a for i, a in enumerate(angles) if i == 0 or a != angles[i - 1]]
-    e.ok('§4 : la trotteuse avance toute seule (3 s : au moins 3 positions différentes) : %s' % distincts, len(distincts) >= 3, str(angles))
     pas = [(b - a) % 360 for a, b in zip(distincts, distincts[1:]) if a is not None and b is not None]
-    e.ok('§4 : chaque pas de la trotteuse fait 6° (±3)', bool(pas) and all(abs(p - 6) <= 3 for p in pas), str(pas))
+    e.ok('§4 la trotteuse avance toute seule : au moins 3 positions en 3 s : %s' % distincts, len(distincts) >= 3, str(angles))
+    e.ok('§4 chaque pas de la trotteuse fait 6° (±3)', bool(pas) and all(abs(p - 6) <= 3 for p in pas), str(pas))
     e.api('API6', 'H 11 59 57')
     e.banc.avancer(int(4.5 * SEC))
     t = lire_heure(e)
+    e.banc.images(4)
     z = e.zone(zx, zy, 170, 170)
-    bons = MO.horloge_hors_rouge(z, MO.variantes_horloge(0, 0, t[2] if t else 1))
-    e.ok('§4 : 4,5 s plus tard (12:00:0x) les aiguilles pointent midi (grande et petite aiguille en haut)', bool(bons), 'heure lue %s' % (t,))
+    r = MO.trotteuse_v02(z, MO.horloge_v02(0, 0)[:, :170])
+    e.ok('§4 4,5 s plus tard, 12:00:0x : les aiguilles (heure, minute) sont à midi : seule la trotteuse diffère du modèle 0:00 (heure lue %s)' % (t,), r is not None and r[4] == 0, 'heure lue %s' % (t,))
     return e
 
 
 # ======================================================================================================
-#  Bureaux
+#  Bureaux (§6 v0.2)
 # ======================================================================================================
 def S67_bureaux_app(noyau):
-    """Bureaux : mini-carte des quatre bureaux, clic = aller_bureau, glisser un rectangle = envoyer, redessin deux fois par seconde."""
+    """Bureaux §6 v0.2 : mini-carte (0 en haut à gauche, 1, 2, 3 en bas à droite), clic = aller_bureau, glisser = envoyer, redessin toutes les 30 images."""
     e = Essai6('S67', noyau, ['Bureaux=BUREAUX.IRX', 'Api=API6.IRX', 'Api7=API7.IRX'], ['BUREAUX.IRX', 'API6.IRX', 'API7.IRX'])
     e.boot(2, 100)
     f6, f7 = e.pilote_f('API6'), e.pilote_f('API7')
@@ -628,58 +685,93 @@ def S67_bureaux_app(noyau):
     if not r:
         return e
     n, ws = r
-    e.ok('3 fenêtres au départ (Bureaux, API6, API7) sur le bureau 0', n == 3 and all(w['bur'] == 0 for w in ws.values()), str(ws))
-    gb = min(ws.values(), key=lambda w: w['f'])
-    for w in ws.values():
-        if w['f'] not in (f6, f7):
-            gb = w
+    fb = [f for f in ws if f not in (f6, f7)]
+    e.ok('3 fenêtres au départ ; « Bureaux » s\'est mise elle-même sur tous les bureaux (6e mot −1), API6 et API7 sur le 0', n == 3 and len(fb) == 1 and ws[fb[0]]['bur'] == -1 and ws[f6]['bur'] == 0 and ws[f7]['bur'] == 0, str(ws))
+    if len(fb) != 1:
+        return e
+    fb = fb[0]
+    gb = ws[fb]
     zx, zy = gb['x'] + 5, gb['y'] + 22
     e.parker()
     e.banc.images(40)
 
-    def rects(par_bureau):
-        return [[(w['x'], w['y'], w['w'], w['h']) for w in lst] for lst in par_bureau]
+    def liste():
+        return fenetres_api(e, 'API6')[1]
 
-    def trier(par):
-        return [[ws[f] for f in sorted(par[k])] for k in range(4)]
+    def par_bureau(w):
+        """les rectangles à dessiner (fenêtres de chaque bureau, du fond vers l'avant, sans celles qui sont sur tous les bureaux)."""
+        return [[(x['x'], x['y'], x['w'], x['h']) for x in w.values() if x['bur'] == k] for k in range(4)]
 
-    def verifier(texte, par_f, actif, essais=40):
-        """compare la zone à zone_bureaux pour toutes les ordres de superposition (le contrat ne dit pas lequel)."""
-        import itertools
+    def verifier(texte, actif, essais=44):
+        w = liste()
+        zr = MO.zone_bureaux(par_bureau(w), actif)
         for _ in range(essais // 4):
             z = e.zone(zx, zy, 200, 118)
-            for perm in itertools.product(*[itertools.permutations(par_f[k]) for k in range(4)]):
-                par = [[(ws[f]['x'], ws[f]['y'], ws[f]['w'], ws[f]['h']) for f in perm[k]] for k in range(4)]
-                if (z == MO.zone_bureaux(par, actif)).all():
-                    return True
+            if (z == zr).all():
+                e.ok(texte, True)
+                return True
             e.banc.images(4)
-        zr = MO.zone_bureaux([[(ws[f]['x'], ws[f]['y'], ws[f]['w'], ws[f]['h']) for f in par_f[k]] for k in range(4)], actif)
         d = np.argwhere(z != zr)
-        BA_png = os.path.join(SORTIE, 'S67_%s' % ''.join(c if c.isalnum() else '_' for c in texte)[:30])
+        png = os.path.join(SORTIE, 'S67_%s' % ''.join(c if c.isalnum() else '_' for c in texte)[:30])
         os.makedirs(SORTIE, exist_ok=True)
-        S5.png(BA_png + '_reel.png', E.rgb(z))
-        S5.png(BA_png + '_modele.png', E.rgb(zr))
-        e.ok(texte, False, '%d pixels différents, boîte %s ; %s_*.png' % (len(d), (d.min(0).tolist(), d.max(0).tolist()) if len(d) else '', BA_png))
+        S5.png(png + '_reel.png', E.rgb(z))
+        S5.png(png + '_modele.png', E.rgb(zr))
+        e.ok(texte, False, '%d pixels différents, boîte %s ; %s_*.png' % (len(d), (d.min(0).tolist(), d.max(0).tolist()) if len(d) else '', png))
         return False
 
-    fb = gb['f']
-    if verifier('§6 : la mini-carte = bureau.bureaux() : 3 fenêtres sur le bureau 0 (affiché, en gris), les autres bureaux sombres', [[fb, f6, f7], [], [], []], 0):
-        e.ok('§6 : la mini-carte = bureau.bureaux() : 3 fenêtres sur le bureau 0 (affiché, en gris), les autres sombres (quel que soit l\'ordre de superposition)', True)
+    verifier('§6 : mini-carte = bureau.bureaux() : API6 et API7 dans le carré 0 (affiché, en gris), « Bureaux » non dessinée, les autres carrés sombres', 0)
     e.api('API6', 'E %d 1' % f7)
-    ws.update(fenetres_api(e, 'API6')[1])
-    if verifier('§6 : après envoyer(API7, 1) la mini-carte montre API7 dans le carré du bureau 1', [[fb, f6], [f7], [], []], 0):
-        e.ok('§6 : après envoyer(API7, 1) la mini-carte montre API7 dans le carré du bureau 1', True)
-    # redessin 2 fois par seconde : on change l'état, on compte les images avant que la mini-carte ne bouge
+    verifier('§6 : après envoyer(API7, 1), API7 est dans le carré 1 (en haut à droite)', 0)
+    # redessin toutes les 30 images : changement fait par l'API (pas par la souris)
+    z0 = e.zone(zx, zy, 200, 118)
     e.api('API6', 'E %d 3' % f6)
     k = 0
-    z0 = e.zone(zx, zy, 200, 118)
-    while k < 60 and (e.zone(zx, zy, 200, 118) == z0).all():
+    while k < 70 and (e.zone(zx, zy, 200, 118) == z0).all():
         e.banc.images(1)
         k += 1
-    e.ok('§6 : redessin deux fois par seconde : la mini-carte suit un changement en 30 images au plus (obtenu %d)' % k, k <= 32, str(k))
-    # retour de API6 au bureau 0 pour la suite
-    e.api('API7', 'B')     # (API7 est caché sur le bureau 1 : peut ne pas répondre)
+    e.ok('§6 : redessin toutes les 30 images : la mini-carte suit un changement fait par l\'API en 31 images au plus (obtenu %d)' % k, k <= 31, str(k))
+    verifier('§6 : API6 est dans le carré 3 (en bas à droite)', 0)
+    e.api('API6', 'E %d 0' % f6)
+    verifier('§6 : API6 est revenue dans le carré 0', 0)
+    # clic dans un carré : aller_bureau, et la mini-carte se redessine tout de suite
+    w = liste()
+    for k, (cx, cy) in enumerate(((50, 29), (150, 29), (50, 88), (150, 88))):
+        e.vers(zx + cx, zy + cy)
+        e.banc.images(2)
+        e.banc.clic(1)
+        e.banc.images(3)
+        m = e.api('API6', 'B')
+        e.ok('§6 clic dans le carré %d : aller_bureau(%d), bureau() rend %d' % (k, k, k), bool(m) and m[0][2] == str(k), str(m))
+        verifier('§6 : « tout de suite après un clic » la mini-carte montre le carré %d en gris' % k, k, essais=12)
+    e.vers(zx + 50, zy + 29)
+    e.banc.images(2)
+    e.banc.clic(1)
+    e.banc.images(4)
+    # glisser le petit rectangle de API6 du carré 0 vers le carré 2
+    w = liste()
+    rects0 = [(f, ) + tuple(MO.rect_mini(w[f])) for f in w if w[f]['bur'] == 0]
+    pt = None
+    for i, (f, a, b, c, d) in enumerate(rects0):
+        if f != f6:
+            continue
+        devant = [tuple(x[1:]) for x in rects0[i + 1:]]
+        for yy in range(b, b + d):
+            for xx in range(a, a + c):
+                if not any(r[0] <= xx < r[0] + r[2] and r[1] <= yy < r[1] + r[3] for r in devant):
+                    pt = (xx, yy)
+                    break
+            if pt:
+                break
+    e.ok('un point du petit rectangle d\'API6 qu\'aucune autre fenêtre ne recouvre existe (pour le glisser)', pt is not None, str(rects0))
+    if pt:
+        e.glisser(zx + pt[0], zy + pt[1], 0, 59, pas_max=10)
+        e.relacher()
+        e.banc.images(6)
+        w = liste()
+        e.ok('§6 glisser le petit rectangle d\'API6 du carré 0 au carré 2 : envoyer() met API6 sur le bureau 2', w[f6]['bur'] == 2, str(w[f6]))
+        verifier('§6 : « tout de suite après un glisser » la mini-carte montre API6 dans le carré 2', 0, essais=12)
     return e
+
 
 
 # ======================================================================================================
@@ -717,11 +809,24 @@ def S68_vague(noyau):
 # ======================================================================================================
 #  Démarrage automatique §7
 # ======================================================================================================
-def _demarrage(nom, noyau, avant, texte, attendu, images=240):
+def _accueil(b, max_images=120):
+    """Avance jusqu'au message d'accueil du moniteur ; rend le nombre d'images (le moniteur attend 1 s APRÈS lui, §7 v0.2)."""
+    for k in range(max_images):
+        b.images(1)
+        if 'Moniteur' in b.uart():
+            return k + 1
+    return None
+
+
+def _demarrage(nom, noyau, pendant, texte, attendu, images=300, apres_images=0):
+    """Réinitialise, attend l'accueil, joue `pendant(b)` (gestes pendant la seconde d'attente), puis regarde si l'écran F16 de IRCHYS.IMX arrive."""
     e = Essai6(nom, noyau, ['Api=API6.IRX'], ['API6.IRX'], sans_invite=True)
     b = e.banc
     b.souris(0, 0, 0)
-    avant(b)
+    a0 = _accueil(b)
+    e.ok('le moniteur écrit son message d\'accueil', a0 is not None, repr(b.uart()[-100:]))
+    if pendant:
+        pendant(b)
     vu = None
     for k in range(images):
         b.images(1)
@@ -729,43 +834,79 @@ def _demarrage(nom, noyau, avant, texte, attendu, images=240):
             vu = k + 1
             break
     e.ok(texte, (vu is not None) == attendu, 'image F16 vue après %s images ; UART %r' % (vu, b.uart()[-200:]))
-    return e
+    return e, vu
 
 
 def S69a_demarrage_auto(noyau):
-    """§7 : au reset, rien tenu, rien sur l'UART : IRCHYS.IMX démarre tout seul (dans les 4 s)."""
-    return _demarrage('S69a', noyau, lambda b: None, '§7 : sans Échap ni octet UART, le moniteur lance IRCHYS.IMX tout seul (écran F16 avant 4 s)', True, 240)
-
-
-def S69b_echap_tenue(noyau):
-    """§7 : Échap tenue pendant le reset : pas de démarrage automatique."""
-    return _demarrage('S69b', noyau, lambda b: b.cpu.touche(0x29, True), '§7 : Échap tenue : pas de démarrage automatique (pas d\'écran F16 en 4 s)', False, 240)
-
-
-def S69c_octet_uart(noyau):
-    """§7 : un octet sur l'UART dans la première seconde : pas de démarrage automatique."""
-    def avant(b):
-        b.images(30)
-        b.cpu.uart_rx.extend(b'\r')
-    return _demarrage('S69c', noyau, avant, '§7 : un octet UART à 0,5 s : pas de démarrage automatique (pas d\'écran F16 en 4 s)', False, 240)
-
-
-def S69d_octet_tard(noyau):
-    """§7 : le moniteur répond toujours à l'UART après un octet : il affiche l'invite."""
-    e = Essai6('S69d', noyau, ['Api=API6.IRX'], ['API6.IRX'], sans_invite=True)
-    b = e.banc
-    b.images(20)
-    b.cpu.uart_rx.extend(b'\r')
-    b.images(60)
-    txt = b.uart()
-    e.ok('§7 : un octet dans la première seconde laisse la main au moniteur (il écrit son invite)', '>' in txt or 'IM-1' in txt or len(txt) > 0, repr(txt[-100:]))
+    """§7 v0.2 : rien tenu, rien sur l'UART : 1 s après l'accueil, IRCHYS.IMX démarre tout seul."""
+    e, vu = _demarrage('S69a', noyau, None, '§7 : sans Échap ni octet UART, le moniteur lance IRCHYS.IMX tout seul (écran F16 dans les 5 s)', True, 300)
+    if vu is not None:
+        e.ok('§7 v0.2 : il attend 1 s (60 images) après l\'accueil avant de lancer : écran F16 pas avant 55 images (vu après %d)' % vu, vu >= 55, str(vu))
     return e
 
 
-SCENARIOS = [S60a_dossier_base, S60b_dossier_un, S60c_dossier_300, S60d_dossier_effaces, S61_heure, S62_bureaux_virtuels, S63_terminal_saisie, S64_terminal_commandes,
-             S64b_terminal_rm, S65_outil_compiler, S66_horloge, S67_bureaux_app, S68_vague, S69a_demarrage_auto, S69b_echap_tenue, S69c_octet_uart, S69d_octet_tard]
-NOMS = ['S60a_dossier_base', 'S60b_dossier_un', 'S60c_dossier_300', 'S60d_dossier_effaces', 'S61_heure', 'S62_bureaux', 'S63_terminal_saisie', 'S64_terminal_commandes',
-        'S64b_terminal_rm', 'S65_outil_compiler', 'S66_horloge', 'S67_bureaux_app', 'S68_vague', 'S69a_demarrage_auto', 'S69b_echap_tenue', 'S69c_octet_uart', 'S69d_octet_tard']
+def S69b_echap_tenue(noyau):
+    """§7 : Échap déjà enfoncée au reset : pas de démarrage automatique."""
+    e = Essai6('S69b', noyau, ['Api=API6.IRX'], ['API6.IRX'], sans_invite=True)
+    b = e.banc
+    b.cpu.touche(0x29, True)
+    b.images(2)
+    _accueil(b)
+    vu = any(b.images(1) or (b.gfx.display_state(b.cpu.cycles)[0] & 3 == 1) for _ in range(300))
+    e.ok('§7 : Échap enfoncée depuis le reset : pas de démarrage automatique (pas d\'écran F16 en 5 s)', not vu, repr(b.uart()[-100:]))
+    return e
+
+
+def S69b2_echap_pendant(noyau):
+    """§7 v0.2 : Échap appuyée (puis relâchée) pendant la seconde d'attente : pas de démarrage automatique."""
+    def pendant(b):
+        b.images(20)
+        b.cpu.touche(0x29, True)
+        b.images(4)
+        b.cpu.touche(0x29, False)
+    return _demarrage('S69b2', noyau, pendant, '§7 : Échap appuyée à 0,3 s puis relâchée : pas de démarrage automatique (pas d\'écran F16 en 5 s)', False, 300)[0]
+
+
+def S69c_octet_uart(noyau):
+    """§7 : un octet sur l'UART pendant la seconde d'attente : pas de démarrage automatique."""
+    def pendant(b):
+        b.images(30)
+        b.cpu.uart_rx.extend(b'\r')
+    return _demarrage('S69c', noyau, pendant, '§7 : un octet UART à 0,5 s : pas de démarrage automatique (pas d\'écran F16 en 5 s)', False, 300)[0]
+
+
+def S69d_octet_garde_la_main(noyau):
+    """§7 : après un octet pendant la seconde, le moniteur reste utilisable (il répond à une commande)."""
+    e = Essai6('S69d', noyau, ['Api=API6.IRX'], ['API6.IRX'], sans_invite=True)
+    b = e.banc
+    _accueil(b)
+    b.images(20)
+    b.cpu.uart_rx.extend(b'\r')
+    b.images(30)
+    n0 = len(b.uart())
+    b.cpu.uart_rx.extend(b'LS\r')
+    b.images(60)
+    txt = b.uart()[n0:]
+    e.ok('§7 : un octet dans la première seconde laisse la main au moniteur : « LS » liste les fichiers (IRCHYS.IMX)', 'IRCHYS' in txt.upper(), repr(txt[-150:]))
+    return e
+
+
+def S69f_sans_irchys(noyau):
+    """§7 : sans IRCHYS.IMX sur la carte, le moniteur donne son invite comme aujourd'hui (pas d'écran F16)."""
+    e = Essai6('S69f', None, [], ['API6.IRX'], sans_invite=True)
+    b = e.banc
+    _accueil(b)
+    b.images(120)
+    txt = b.uart()
+    vu = (b.gfx.display_state(b.cpu.cycles)[0] & 3) == 1
+    e.ok('§7 : sans IRCHYS.IMX le moniteur donne son invite (« > » en fin de sortie) et rien n\'est lancé', txt.rstrip().endswith('>') and not vu, repr(txt[-100:]))
+    return e
+
+
+SCENARIOS = [S60a_dossier_base, S60b_dossier_un, S60c_dossier_300, S60d_dossier_effaces, S60e_dossier_speciales, S61_heure, S62_bureaux_virtuels, S63_terminal_saisie, S64_terminal_commandes,
+             S64b_terminal_rm, S65_outil_compiler, S66_horloge, S67_bureaux_app, S68_vague, S69a_demarrage_auto, S69b_echap_tenue, S69b2_echap_pendant, S69c_octet_uart, S69d_octet_garde_la_main, S69f_sans_irchys]
+NOMS = ['S60a_dossier_base', 'S60b_dossier_un', 'S60c_dossier_300', 'S60d_dossier_effaces', 'S60e_dossier_speciales', 'S61_heure', 'S62_bureaux', 'S63_terminal_saisie', 'S64_terminal_commandes',
+        'S64b_terminal_rm', 'S65_outil_compiler', 'S66_horloge', 'S67_bureaux_app', 'S68_vague', 'S69a_demarrage_auto', 'S69b_echap_tenue', 'S69b2_echap_pendant', 'S69c_octet_uart', 'S69d_octet_garde_la_main', 'S69f_sans_irchys']
 
 
 def main():

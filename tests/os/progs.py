@@ -21,6 +21,7 @@ AS = os.path.join(IRCH, 'build', 'as.mac')
 
 # couleurs RGB565 utilisées par les programmes (arbitraires, bien distinctes du cadre)
 BLEU, ROUGE, VERT, JAUNE, BLANC, NOIR0, VIOLET = 0x001F, 0xF800, 0x07E0, 0xFFE0, 0xFFFF, 0x0000, 0x780F
+TRANSP = 0xF81F          # contrat 05 v0.4 : papier transparent (−1 est BLANC, opaque)
 
 # ---- contenu dessiné : les mêmes opérations pour le C et pour le modèle d'écran ----
 def ops_fixes(motif):
@@ -31,7 +32,7 @@ def ops_fixes(motif):
             ('rect', 10, 10, 60, 40, bar),
             ('ligne', 0, 0, 79, 59, NOIR0),
             ('ligne', 79, 0, 0, 59, NOIR0),
-            ('texte', 12, 70, 'Fenetre %d' % motif, NOIR0, -1),
+            ('texte', 12, 70, 'Fenetre %d' % motif, NOIR0, TRANSP),
             ('texte', 12, 90, 'AaBb 123', BLANC, NOIR0),
             ('copie', 10, 10, 30, 20, 100, 10)]
 
@@ -71,6 +72,12 @@ PROGS = {
     'DEUXI': dict(mode='deux',  titre='Fen A',  l=120, h=80, titre_b='Fen B', lb=300, hb=200, images=True),
     # ignore FERMER (le noyau doit l'arrêter de force après 60 images quand on quitte Irchystem)
     'SOURD': dict(mode='echo',  titre='Sourd',  l=200, h=100, motif=1, sourd=True),
+    # v0.4 : papier BLANC (−1) opaque, papier TRANSPARENT (0xF81F) transparent, papier noir
+    'PAPIER': dict(mode='echo', titre='Papier', l=200, h=130, motif=0, ops=[('effacer', 0x39E7), ('texte', 8, 8, 'Opaque blanc', NOIR0, 0xFFFF), ('texte', 8, 30, 'Transparent', NOIR0, TRANSP),
+                   ('texte', 8, 52, 'Noir', BLANC, NOIR0), ('texte', 120, 8, 'AB', NOIR0, 0xFFDF),
+                   # réécrire : sur BLANC l'ancien texte est effacé (seul « ZZZZZZ » reste), sur TRANSPARENT les deux se superposent
+                   ('texte', 8, 74, 'MMMMMM', NOIR0, 0xFFFF), ('texte', 8, 74, 'iiiiii', NOIR0, 0xFFFF),
+                   ('texte', 8, 98, 'MMMMMM', NOIR0, TRANSP), ('texte', 8, 98, 'iiiiii', NOIR0, TRANSP)]),
     'IMPAIR': dict(mode='echo', titre='Un titre assez long pour depasser', l=131, h=130, motif=2),
 }
 
@@ -107,11 +114,11 @@ def source(nom, p):
     corps_ouverture()
     if mode in ('echo', 'lance', 'deux', 'hog'):
         if mode == 'lance':
-            ops = [('effacer', 0xD69A), ('texte', 8, 8, 'Lance ECHO2', NOIR0, -1)]
+            ops = [('effacer', 0xD69A), ('texte', 8, 8, 'Lance ECHO2', NOIR0, TRANSP)]
         elif mode == 'deux':
-            ops = [('effacer', 0xD69A), ('rect', 10, 10, 60, 40, ROUGE), ('texte', 8, 56, 'A', NOIR0, -1)]
+            ops = [('effacer', 0xD69A), ('rect', 10, 10, 60, 40, ROUGE), ('texte', 8, 56, 'A', NOIR0, TRANSP)]
         else:
-            ops = ops_fixes(motif)
+            ops = p.get('ops') or ops_fixes(motif)
         A(c_ops(ops))
     if mode == 'deux' and p.get('images'):
         A('    NK->images(f, 1);')

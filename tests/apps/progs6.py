@@ -8,6 +8,7 @@ API6 : une fenêtre animée (images(f,1)) ; à chaque image il lit l'UART ; une 
   W          fenetres() -> @API6 W nombre puis @API6 WF i numero x y largeur hauteur bureau
   E f n      envoyer(f, n)                 M  -> @API6 M ms               N  -> @API6 N numéro de MA fenêtre
   O ligne    outil(ligne, tampon, 400) -> @API6 O code, puis @API6 OUT texte pour chaque ligne écrite
+  L nom      lancer(nom) -> @API6 L résultat
   Q          quitter(0)
 Chaque commande finie écrit @API6 OK."""
 import os
@@ -71,6 +72,7 @@ void commande(int f) {
         while (sortie[i]) { if (sortie[i] == 10) { pc('\n'); ps("@API6 OUT "); } else pc(sortie[i]); i++; }
         pc('\n');
     }
+    else if (k == 76) { while (*p == 32) p++; pf("L", NK->lancer(p)); }
     else if (k == 81) { NK->quitter(0); }
     ps("@API6 OK\n");
 }
@@ -79,7 +81,7 @@ int main() {
     f = NK->fenetre("API", 220, 60);
     pf("OUVERT", f);
     NK->effacer(f, 0xFFFF);
-    NK->texte(f, 8, 8, "API 26-33", 0, -1);
+    NK->texte(f, 8, 8, "API 26-33", 0, 0xF81F);
     NK->montrer(f);
     NK->images(f, 1);
     nl = 0;
@@ -104,7 +106,7 @@ int main() {
     nk = (struct noyau *)0x1040;
     f = nk->fenetre("Bonjour", 200, 50);
     nk->effacer(f, 0xFFFF);
-    nk->texte(f, 8, 8, "Bonjour Irchystem", 0, -1);
+    nk->texte(f, 8, 8, "Bonjour Irchystem", 0, 0xF81F);
     nk->montrer(f);
     while (1) { nk->evenement(f, &e); if (e.type == 1) return 0; }
 }

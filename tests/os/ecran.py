@@ -6,7 +6,7 @@ simple) ; tout passe par de vraies commandes du modèle de la carte (gfx_model.M
 modèle à bureau.bureau() (même liste de fenêtres, toutes actives) pixel pour pixel.
 
 Une fenêtre = dict(x, y, l, h, titre, ops, actif) ; ops = la suite des dessins du programme dans sa zone utile :
-  ('effacer', c) ('rect', x, y, l, h, c) ('ligne', x0, y0, x1, y1, c) ('texte', x, y, s, encre, papier)  papier = -1 : transparent
+  ('effacer', c) ('rect', x, y, l, h, c) ('ligne', x0, y0, x1, y1, c) ('texte', x, y, s, encre, papier)  papier = 0xF81F (TRANSPARENT, contrat 05 v0.4) : transparent ; -1 = BLANC opaque
   ('copie', sx, sy, l, h, x, y)
 """
 import os
@@ -51,7 +51,7 @@ def contenu_ops(g, ops, l, h):
         elif k == 'texte':
             _, x, y, s, encre, papier = op
             g.cible(ci)
-            g.texte(x, y, s, encre, None if papier == -1 else papier)
+            g.texte(x, y, s, encre, None if (papier & 0xFFFF) == 0xF81F else papier & 0xFFFF)
         elif k == 'copie':
             g.copie(ci, *op[1:])
             g.cible(ci)

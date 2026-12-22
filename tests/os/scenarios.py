@@ -40,7 +40,7 @@ def png(path, img24):
 class Essai:
     """Un scénario : une carte SD neuve, un noyau qui tourne, un modèle de bureau, des vérifications."""
 
-    def __init__(self, nom, noyau, demarre, programmes=('ECHO', 'ECHO2', 'ECHO3', 'ANIM', 'ANIM2', 'CARRE', 'DEUX', 'LANCE', 'HOG', 'INFO', 'BANQ', 'BANQ2', 'IMPAIR', 'DEUXI', 'SOURD'),
+    def __init__(self, nom, noyau, demarre, programmes=('PAPIER', 'ECHO', 'ECHO2', 'ECHO3', 'ANIM', 'ANIM2', 'CARRE', 'DEUX', 'LANCE', 'HOG', 'INFO', 'BANQ', 'BANQ2', 'IMPAIR', 'DEUXI', 'SOURD'),
                  extra=None):
         self.nom = nom
         self.res, self.notes = [], []
@@ -236,7 +236,7 @@ class Essai:
         f = self.ouvert(prog)
         self.fnum[prog] = f[0] if f else None
         return self.bur.creer(prog, self.fnum[prog], titre or sp['titre'], l or sp['l'], h or sp['h'],
-                              ops if ops is not None else P.ops_fixes(sp.get('motif', 0)), activer)
+                              ops if ops is not None else (sp.get('ops') or P.ops_fixes(sp.get('motif', 0))), activer)
 
     def fin(self):
         try:
@@ -985,7 +985,7 @@ def S12_quitter_programme(noyau):
     e = Essai('S12_quitter', noyau, ['ECHO.IRX', 'LANCE.IRX'])
     if not e.demarrer(2):
         return e
-    a, b = e.ajouter('ECHO'), e.ajouter('LANCE', ops=[('effacer', 0xD69A), ('texte', 8, 8, 'Lance ECHO2', 0, -1)])
+    a, b = e.ajouter('ECHO'), e.ajouter('LANCE', ops=[('effacer', 0xD69A), ('texte', 8, 8, 'Lance ECHO2', 0, P.TRANSP)])
     e.banc.images(4)
     # lancer("ECHO2.IRX") par le programme LANCE (active : dernière créée)
     m = e.marque()
@@ -1029,7 +1029,7 @@ def _file(noyau, nom, touches, bouge_avant=False, bouge_apres=False, prog='DEUX'
     e = Essai(nom, noyau, [prog + '.IRX'])
     if not e.demarrer(2):
         return e, None, None
-    a = e.ajouter(prog, ops=[('effacer', 0xD69A), ('rect', 10, 10, 60, 40, P.ROUGE), ('texte', 8, 56, 'A', 0, -1)])
+    a = e.ajouter(prog, ops=[('effacer', 0xD69A), ('rect', 10, 10, 60, 40, P.ROUGE), ('texte', 8, 56, 'A', 0, P.TRANSP)])
     b = e.bur.creer(prog, e.ouvert(prog)[1], 'Fen B', 300, 200, [('effacer', 0xFFFF), ('rect', 5, 5, 40, 40, P.VERT)])
     e.banc.images(4)
     px, py = point_libre(e.bur, a)
@@ -1203,7 +1203,7 @@ def S16_places(noyau):
     e = Essai('S16_places', noyau, ['LANCE.IRX'])
     if not e.demarrer(1):
         return e
-    a = e.ajouter('LANCE', ops=[('effacer', 0xD69A), ('texte', 8, 8, 'Lance ECHO2', 0, -1)])
+    a = e.ajouter('LANCE', ops=[('effacer', 0xD69A), ('texte', 8, 8, 'Lance ECHO2', 0, P.TRANSP)])
     e.banc.images(4)
     m = e.marque()
     e.banc.touche(BA.hid_lettre('m'))
@@ -1336,7 +1336,7 @@ def S18_cascade_apres_fermeture(noyau):
     if not e.demarrer(3):
         return e
     a, b = e.ajouter('ECHO'), e.ajouter('ECHO2')
-    c = e.ajouter('LANCE', ops=[('effacer', 0xD69A), ('texte', 8, 8, 'Lance ECHO2', 0, -1)])
+    c = e.ajouter('LANCE', ops=[('effacer', 0xD69A), ('texte', 8, 8, 'Lance ECHO2', 0, P.TRANSP)])
     e.banc.images(5)
     e.clic(*b.bouton_menu())
     e.banc.images(8)
@@ -1402,13 +1402,24 @@ def S19_titre_et_bourrage(noyau):
     return e
 
 
+def S20_papier(noyau):
+    """Contrat 05 v0.4 : texte() à papier BLANC (−1) est opaque ; papier TRANSPARENT (0xF81F) laisse voir le fond."""
+    e = Essai('S20_papier', noyau, ['PAPIER.IRX'])
+    if not e.demarrer(1):
+        return e
+    e.ajouter('PAPIER')
+    e.banc.images(6)
+    e.comparer('papier BLANC opaque, TRANSPARENT transparent, noir, gris clair', max_images=14)
+    return e
+
+
 SCENARIOS = [S01_demarrage, S02_pointeur, S03_clic_active, S04_deplacer, S05_empiler, S06_fermer_menu, S07_menu_fond, S07b_menu_25_lignes, S08_deux_animes,
              S09_souris_evenements, S10_clavier, S11_effets_programme, S12_quitter_programme, S13a_file_12, S13b_file_pleine, S13c_bouge_17,
              S13d_bouge_limite, S13e_image_unique, S14_banques, S15_lenteur, S16_places, S17_quitter_irchystem, S17b_quitter_sourd, S18_cascade_apres_fermeture,
-             S19_titre_et_bourrage]
+             S19_titre_et_bourrage, S20_papier]
 NOMS = ['S01_demarrage', 'S02_pointeur', 'S03_clic_active', 'S04_deplacer', 'S05_empiler', 'S06_fermer_menu', 'S07_menu_fond', 'S07b_menu_25', 'S08_deux_animes',
         'S09_souris_evenements', 'S10_clavier', 'S11_effets_programme', 'S12_quitter_programme', 'S13a_file_12', 'S13b_file_pleine', 'S13c_bouge_17', 'S13d_bouge_limite', 'S13e_image_unique', 'S14_banques',
-        'S15_lenteur', 'S16_places', 'S17_quitter_irchystem', 'S17b_quitter_sourd', 'S18_cascade', 'S19_titre_bourrage']
+        'S15_lenteur', 'S16_places', 'S17_quitter_irchystem', 'S17b_quitter_sourd', 'S18_cascade', 'S19_titre_bourrage', 'S20_papier']
 
 
 def main():

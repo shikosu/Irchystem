@@ -35,6 +35,7 @@ struct noyau {
 };
 #define NK ((struct noyau *)0x1040)
 
+#define TRANSPARENT 0xF81F     /* contrat 05 v0.4 : papier transparent ; -1 (BLANC) est opaque */
 #define E_FERMER 1
 #define E_IMAGE 2
 #define E_BOUGE 3

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """fauxterm.py : un FAUX Terminal (TERMINAL.IRX) écrit par moi d'après le rapport 06 §3, seulement pour essayer le banc des scénarios « Terminal » (OCR de
 l'écran, saisie, ←, ↑/↓, Entrée, défilement) sur le vrai noyau du rapport 05 : il ne sait ni ls, ni cat, ni cc… (les vrais seront ceux de `apps/`). Commandes :
-`aide`, `efface`, `heure` (14:05:09 fixe), sinon « NOM: commande inconnue »."""
+`aide`, `efface`, `heure` (14:05:09 fixe) ; 60 caractères au plus par commande, flèches ←/→ sans effet (contrat 06 v0.2), sinon « NOM: commande inconnue »."""
 import os
 import sys
 ICI = os.path.dirname(os.path.abspath(__file__))
@@ -64,7 +64,7 @@ int main() {
             else if (e.touche == 8) { if (m > 11) L[n][m - 1] = 0; }
             else if (e.touche == 0x152) rappel(1);
             else if (e.touche == 0x151) rappel(-1);
-            else if (e.touche >= 32 && e.touche < 256 && m < 72) { L[n][m] = e.touche; L[n][m + 1] = 0; }
+            else if (e.touche >= 32 && e.touche < 256 && m < 71) { L[n][m] = e.touche; L[n][m + 1] = 0; }
             else continue;
             dessine(f);
         }

@@ -31,8 +31,11 @@ class Banc6(BA.Banc):
             SD.put(fs, 'DEMARRE.TXT', ('\r\n'.join(demarre) + '\r\n').encode('latin-1'))
         for n, p in apps.items():
             SD.put(fs, n, open(p, 'rb').read())
-        for n, d in (extra or []):
-            SD.put(fs, n, d)
+        for x in (extra or []):
+            if callable(x):
+                x(fs)                       # p. ex. sdcard.speciales : entrées spéciales du répertoire
+            else:
+                SD.put(fs, x[0], x[1])
         for n in supprimes:
             SD.supprimer(fs, n)
         fat_img.save(fs, img)

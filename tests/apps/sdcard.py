@@ -41,7 +41,7 @@ def supprimer(fs, nom):
     raise FileNotFoundError(nom)
 
 
-def carte(nom, fichiers, supprimes=(), spc=8, size_mb=40):
+def carte(nom, fichiers, supprimes=(), spc=8, size_mb=40, speciales=False):
     """Fabrique sortie/NOM.img ; `fichiers` : liste ordonnée de (nom 8.3, octets) ; `supprimes` : noms créés puis effacés (leur place dans le répertoire
     est réutilisée par la création suivante : on les crée donc au milieu). Rend (chemin, liste attendue de dossier() [(nom, taille plafonnée)])."""
     os.makedirs(BUILD, exist_ok=True)
@@ -52,13 +52,53 @@ def carte(nom, fichiers, supprimes=(), spc=8, size_mb=40):
         put(fs, n, d)
     for n in supprimes:
         supprimer(fs, n)
+    if speciales:
+        globals()['speciales'](fs)
     fat_img.save(fs, chem)
     return chem, attendu(chem)
 
 
 def attendu(chem):
+    """La liste de dossier() d'après le contrat 06 v0.2 §1 bis : fichiers ordinaires du racine (cachés et vides compris), dans l'ordre du répertoire ;
+    ni sous-dossiers, ni nom de volume, ni morceaux de noms longs, ni entrées effacées ; `NOM.EXT` ou `NOM` sans point."""
     fs = fat_img.load(chem)
-    return [(n, min(size, 65535)) for n, cl, size, o in fs.root_entries()]
+    return [(n, min(size, 65535)) for n, cl, size, o in fs.root_entries() if not fs.d[o + 11] & 0x10]
+
+
+def attribut(fs, nom, attr):
+    """Change l'octet d'attributs d'une entrée (0x02 caché, 0x01 lecture seule, 0x10 sous-dossier…)."""
+    for n, cl, size, o in fs.root_entries():
+        if n == nom.upper():
+            fs.d[o + 11] = attr
+            return
+    raise FileNotFoundError(nom)
+
+
+def entree_brute(fs, octets32):
+    """Écrit 32 octets tels quels dans la première place libre (fin du répertoire) de la racine."""
+    for c in fs.chain(fs.root):
+        base = fs.clu_off(c)
+        for i in range(fs.spc * 16):
+            o = base + 32 * i
+            if fs.d[o] == 0:
+                fs.d[o:o + 32] = octets32
+                return
+    raise RuntimeError('racine pleine')
+
+
+def speciales(fs):
+    """Ce que dossier() ne doit PAS montrer : un nom de volume, un morceau de nom long, un sous-dossier ; et ce qu'il doit montrer : un fichier caché, un fichier
+    en lecture seule, un fichier vide, un fichier sans extension."""
+    entree_brute(fs, b'MAVOLUME   ' + bytes([0x08]) + bytes(20))
+    entree_brute(fs, bytes([0x41]) + 'a\0b\0c\0d\0e\0'.encode('latin-1') + bytes([0x0F, 0, 0]) + bytes(20))
+    put(fs, 'SOUSDOSS', b'')
+    attribut(fs, 'SOUSDOSS', 0x10)
+    put(fs, 'CACHE.TXT', b'secret')
+    attribut(fs, 'CACHE.TXT', 0x22)
+    put(fs, 'LECTURE.TXT', b'ro')
+    attribut(fs, 'LECTURE.TXT', 0x21)
+    put(fs, 'VIDE.TXT', b'')
+    put(fs, 'SANSEXT', b'abc')
 
 
 def carte_maquette(nom, irx_dir, fichiers_extra=()):

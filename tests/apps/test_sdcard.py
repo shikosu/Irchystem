@@ -41,4 +41,9 @@ ch, att = SD.carte('tsup', [('A.TXT', b'1'), ('B.TXT', b'22'), ('GROS.BIN', b'z'
 check('noms effacés absents ; GROS.BIN plafonné à 65535 ; fichier sans extension et vide', att == [('A.TXT', 1), ('GROS.BIN', 65535), ('C.TXT', 3)], str(att))
 check('fichiers effacés : fsck.fat sain', fsck(ch)[0], fsck(ch)[1])
 os.remove(ch)
+ch, att = SD.carte('tspe', [('A.TXT', b'1')], speciales=True)
+noms = [n for n, _ in att]
+check('entrées spéciales : fichiers cachés / lecture seule / vides / sans extension comptés (SANSEXT sans point), ni volume ni sous-dossier ni nom long',
+      noms == ['A.TXT', 'CACHE.TXT', 'LECTURE.TXT', 'VIDE.TXT', 'SANSEXT'], str(att))
+os.remove(ch)
 sys.exit(1 if bad else 0)

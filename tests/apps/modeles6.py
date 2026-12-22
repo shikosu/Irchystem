@@ -140,6 +140,31 @@ def variantes_horloge(h, m, s=0):
     return out
 
 
+def horloge_v02(h, m):
+    """Contrat 06 v0.2 §4 : 60 traits, grande aiguille 6° par minute (sans les secondes), petite 30° par heure + 0,5° par minute ; sans trotteuse."""
+    return zone_horloge(6 * m, 30 * (h % 12) + m / 2, 60)
+
+
+ROUGE = B.rvb(220, 30, 30)       # la couleur de la trotteuse (§4 v0.2)
+
+
+def trotteuse_v02(zone, ref):
+    """Compare `zone` à `ref` (cadran sans trotteuse) : les pixels différents doivent être TOUS de la couleur ROUGE (un trait de 1 px) ;
+    rend (nb de pixels, angle, longueur, couleurs trouvées, nb de pixels différents non rouges)."""
+    w = zone.shape[1]
+    d = zone != ref[:, :w]
+    ys, xs = np.nonzero(d)
+    if not len(xs):
+        return None
+    cols = sorted(set(int(v) for v in zone[d]))
+    autres = int((zone[d] != ROUGE).sum())
+    cx, cy = 170 / 2, 170 / 2
+    dist = np.hypot(xs - cx, ys - cy)
+    k = int(np.argmax(dist))
+    ang = (math.degrees(math.atan2(xs[k] - cx, -(ys[k] - cy))) + 360) % 360
+    return int(len(xs)), ang, float(dist[k]), cols, autres
+
+
 def est_rouge(img565):
     """Pixels « rouge » d'une zone RGB565 : R fort, V et B faibles (la couleur de la trotteuse n'est pas fixée par le contrat)."""
     i = img565.astype(np.uint32)
@@ -189,3 +214,11 @@ def zone_bureaux(places_par_bureau, actif, l=200, h=118, W=1280, H=720):
                 g.rect(a, b, c, d, NOIR), g.rect(a + 1, b + 1, c - 2, d - 2, BLANC)
         g.rect(w // 2, 0, 1, hh, NOIR), g.rect(0, hh // 2, w, 1, NOIR)
     return _zone(l, h, dessin)
+
+
+def rect_mini(w, l=200, h=118, W=1280, H=720):
+    """(x, y, largeur, hauteur) du petit rectangle d'une fenêtre (dict de fenetres_api) DANS son carré de la mini-carte, comme zone_bureaux le dessine
+    (le carré du bureau a pour origine (0, 0), (100, 0), (0, 59) ou (100, 59) selon le bureau)."""
+    k = max(w['bur'], 0)
+    kx, ky = (k % 2) * (l // 2), (k // 2) * (h // 2)
+    return (w['x'] * l // (2 * W) + kx, w['y'] * h // (2 * H) + ky, max(w['w'] * l // (2 * W), 3), max(w['h'] * h // (2 * H), 3))
