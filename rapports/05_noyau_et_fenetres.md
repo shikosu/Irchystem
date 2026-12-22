@@ -1,6 +1,6 @@
 # Irchystem — Rapport 05 : noyau, fenêtres, événements, chargement des programmes
 
-> Contrat de l'étape 5. Statut : **v0.7 — 22/12/2026, choix validés par Téo le 22/12** (§13 : C2 et C3 changés par lui, les autres gardés). v0.2 : file d'événements refaite (§8) et points flous tranchés (§7 bis, §8, §9), d'après les bancs écrits sans lire le noyau. v0.3 : six derniers points (titre coupé, arrêt forcé, deux boutons, AltGr, menu de 16 lignes). v0.4 : `TRANSPARENT` = 0xF81F remplace `papier` = −1, qui se confondait avec `BLANC`. v0.5 : souris relue entre deux programmes, appui placé avant le déplacement (§8). v0.6 : `SWAP` avec p0 = 0, calcul et dessin en même temps (§7, §14). v0.7 : menu de la fenêtre et `.IRX` de la carte dans le menu du fond (C2 et C3 changés par Téo, §7 bis).
+> Contrat de l'étape 5. Statut : **v0.8 — 22/12/2026 ; choix C1-C7 validés par Téo le 22/12 ; le §10 (v2) est à coder** (§13 : C2 et C3 changés par lui, les autres gardés). v0.2 : file d'événements refaite (§8) et points flous tranchés (§7 bis, §8, §9), d'après les bancs écrits sans lire le noyau. v0.3 : six derniers points (titre coupé, arrêt forcé, deux boutons, AltGr, menu de 16 lignes). v0.4 : `TRANSPARENT` = 0xF81F remplace `papier` = −1, qui se confondait avec `BLANC`. v0.5 : souris relue entre deux programmes, appui placé avant le déplacement (§8). v0.6 : `SWAP` avec p0 = 0, calcul et dessin en même temps (§7, §14). v0.7 : menu de la fenêtre et `.IRX` de la carte dans le menu du fond (C2 et C3 changés par Téo, §7 bis). v0.8 : la carte graphique v2 (rapport 18 d'IM-1-gfx) : `carte()` bit 1, texte par `GLYPH` (§10).
 > Fini quand : **on déplace, empile et ferme des fenêtres à la souris**, et deux programmes tournent en même temps dans leurs fenêtres.
 
 ---
@@ -108,7 +108,7 @@ Les fonctions du noyau sont appelées par la table en `0x1040` : `irx.h` déclar
 | 17 | `void quitter(int code)` | ferme mes fenêtres, rend mes banques, ne revient pas. Sortir de `main` fait pareil |
 | 18 | `int banque(int n)` | numéro de ma *n*-ième banque en plus (n = 0 à 13), à mettre moi-même dans `BANK0` le temps d'un calcul ; −1 si n est trop grand |
 | 19 | `int ecran_large(void)`, 20 `int ecran_haut(void)` | 1280 et 720 |
-| 21 | `int carte(void)` | ce que sait la carte : bit 0 `LINE_V` ; les bits suivants pour la nouvelle carte (§10) |
+| 21 | `int carte(void)` | ce que sait la carte : bit 0 `LINE_V` ; bit 1 carte v2 (`GFX_CAPS` ≥ 2, §10) ; les autres bits à 0 |
 | 22 | `void sommets(int f, int vue_x, int vue_y, int focale)` | `SET_VIEW` pour la zone utile de *f* (le centre de la vue en pixels) |
 | 23 | `void matrice(int *m9, int *t3)` | `SET_MATRIX` (rapport 16 §11) |
 | 24 | `void sommet(int i, int x, int y, int z, int c)` | `VERTEX` |
@@ -198,11 +198,36 @@ La fenêtre **active** a son titre en gras (deux copies décalées d'un pixel, c
 ## 10. Le pilote de la carte graphique : `os/gpu.c`
 
 - **Seul `gpu.c` écrit dans `GFX_CMD`** ou dans les registres de la carte (le programme qui appelle `cible()`, puis `gfx()`, est l'exception voulue).
-- Au départ, `gpu.c` lit `GFX_ID` et `GFX_STAT` et remplit `carte()`.
-- La **refonte** de la carte (rapport 17 d'IM-1-gfx) prévoit `TEXT` (`0x0B`), `CALL` (`0x17`, listes en SDRAM), `BLIT_SCALE` (`0x0A`) et `SET_STATE` sur 16 bits. Quand elle sera prête :
-  - le texte, la composition et les listes répétées passeront par ces commandes, dans `gpu.c` seulement ;
-  - les programmes et le reste du noyau ne changent pas.
-- En attendant : texte = un `BLIT` par caractère depuis une police coloriée (comme `lib/dessin.c`) ; composition = `FILL_RECT` + `BLIT`.
+
+### 10.1 Quelle carte est branchée (v0.8)
+
+Au départ, `gdebut()` lit, dans cet ordre :
+
+| Registre | Attendu | Sinon |
+|---|---|---|
+| `GFX_ID` (0xF0A0) | 0x6F01 | pas de carte : le noyau s'arrête comme aujourd'hui |
+| `GFX_STAT` (0xF0A1) | auto-test fini, SDRAM prête, 720p, pas d'erreur | idem |
+| `GFX_STAT[12]` | 1 : `LINE_V` (rapport 04) | 0 : repli 3D en assembleur (§14) |
+| `GFX_CAPS` (0xF0B4) | ≥ 2 : carte v2 (rapport 18 d'IM-1-gfx) | 0 : carte de l'étape 9 ou 10 |
+
+`carte()` rend bit 0 = `LINE_V`, bit 1 = v2. Les quatre cartes possibles : étape 9 (0), étape 10 (1), v2 (2), v2 avec `LINE_V` reporté (3).
+
+Ce qui ne change pas sur la v2 : `SET_STATE` garde ses bits 6 à 15 à 0 (la v2 donne alors la même image que l'ancienne carte, au bit près) ; la composition (`FILL_RECT`, `BLIT`), `SWAP`, la 3D et le repli 3D. Le noyau n'envoie aucun des nouveaux codes ailleurs qu'au §10.2.
+
+### 10.2 Le texte sur la v2 (v0.8)
+
+Sur la v2, `gtexte()` (le `texte()` des programmes) et `ktexte()` (titres, menus) envoient `SET_TEXT` (5 mots : x, y, encre, papier ; p0 = 1 si le papier est `TRANSPARENT`) puis **un `GLYPH` (1 mot) par caractère**, au lieu d'un `BLIT` de 7 mots.
+
+- `GLYPH` ne dessine un caractère que s'il est **entier** dans la cible, et il ne connaît pas le rectangle de dessin du noyau (`kx0`-`kx1`, `ky0`-`ky1`, §7). Un caractère coupé par le bord de la cible ou par ce rectangle passe donc par l'ancien chemin : `BLIT` depuis une police coloriée. Le pilote renvoie ensuite un `SET_TEXT` avant le `GLYPH` suivant, ou fait autrement s'il envoie moins de mots pour la même image.
+- Encre `TRANSPARENT` : ancien chemin pour toute la chaîne (`GLYPH` peindrait le magenta).
+- **L'image est la même qu'avec l'ancien chemin, au pixel près**, sur la v2 comme sur l'ancienne carte. La police de la carte (`font_ref.hex`, CP437 8 × 16) et celle du noyau (`lib/police.s`) ont été comparées le 22/12 : les 256 caractères sont identiques, ligne par ligne, bit de gauche = bit de poids fort.
+- Sur la v2, les polices coloriées (§4, `0x1C2000`) ne sont plus faites au départ : chacune est faite au premier caractère coupé qui en a besoin. Sur l'ancienne carte, rien ne change (polices 0 et 1 au départ).
+
+### 10.3 Pas encore
+
+- `CALL` (listes en SDRAM) : d'abord mesurer, sur la v2, où passe le temps d'une image (dessin des programmes, composition). Si une liste demande une nouvelle fonction dans `irx.h`, c'est à Téo de décider.
+- Textures, mélanges, étiquettes de Z, `VERTEX_TEX` : pour le moteur 3D, plus tard, avec Téo.
+- 480p : le noyau refuse toujours une carte qui n'est pas en 720p.
 
 ## 11. Les fichiers
 
@@ -225,6 +250,7 @@ apps/ programmes d'essai de l'étape 5 (au moins : « Carré » qui suit la sour
    - les bancs sont écrits **par quelqu'un qui n'a pas lu le noyau**, d'après ce contrat seulement.
 3. **Mesures** dans l'émulateur : temps de la carte par image (pointeur seul, déplacement d'une grande fenêtre, deux programmes animés), mots envoyés par image, taille du noyau.
 4. **Sur les cartes** (Téo) : fiche d'essai, à écrire quand l'émulateur passe.
+5. **La v2** (v0.8) : toutes les suites tournent sur quatre cartes émulées : étape 10 (aujourd'hui), étape 9 là où elle sert déjà, v2 telle quelle, v2 avec `LINE_V`. Pour un même scénario, **l'écran est le même au pixel près sur toutes**. En plus : `carte()` vaut 0, 1, 2 ou 3 selon la carte ; un titre de n caractères entiers coûte 5 + n mots sur la v2 (7 n avant) ; un caractère coupé par un bord ou par le rectangle de dessin est coupé au même pixel qu'avant ; aucune police coloriée au départ sur la v2 ; encre `TRANSPARENT` comme avant.
 
 ## 13. Choix faits sans Téo, validés par lui le 22/12
 
