@@ -19,10 +19,13 @@
      ccsor.c   dernières retouches, sortie rapide avant le cadre, texte assembleur
    Rien n'est écrit avant la fin de la fonction. */
 
-#define MAXNOM 1180
-#define MAXTXT 4600
 #ifdef IM1
+#define MAXNOM 1180                /* noms (3 x 1180 mots) et texte (4600) remplissent la fenêtre 0 */
+#define MAXTXT 4600
 #define TXTADR 0xADD4
+#else
+#define MAXNOM 4000                /* sur le Mac : le noyau (contrat 08) dépasse les tables de l'IM-1 ; */
+#define MAXTXT 16000               /* il n'est compilé que par cc.mac */
 #endif
 #include "commun.c"
 
