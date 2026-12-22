@@ -1,6 +1,6 @@
 # Irchystem — Rapport 05 : noyau, fenêtres, événements, chargement des programmes
 
-> Contrat de l'étape 5. Statut : **v0.6 — 22/12/2026, écrit pendant la nuit, à valider par Téo** (les choix faits sans lui sont au §13). v0.2 : file d'événements refaite (§8) et points flous tranchés (§7 bis, §8, §9), d'après les bancs écrits sans lire le noyau. v0.3 : six derniers points (titre coupé, arrêt forcé, deux boutons, AltGr, menu de 16 lignes). v0.4 : `TRANSPARENT` = 0xF81F remplace `papier` = −1, qui se confondait avec `BLANC`. v0.5 : souris relue entre deux programmes, appui placé avant le déplacement (§8). v0.6 : `SWAP` avec p0 = 0, calcul et dessin en même temps (§7, §14).
+> Contrat de l'étape 5. Statut : **v0.7 — 22/12/2026, écrit pendant la nuit, à valider par Téo** (les choix faits sans lui sont au §13). v0.2 : file d'événements refaite (§8) et points flous tranchés (§7 bis, §8, §9), d'après les bancs écrits sans lire le noyau. v0.3 : six derniers points (titre coupé, arrêt forcé, deux boutons, AltGr, menu de 16 lignes). v0.4 : `TRANSPARENT` = 0xF81F remplace `papier` = −1, qui se confondait avec `BLANC`. v0.5 : souris relue entre deux programmes, appui placé avant le déplacement (§8). v0.6 : `SWAP` avec p0 = 0, calcul et dessin en même temps (§7, §14). v0.7 : menu de la fenêtre et `.IRX` de la carte dans le menu du fond (C2 et C3 changés par Téo, §7 bis).
 > Fini quand : **on déplace, empile et ferme des fenêtres à la souris**, et deux programmes tournent en même temps dans leurs fenêtres.
 
 ---
@@ -11,7 +11,7 @@ L'écran de la [maquette](../maquettes/bureau_1280x720.png), au pixel près pour
 
 - Clic n'importe où dans une fenêtre : elle passe **devant** et reçoit le clavier.
 - Bouton gauche tenu sur la **barre de titre** : la fenêtre suit la souris. Elle ne sort pas de l'écran : au moins 32 pixels de barre restent visibles.
-- Clic sur le **bouton du menu** (le petit bouton à gauche du titre) : le programme reçoit `FERMER`.
+- Clic sur le **bouton du menu** (le petit bouton à gauche du titre) : un petit menu s'ouvre, « Mettre en arrière » et « Fermer » (§7 bis). « Fermer » envoie `FERMER` au programme.
 - Clic droit sur le **fond** : un menu « Programmes » avec les lignes de `DEMARRE.TXT` (§9), plus « Quitter Irchystem ».
 - Les coins de redimensionnement sont dessinés, mais **pas encore actifs** (v1 : taille fixe).
 
@@ -146,7 +146,12 @@ La fenêtre **active** a son titre en gras (deux copies décalées d'un pixel, c
 - **Pointeur** : au centre (640, 360) au départ ; borné à 0-1279 × 0-719.
 - **Largeur impaire** : la surface de la zone utile a la largeur paire `(l + 1) & ~1`, comme `bureau.py`. La colonne de bourrage fait partie de la surface et se voit à l'écran : `effacer()` la remplit, et le dessin du programme peut y toucher.
 - **Titre trop long** : coupé au dernier caractère entier qui tient entre le bouton du menu et le coin droit (x < largeur du cadre − 13), et écrit à partir de x = 23, juste après le bouton. Sinon il est centré comme dans `bureau.py`.
-- **Menu du fond** : un clic droit sur le fond l'ouvre à l'endroit du clic, décalé pour rester à l'écran. Il montre une ligne par programme, avec le nom choisi (`Nom=`) ou à défaut le nom du fichier sans `.IRX`, puis « Quitter Irchystem ». Il n'a pas de titre. Il prend les **16 premières** lignes de `DEMARRE.TXT` au plus, autant que de places de programme. Un clic sur une ligne la lance ; un clic ailleurs ou `Échap` le ferme sans rien faire. Son aspect exact est celui de `fenetres.c`. Les bancs vérifient les lignes et ce qu'elles font, pas les pixels du menu.
+- **Menu du fond** : un clic droit sur le fond l'ouvre à l'endroit du clic, décalé pour rester à l'écran. Il montre une ligne par programme, avec le nom choisi (`Nom=`) ou à défaut le nom du fichier sans `.IRX`, puis « Quitter Irchystem ». Il n'a pas de titre. Il prend les lignes de `DEMARRE.TXT`, puis (v0.7) les autres `.IRX` de la carte SD, dans l'ordre de `dossier()`, sous leur nom de fichier sans `.IRX` : ceux dont le nom de fichier est déjà dans une ligne de `DEMARRE.TXT` ne sont pas répétés. La carte est relue à **chaque ouverture** du menu : un programme compilé au Terminal y apparaît aussitôt. Si elle ne se lit pas, seules les lignes de `DEMARRE.TXT` restent. **16 lignes de programme** au plus en tout, autant que de places de programme. Un clic sur une ligne la lance ; un clic ailleurs ou `Échap` le ferme sans rien faire. Son aspect exact est celui de `fenetres.c`. Les bancs vérifient les lignes et ce qu'elles font, pas les pixels du menu.
+- **Menu de la fenêtre** (v0.7) : un appui, avec n'importe quel bouton, sur le bouton du menu fait passer la fenêtre devant et la rend active (comme un clic sur le cadre), puis ouvre son menu, de même aspect que le menu du fond, coin haut gauche juste sous le bouton, décalé pour rester à l'écran. Deux lignes : « Mettre en arrière », puis « Fermer ».
+  - On choisit comme dans le menu du fond : un clic sur une ligne, ou appuyer sur le bouton, glisser et lâcher sur une ligne. Lâcher sans bouger (4 px au plus) le laisse ouvert. Un clic ailleurs ou `Échap` le ferme sans rien faire. Pendant qu'il est ouvert, les touches autres qu'Échap vont à la fenêtre active, et aucun événement de souris ne va aux programmes.
+  - « Fermer » : le programme reçoit `FERMER`, comme avant la v0.7.
+  - « Mettre en arrière » : la fenêtre passe derrière toutes les autres fenêtres affichées. La fenêtre la plus en avant devient active (`ACTIVE`, et `INACTIVE` à l'ancienne) ; si elle est seule, rien ne change.
+  - Un seul menu est ouvert à la fois : ouvrir l'un ferme l'autre.
 
 **Ce que coûte une image** : le pointeur seul qui bouge doit tenir dans **2 ms** de la carte (60 images/s sans peine), et une fenêtre de 520 × 520 qui se redessine entière dans **16 ms** de la carte.
 
@@ -154,7 +159,7 @@ La fenêtre **active** a son titre en gras (deux copies décalées d'un pixel, c
 
 | Type | Valeur | Quand | Champs |
 |---|---|---|---|
-| `FERMER` | 1 | bouton du menu, « Quitter Irchystem » | `f` |
+| `FERMER` | 1 | « Fermer » du menu de la fenêtre, « Quitter Irchystem » | `f` |
 | `IMAGE` | 2 | une fois par image, si `images(f, 1)` | `f` |
 | `BOUGE` | 3 | le pointeur bouge au-dessus de la zone utile, ou bouton tenu après un appui dedans | `x`, `y` dans la zone utile, `boutons` |
 | `APPUI` | 4 | bouton appuyé dans la zone utile | `x`, `y`, `boutons` = celui qui vient d'être appuyé (1 gauche, 2 droit, 4 milieu) |
@@ -225,8 +230,8 @@ apps/ programmes d'essai de l'étape 5 (au moins : « Carré » qui suit la sour
 | # | Choix | Autre possibilité |
 |---|---|---|
 | C1 | taille fixe en v1, coins seulement dessinés | redimensionner tout de suite (surface à refaire, plus de code) |
-| C2 | le bouton du menu ferme la fenêtre | un vrai menu OPEN LOOK (Fermer, Arrière, Plein écran) |
-| C3 | programmes lancés par `DEMARRE.TXT` et le menu du fond | lire la liste des `.IRX` de la carte SD (il faudrait une opération « dossier » du moniteur) |
+| C2 | le bouton du menu ferme la fenêtre | un vrai menu OPEN LOOK (Fermer, Arrière, Plein écran). **Changé par Téo le 22/12 (v0.7)** : un petit menu « Mettre en arrière », « Fermer » ; pas de « Plein écran », les fenêtres gardent leur taille (C1) |
+| C3 | programmes lancés par `DEMARRE.TXT` et le menu du fond | lire la liste des `.IRX` de la carte SD (il faudrait une opération « dossier » du moniteur). **Changé par Téo le 22/12 (v0.7)** : le menu ajoute les autres `.IRX` de la carte, lus par `dossier()` |
 | C4 | double tampon (2 × 921 600 mots) | un seul écran (moins de mémoire, mais on verrait les fenêtres se dessiner) |
 | C5 | 16 places de programme, 16 banques chacune | |
 | C6 | l'extension `.IRX` | garder `.IMX` (mais `RUN` du moniteur les lancerait par erreur) |
