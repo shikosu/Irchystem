@@ -2172,8 +2172,10 @@ def S24c_coupe_bord(noyau):
     runs = journal_texte(e, m)
     if e.banc.carte.v2:
         ty = a.y + 3
+        cm = CA.decoder(list(e.banc.gfx.cmd_log)[m:])
+        coupes = [c for c in cm if c[1] == 0x05 and len(c[3]) == 6 and c[3][5] == ty and c[3][3] == 16 and 1270 < c[3][4] < 1280]       # BLIT du « c » (largeur réduite par le bord), à x = 1277
         e.ok('§10.2 (v2) : le « E » entier part en SET_TEXT + GLYPH, le « c » coupé par le bord part par l\'ancien chemin (BLIT depuis une police coloriée)',
-             any(x['v2'] and x['texte'] == 'E' for x in runs) and any((not x['v2']) and x['y'] == ty and x['texte'].startswith('c') for x in runs), str(runs[:6]))
+             any(x['v2'] and x['texte'] == 'E' for x in runs) and bool(coupes), 'runs %s ; BLIT vers x 1271-1279 : %s' % (runs[:4], coupes[:3]))
     else:
         e.saute('« c » coupé par BLIT, « E » par GLYPH : propre à la v2 (carte émulée : %s)' % e.banc.carte)
     aller_bord_droit(e, a, 0, 2)                              # le « h » commence juste au bord : le « c » est entier, rien du « h » ni du « o »
@@ -2218,37 +2220,45 @@ def S24d_coupe_fenetre(noyau):
     return e
 
 
-def zone_polices(e):
-    """(mots non nuls dans les 8 polices coloriées de la SDRAM de la carte, 0x1C2000 + 8 x 0x8000 mots ; SET_TARGET du journal vers cette zone)."""
-    g = e.banc.gfx
-    z = np.array(g.sdram_read(0x1C2000, 8 * 0x8000), dtype=np.uint16)
-    cm = CA.decoder(list(g.cmd_log))
+def photo_polices(e):
+    """Une photo de la zone des 8 polices coloriées de la SDRAM de la carte (0x1C2000, 8 x 0x8000 mots). La SDRAM d'une carte émulée n'est pas à zéro au départ
+    (auto-test de la SDRAM, moniteur) : on compare donc avec une photo prise avant RUN IRCHYS.IMX, pas avec zéro."""
+    return np.array(e.banc.gfx.sdram_read(0x1C2000, 8 * 0x8000), dtype=np.uint16)
+
+
+def zone_polices(e, avant):
+    """(mots de la zone des polices coloriées qui ont changé depuis la photo `avant` ; SET_TARGET du journal vers cette zone)."""
+    cm = CA.decoder(list(e.banc.gfx.cmd_log))
     st = [c for c in cm if c[1] == 0x01 and len(c[3]) >= 2 and 0x1C2000 <= (c[3][0] << 16 | c[3][1]) < 0x1C2000 + 8 * 0x8000]
-    return int(np.count_nonzero(z)), st
+    return int(np.count_nonzero(photo_polices(e) != avant)), st
 
 
 def S24e_polices_depart(noyau):
-    """§10.2 : sur la v2 les polices coloriées (0x1C2000...) ne sont pas faites au départ ; chacune l'est au premier caractère coupé qui en a besoin. Sur l'ancienne carte : faites au départ."""
+    """§10.2 : sur la v2 les polices coloriées (0x1C2000...) ne sont pas faites au départ ; chacune l'est au premier caractère coupé qui en a besoin. Sur l'ancienne carte : faites au départ.
+    Comparaison avec une photo de la zone prise avant RUN IRCHYS.IMX (la SDRAM émulée n'est pas à zéro après l'auto-test)."""
     e = Essai('S24e_polices', noyau, ['ECHO.IRX'])
+    e.banc.souris(0, 0, 0)
+    e.banc.images(40)                                          # le moniteur est au repos, l'auto-test de la SDRAM est fini
+    avant = photo_polices(e)
     if not e.demarrer(1):
         return e
     a = e.ajouter('ECHO')
     e.banc.images(6)
-    nz, st = zone_polices(e)
+    nz, st = zone_polices(e, avant)
     v2 = e.banc.carte.v2
-    e.note('au départ : %d mots non nuls dans la zone des polices coloriées (0x1C2000, 8 x 0x8000 mots) ; %d SET_TARGET vers cette zone' % (nz, len(st)))
+    e.note('au départ : %d mots changés dans la zone des polices coloriées (0x1C2000, 8 x 0x8000 mots) depuis la photo d\'avant RUN ; %d SET_TARGET vers cette zone' % (nz, len(st)))
     if v2:
-        e.ok('§10.2 (v2) : rien n\'est écrit dans la SDRAM de la carte à partir de 0x1C2000 avant le premier caractère coupé', nz == 0, '%d mots non nuls' % nz)
+        e.ok('§10.2 (v2) : la SDRAM de la carte n\'est pas modifiée à partir de 0x1C2000 avant le premier caractère coupé (comparée à la photo d\'avant RUN)', nz == 0, '%d mots changés' % nz)
         e.ok('§10.2 (v2) : aucun SET_TARGET vers la zone des polices coloriées avant le premier caractère coupé', not st, str(st[:3]))
         e.comparer('fenêtre ECHO sans police coloriée : le titre et le texte du programme sont entiers et corrects')
         aller_bord_droit(e, a, 3)                                  # un « c » coupé
         e.banc.images(4)
         e.comparer('un caractère du titre coupé par le bord de l\'écran')
-        nz2, st2 = zone_polices(e)
-        e.ok('§10.2 (v2) : une police coloriée est faite au premier caractère coupé (SDRAM écrite à partir de 0x1C2000)', nz2 > 0, '%d mots non nuls' % nz2)
+        nz2, st2 = zone_polices(e, avant)
+        e.ok('§10.2 (v2) : une police coloriée est faite au premier caractère coupé (SDRAM écrite à partir de 0x1C2000)', nz2 > 0, '%d mots changés' % nz2)
         e.ok('§10.2 (v2) : et le journal montre un SET_TARGET vers cette zone', len(st2) > 0, str(st2[:3]))
     else:
-        e.ok('§10.2 (ancienne carte) : les polices coloriées sont faites au départ (SDRAM écrite à partir de 0x1C2000)', nz > 0, '%d mots non nuls' % nz)
+        e.ok('§10.2 (ancienne carte) : les polices coloriées sont faites au départ (SDRAM écrite à partir de 0x1C2000)', nz > 0, '%d mots changés' % nz)
         e.ok('§10.2 (ancienne carte) : le journal montre un SET_TARGET vers cette zone (police source des BLIT de texte)', len(st) > 0, '')
         e.saute('« aucune police coloriée au départ » : propre à la v2 (carte émulée : %s)' % e.banc.carte)
     return e
