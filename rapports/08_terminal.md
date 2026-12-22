@@ -198,7 +198,7 @@ Le noyau y accède par `BANK1`, le temps d'une copie, comme `lancer()`. Les inde
 - Une cible qui est un dossier : `NOM : c'est un dossier`, la commande ne part pas, code 1.
 - **Deux façons de faire**, à cause des deux flux du moniteur :
   - commandes ordinaires (`ls`, `cat`, `echo`, `grep`, `ps`…) : le fichier est ouvert avant la commande et écrit au fil de l'eau, sans limite. Pour `>>`, l'ancien contenu est d'abord recopié dans le nouveau flux (le moniteur n'a pas d'« ouvrir pour ajouter » ; l'ancien contenu reste lisible jusqu'à la fermeture) ;
-  - commandes qui se servent elles-mêmes des fichiers ou des outils (`cc`, `as`, `cp`, `mv`, `rm`, `mkdir`, `rmdir`, `cd`) et **programmes lancés** : la sortie est gardée en mémoire (1 600 caractères, le tampon `sortie` d'aujourd'hui), puis écrite à la fin. Au-delà : `NOM : sortie coupée à 1600 caractères` à l'écran, et le reste est perdu.
+  - commandes qui se servent elles-mêmes des fichiers ou des outils (`cc`, `as`, `cp`, `mv`, `rm`, `mkdir`, `rmdir`, `cd`) et **programmes lancés** : la sortie est gardée en mémoire, puis écrite à la fin. Pour `cc` et `as`, c'est le tampon `sortie` d'`outil()` (1 600 caractères) ; pour les programmes lancés, c'est la banque `banque(0)` du Terminal (8 000 caractères, depuis la phase 2). Au-delà : `NOM : sortie coupée à 8000 caractères` (ou `1600` pour `cc` et `as`) à l'écran, et le reste est perdu.
 - `sh … > F` : refusé, `sh : pas de redirection`, code 2.
 
 ### 3.5 Codes de retour
@@ -717,6 +717,7 @@ Les arguments sont courts ; je les détaillerai dans `choix_pour_contre.md` si t
 | T18 | Ce qu'on voit dans l'éditeur : 80 × 30, ligne d'état, décalage de 40 colonnes, tabulation d'une case, Tab = 4 espaces, retrait automatique, enregistré en LF (§5.1, §5.3) | numéros de ligne à gauche ; Tab = tabulation ; garder les CRLF | simple ; `cc` lit LF et CRLF | les tabulations d'un fichier du Mac paraissent étroites | celui du §5 | ok, conseil gardé (22/12) |
 | T19 | F5 compile depuis l'éditeur (curseur sur la 1re erreur), F6 lance | compiler seulement au Terminal | écrire, compiler, corriger sans changer de fenêtre | ≈ 150 mots ; l'écran figé pendant `cc` | F5 et F6 | ok, conseil gardé (22/12) |
 | T20 | Jokers `*` et `?` | pas de jokers dans ce contrat | `rm *.S`, `grep x *.C` | ≈ 200 mots ; `cp` et `mv` devraient accepter plusieurs sources vers un dossier | plus tard, après la phase 4 | ok, conseil gardé (22/12) |
+| T21 | Les commandes sorties du Terminal en programmes texte (`GREP.IRX`, `WC.IRX`, `CP.IRX`…, phase 2, faute de place) vont dans **`/BIN`** à la phase 4 : le shell les y cherche, le menu du fond ne les montre plus | extension `.CMD` ; les laisser dans le menu | comme Unix ; pas de nouvelle extension | visibles dans le menu jusqu'à la phase 4 | `/BIN` | **`/BIN`, décidé par Téo le 22/12** |
 
 ---
 
