@@ -60,7 +60,8 @@ Le noyau marche aussi sur l'**ancien cœur** compilé avec `cc -a`. Il est alors
 | `0x000000` | 921 600 | écran A (1280 × 720) |
 | `0x0E1000` | 921 600 | écran B (double tampon) |
 | `0x1C2000` | 32 768 par police | polices coloriées (128 × 256), créées quand une couleur sert la 1re fois, 8 au plus |
-| ensuite | | pointeur, puis les surfaces des fenêtres (distribution simple, rendues à la fermeture) |
+| ensuite | | pointeur, puis les surfaces des fenêtres (distribution simple, rendues à la fermeture), jusqu'à `0x3F0000` |
+| `0x3F0000` | 65 536 | réservé : le noyau n'y met pas de fenêtre (`BLOC1` de `os/gpu.c`, depuis l'étape 5) |
 
 Une largeur de surface est toujours **paire** (arrondie au-dessus).
 
