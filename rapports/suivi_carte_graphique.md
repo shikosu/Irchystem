@@ -1,6 +1,13 @@
 # Suivi de la refonte de la carte graphique (IM-1-gfx)
 > Écrit automatiquement par l'agent de veille (Haiku), toutes les 30 min. Le plus récent en haut.
-Dernière vérification : 22/12 09:22 — LE .md DE FIN EST SORTI (voir ci-dessous)
+Dernière vérification : 22/12 09:52 — v2 commitée et essayée sur les vraies cartes (voir ci-dessous)
+
+## 22/12 09:52 — v2 commitée et essayée sur les vraies cartes
+- IM-1-gfx, branche `carte-graphique` : la refonte est commitée. 2b04f9b (moteur réécrit, modèle et bancs), 0898eae (démo gfx_v2 et son test dans l'émulateur), 7137bbd (rapports 17 et 18, annonce). Hors git, il ne reste que IMAGE.F16 et PHOTO.F16.
+- Essais sur les vraies cartes en 720p, le 22/12 : gfx_cube.asm, gfx_tex.asm et gfx_v2.asm finissent par RESULTAT : OK. CLEAR + 2 cubes : 186,5 images/s au lieu de 139 (×1,34). La 480p n'a pas été essayée (rapport 18 §8).
+- Matériel (gfx/*.v, gfx_model.py, gfx_card.py) identique à la copie figée de 08 h 25 (build/v2_lignev/base d'IM-1-irchystem), sauf le commentaire de tri_gfx.v.
+- Changé depuis : exemples/gfx_v2.asm corrigé (attente de l'émetteur UART : POP changeait les drapeaux avant BEQ, l'UART ne passait qu'un caractère sur 19) ; outils/test_gfx_v2_emu.py (UART à 115 200 bauds, compte les caractères perdus) ; rapport 18 et annonce complétés avec les résultats sur carte.
+- Correction de la relève 09:22 : mon chiffre « 797 insertions / 630 suppressions » pour gfx/tri_gfx.v comparait à l'ancien commit 1d2c237, pas à la copie de 08 h 25. La comparaison avec la copie de 08 h 25 donne le bon état : commentaire seulement.
 
 ## 22/12 09:22 — 🔔 .md DE FIN SORTI
 - .md de fin : `ANNONCE_CARTE_GRAPHIQUE_V2.md` (racine d'IM-1-gfx, 08 h 59) et `rapports/18_carte_graphique_v2.md` (08 h 59). Téo a confirmé vers 10 h que la carte est finie.
