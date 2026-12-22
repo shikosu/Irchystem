@@ -151,7 +151,8 @@ La fenêtre **active** a son titre en gras (deux copies décalées d'un pixel, c
   - On choisit comme dans le menu du fond : un clic sur une ligne, ou appuyer sur le bouton, glisser et lâcher sur une ligne. Lâcher sans bouger (4 px au plus) le laisse ouvert. Un clic ailleurs ou `Échap` le ferme sans rien faire. Pendant qu'il est ouvert, les touches autres qu'Échap vont à la fenêtre active, et aucun événement de souris ne va aux programmes.
   - « Fermer » : le programme reçoit `FERMER`, comme avant la v0.7.
   - « Mettre en arrière » : la fenêtre passe derrière toutes les autres fenêtres affichées. La fenêtre la plus en avant devient active (`ACTIVE`, et `INACTIVE` à l'ancienne) ; si elle est seule, rien ne change.
-  - Un seul menu est ouvert à la fois : ouvrir l'un ferme l'autre.
+  - Un seul menu est ouvert à la fois. Pendant qu'un menu est ouvert, **tout appui est pris par lui** : il choisit une ligne ou il ferme le menu, et rien d'autre ne se passe, même sur le bouton du menu d'une fenêtre ou par un clic droit sur le fond. Il faut un second appui pour ouvrir l'autre menu. Un menu se ferme aussi, sans rien choisir, quand on change de bureau ou quand sa fenêtre est fermée par son programme.
+  - Place : coin haut gauche en (x du cadre + 8, y du cadre + 18), juste sous le bouton (x 8-21, y 5-17 du cadre), puis décalé pour rester à l'écran comme le menu du fond.
 
 **Ce que coûte une image** : le pointeur seul qui bouge doit tenir dans **2 ms** de la carte (60 images/s sans peine), et une fenêtre de 520 × 520 qui se redessine entière dans **16 ms** de la carte.
 
