@@ -80,6 +80,12 @@ class Bureau:
         if reactiver and self.fen:
             self.activer(self.fen[-1])
 
+    def arriere(self, fen):
+        """v0.7 « Mettre en arrière » : `fen` passe derrière toutes les autres ; la fenêtre la plus en avant devient active (si `fen` est seule, rien ne change)."""
+        self.fen.remove(fen)
+        self.fen.insert(0, fen)
+        self.activer(self.fen[-1])
+
     def active(self):
         return next((g for g in self.fen if g.actif), None)
 

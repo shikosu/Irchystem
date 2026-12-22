@@ -1,6 +1,6 @@
 /* entrees.c : souris, clavier et files d'événements des fenêtres (rapport 05 §8), et ce que fait le
    gestionnaire de fenêtres d'un appui : activer, passer devant, glisser par le cadre, bouton du menu
-   (FERMER), menu du fond. */
+   (menu de la fenêtre, v0.7), menu du fond. */
 
 enum { BOUGE_LIBRES = 17 };       /* un BOUGE qui ne remplace pas le dernier n'entre que s'il reste 17 places (§8) */
 
@@ -66,7 +66,14 @@ int cherche(int p, int f) {
 int sx, sy, sb;                    /* derniers SOU_X, SOU_Y, boutons */
 int prise_f = -1;                  /* fenêtre qui a reçu un APPUI : BOUGE et LACHE vont à elle tant qu'un bouton est tenu */
 int glisse_f = -1, glisse_b, gox, goy;   /* fenêtre que l'on glisse par son cadre */
-int menu_appui, mpx, mpy;          /* le menu du fond vient de s'ouvrir par un appui en (mpx, mpy) */
+int menu_appui, mpx, mpy;          /* le menu vient de s'ouvrir par un appui en (mpx, mpy) */
+
+void menu_ferme(void) {            /* ferme le menu ouvert, sans rien choisir */
+    if (!menu_ouvert) return;
+    abime(mx, my, ml, mh);
+    menu_ouvert = 0;
+    menu_appui = 0;
+}
 
 void activer(int f) {
     if (f == active) return;
@@ -83,6 +90,7 @@ void activer(int f) {
 
 /* Ferme la fenêtre f : la plus en avant des autres prend le clavier. */
 void ferme(int f) {
+    if (menu_ouvert && mfen == f) menu_ferme();   /* son menu part avec elle */
     enleve(f);
     if (prise_f == f) prise_f = -1;
     if (glisse_f == f) glisse_f = -1;
@@ -92,35 +100,58 @@ void ferme(int f) {
     }
 }
 
-void menu_change(int ouvert) {
-    if (menu_ouvert || ouvert) abime(mx, my, ml, mh);
-    menu_ouvert = ouvert;
-    if (ouvert) {
-        mx = px; my = py;
-        menu_place();
-        mchoix = menu_ligne(px, py);
-        abime(mx, my, ml, mh);
+void menu_fond(void);              /* noyau.c : les lignes du menu du fond, relues à chaque ouverture */
+
+/* Ouvre, par un appui, le menu de la fenêtre f (-1 : celui du fond), coin haut gauche en (x, y), décalé pour
+   rester à l'écran. */
+void menu_ouvre(int f, int x, int y) {
+    menu_ferme();
+    mfen = f;
+    if (f < 0) menu_fond();
+    else {
+        mtextes[0] = "Mettre en arri\xe8re";
+        mtextes[1] = "Fermer";
+        mnb = 2;
     }
+    menu_ouvert = 1;
+    mx = x; my = y;
+    menu_place();
+    mchoix = menu_ligne(px, py);
+    abime(mx, my, ml, mh);
+    menu_appui = 1;
+    mpx = px; mpy = py;
 }
 
-void menu_choisit(int i);          /* noyau.c : lancer ou quitter */
+/* « Mettre en arrière » (v0.7) : f (affichée : son menu se ferme sinon) passe derrière toutes les autres, et la plus
+   en avant de celles qu'on voit prend le clavier. Seule sur le bureau affiché : rien ne change. */
+void arriere(int f) {
+    int i, k, n;
+    k = n = 0;
+    for (i = 0; i < nordre; i++) {
+        if (ordre[i] == f) k = i;
+        else n += vue(fens + ordre[i]);
+    }
+    if (!n) return;
+    for (; k > 0; k--) ordre[k] = ordre[k - 1];
+    ordre[0] = f;
+    abime_cadre(fens + f);
+    activer(devant_vue());
+}
+
+void menu_choisit(int i);          /* noyau.c : lancer, quitter, ou la ligne du menu d'une fenêtre */
 
 void appui(int bit) {
     int f, x, y;
     struct fen *w;
-    if (menu_ouvert) {             /* menu resté ouvert : un appui choisit, ou le ferme sans rien faire */
+    if (menu_ouvert) {             /* menu resté ouvert : un appui choisit, ou le ferme sans rien faire (et rien d'autre) */
         f = menu_ligne(px, py);
-        menu_change(0);
-        menu_appui = 0;
+        menu_ferme();
         if (f >= 0) menu_choisit(f);
         return;
     }
     f = fen_sous(px, py);
     if (f < 0) {                   /* sur le fond : le bouton droit ouvre le menu des programmes */
-        if (bit != 2) return;
-        menu_change(1);
-        menu_appui = 1;
-        mpx = px; mpy = py;
+        if (bit == 2) menu_ouvre(-1, px, py);
         return;
     }
     w = fens + f;
@@ -130,7 +161,7 @@ void appui(int bit) {
     if (dans_zone(w, px, py)) {
         poste(f, APPUI, x - BORD, y - BARRE, bit, 0, 0);
         prise_f = f;
-    } else if (x >= 8 && x < 22 && y >= 5 && y < 18) poste(f, FERMER, 0, 0, 0, 0, 0);   /* bouton du menu (C2) */
+    } else if (x >= 8 && x < 22 && y >= 5 && y < 18) menu_ouvre(f, w->x + 8, w->y + 18);   /* bouton du menu : son menu, sous lui (C2, v0.7) */
     else if (glisse_f < 0) {
         glisse_f = f; glisse_b = bit;
         gox = x; goy = y;
@@ -144,7 +175,7 @@ void lache(int bit, int boutons) {
         menu_appui = 0;
         if (abs(px - mpx) <= 4 && abs(py - mpy) <= 4) return;     /* un clic : il reste ouvert */
         i = menu_ligne(px, py);    /* appuyé, glissé, lâché sur une ligne : elle est choisie */
-        menu_change(0);
+        menu_ferme();
         if (i >= 0) menu_choisit(i);
         return;
     }
@@ -218,9 +249,8 @@ int car(int c, int m) {
 }
 
 void touche_lue(int d) {
-    if (menu_ouvert && (d & 255) == 0x29) {    /* Échap ferme le menu du fond (et ne va à personne) */
-        menu_change(0);
-        menu_appui = 0;
+    if (menu_ouvert && (d & 255) == 0x29) {    /* Échap ferme le menu (et ne va à personne) */
+        menu_ferme();
         return;
     }
     if (active >= 0) poste(active, TOUCHE, 0, 0, 0, car(d & 255, d >> 8 & 255), d >> 8 & 255);

@@ -106,7 +106,9 @@ class Banc:
 
     def messages(self):
         """Les lignes « @NOM ... » de l'UART, toutes depuis le départ : liste de listes de mots."""
-        return [l[1:].split() for l in self.uart().split('\n') if l.startswith('@')]
+        t = self.uart()
+        t = t[:t.rfind('\n') + 1]                 # sans la dernière ligne si elle n'est pas finie (pas de \n) : l'image peut couper l'UART au milieu d'un « @ »
+        return [l[1:].split() for l in t.split('\n') if l.startswith('@')]
 
     def nouveaux(self):
         """Les messages « @ » arrivés depuis le dernier appel."""

@@ -45,6 +45,7 @@ class Essai:
         self.nom = nom
         self.res, self.notes = [], []
         fich = {p + '.IRX': os.path.join(P.GEN, p + '.IRX') for p in programmes}
+        fich.update(extra or {})                  # v0.7 : d'autres fichiers (d'autres noms de .IRX) sur la carte, après les programmes
         self.banc = BA.Banc(noyau, fich, demarre, nom=nom)
         self.bur = M.Bureau()
         self.vu = 0                       # messages UART déjà exploités
@@ -539,27 +540,28 @@ def point_libre(bur, fen):
 
 
 def S06_fermer_menu(noyau):
-    """Bouton du menu : le programme reçoit FERMER, il quitte, la fenêtre disparaît."""
+    """Bouton du menu puis « Fermer » (v0.7) : le programme reçoit FERMER, il quitte, la fenêtre disparaît."""
     e = Essai('S06_fermer_menu', noyau, ['ECHO.IRX', 'ECHO2.IRX', 'ECHO3.IRX'])
     if not e.demarrer(3):
         return e
     a, b, c = e.ajouter('ECHO'), e.ajouter('ECHO2'), e.ajouter('ECHO3')
     e.banc.images(4)
     m = e.marque()
-    e.clic(*c.bouton_menu())
+    if not fermer_par_menu(e, c):                  # v0.7 : le bouton du menu ouvre le menu de la fenêtre ; « Fermer » envoie FERMER
+        return e
     e.banc.images(6)
     ev = e.evts('ECHO3', m, (1,))
-    e.ok('clic sur le bouton du menu de ECHO3 : le programme reçoit FERMER (1) pour sa fenêtre %s' % e.fnum['ECHO3'], len(ev) == 1 and ev[0][1] == e.fnum['ECHO3'], str(e.evts('ECHO3', m)))
+    e.ok('bouton du menu de ECHO3 puis « Fermer » : le programme reçoit FERMER (1) pour sa fenêtre %s' % e.fnum['ECHO3'], len(ev) == 1 and ev[0][1] == e.fnum['ECHO3'], str(e.evts('ECHO3', m)))
     fin = [x for x in e.msgs('ECHO3', m) if x[1] == 'FIN']
     e.ok('le programme répond FERMER en quittant (return 3 : FIN 3)', fin and fin[0][2] == '3', str(e.msgs('ECHO3', m)))
     e.ok('les autres programmes ne reçoivent pas FERMER', not e.evts('ECHO', m, (1,)) and not e.evts('ECHO2', m, (1,)), '')
     fermer_comparer(e, c, 'ECHO3 fermée : ECHO2 (la plus haute) devient active')
     # la fenêtre du dessous : fermeture par ECHO2
-    e.clic(*b.bouton_menu())
+    fermer_par_menu(e, b)
     e.banc.images(6)
     fermer_comparer(e, b, 'ECHO2 fermée à son tour')
     # la dernière
-    e.clic(*a.bouton_menu())
+    fermer_par_menu(e, a)
     e.banc.images(6)
     e.bur.fermer(a)
     e.comparer('toutes les fenêtres fermées : il ne reste que le fond et le pointeur')
@@ -568,7 +570,7 @@ def S06_fermer_menu(noyau):
 
 def S07_menu_fond(noyau):
     """Clic droit sur le fond : menu avec les lignes de DEMARRE.TXT et « Quitter Irchystem » ; lancer depuis le menu."""
-    e = Essai('S07_menu_fond', noyau, ['Echo deux=ECHO2.IRX', 'ECHO3.IRX', 'Carre=CARRE.IRX'])
+    e = Essai('S07_menu_fond', noyau, ['Echo deux=ECHO2.IRX', 'ECHO3.IRX', 'Carre=CARRE.IRX'], programmes=('ECHO2', 'ECHO3', 'CARRE'))      # v0.7 : sans autre .IRX sur la carte, le menu n'a que ces lignes
     if not e.demarrer(3):
         return e
     a = e.ajouter('ECHO2')
@@ -1338,7 +1340,7 @@ def S18_cascade_apres_fermeture(noyau):
     a, b = e.ajouter('ECHO'), e.ajouter('ECHO2')
     c = e.ajouter('LANCE', ops=[('effacer', 0xD69A), ('texte', 8, 8, 'Lance ECHO2', 0, P.TRANSP)])
     e.banc.images(5)
-    e.clic(*b.bouton_menu())
+    fermer_par_menu(e, b)                          # v0.7 : bouton du menu, puis « Fermer »
     e.banc.images(8)
     fermer_comparer(e, b, 'ECHO2 fermée')
     m = e.marque()
@@ -1485,13 +1487,573 @@ def S21_releve_unique(noyau):
     return e
 
 
+# ======================================================================================================
+#  Contrat 05 v0.7 : le menu de la fenêtre (§1, §7 bis) et les .IRX de la carte dans le menu du fond
+#  Écrits d'après le CONTRAT seul. Les lignes se retrouvent par leur texte (police 8 x 16) ; l'aspect exact du menu n'est pas jugé, sauf sa place et sa taille
+#  (152 x 44 en (x du cadre + 8, y du cadre + 18), lignes de 18 px) que le coordinateur a données avec le contrat.
+# ======================================================================================================
+TXT_ARRIERE = 'Mettre en arri\xe8re'
+TXT_FERMER = 'Fermer'
+TROIS = ('ECHO', 'ECHO2', 'ECHO3')
+
+
+def boite_ecart(e):
+    """La boîte (x0, y0, x1, y1) de ce qui diffère du modèle SANS menu (pointeur exclu) ; None si l'écran est celui du modèle."""
+    img = BA.vers565(e.banc.ecran())
+    exp = E.pose_pointeur(e.bur.image(pointeur=False), *e.p)
+    d = np.argwhere(img != exp)
+    if not len(d):
+        return None
+    y0, x0 = d.min(0)
+    y1, x1 = d.max(0)
+    return int(x0), int(y0), int(x1), int(y1)
+
+
+def lignes_menu_fen(e):
+    """Les positions (x, y) des deux lignes du menu de la fenêtre : (« Mettre en arrière », « Fermer »), None si une ligne manque."""
+    a = e.chercher_texte(TXT_ARRIERE)
+    f = e.chercher_texte(TXT_FERMER)
+    return (a[0] if a else None), (f[0] if f else None)
+
+
+def menu_fenetre_ouvert(e):
+    a, f = lignes_menu_fen(e)
+    return a is not None and f is not None
+
+
+def ouvrir_menu_fen(e, fen, b=1, attente=8):
+    """Un clic (bouton b) sur le bouton du menu de `fen` ; le modèle la met devant et active. Rend les positions des deux lignes."""
+    e.clic(*fen.bouton_menu(), b=b)
+    e.banc.images(attente)
+    e.bur.activer(fen)
+    return lignes_menu_fen(e)
+
+
+def cliquer_ligne(e, pos, b=1):
+    e.clic(pos[0] + 24, pos[1] + 8, b=b)
+    e.banc.images(8)
+
+
+def glisser_ligne(e, fen, ligne, b=1):
+    """Appuie sur le bouton du menu de `fen`, tire jusqu'à la ligne `ligne` (0 : Mettre en arrière, 1 : Fermer) bouton tenu, lâche. Rend les positions des lignes vues
+    pendant que le bouton est tenu (None, None si le menu ne s'est pas ouvert à l'appui)."""
+    e.vers(*fen.bouton_menu())
+    e.banc.images(2)
+    e.banc.souris(0, 0, b)
+    e.banc.images(5)
+    e.bur.activer(fen)
+    pos = lignes_menu_fen(e)
+    if pos[ligne] is not None:
+        e.vers(pos[ligne][0] + 24, pos[ligne][1] + 8, b=b)
+        e.banc.images(4)
+    e.banc.souris(0, 0, 0)
+    e.banc.images(8)
+    return pos
+
+
+def fermer_par_menu(e, fen):
+    """Ferme `fen` comme le fait un joueur depuis la v0.7 : bouton du menu, puis « Fermer ». Rend True si les deux lignes étaient là."""
+    a, f = ouvrir_menu_fen(e, fen)
+    if f is None:
+        e.ok('le menu de la fenêtre %s s\'ouvre avec une ligne « Fermer »' % fen.prog, False, 'ligne introuvable')
+        return False
+    cliquer_ligne(e, f)
+    return True
+
+
+def evts_types(e, progs, m, types):
+    return {p: e.evts(p, m, types) for p in progs if e.evts(p, m, types)}
+
+
+def S22a_menu_ouvre(noyau):
+    """v0.7 : un appui sur le bouton du menu ouvre le menu de la fenêtre : elle passe devant et devient active, aucun FERMER ; deux lignes, « Mettre en arrière » puis « Fermer »."""
+    e = Essai('S22a_menu_ouvre', noyau, ['ECHO.IRX', 'ECHO2.IRX', 'ECHO3.IRX'])
+    if not e.demarrer(3):
+        return e
+    a, b, c = e.ajouter('ECHO'), e.ajouter('ECHO2'), e.ajouter('ECHO3')
+    e.banc.images(4)
+    e.comparer('départ : trois fenêtres, ECHO3 devant et active')
+    m = e.marque()
+    arr, fer = ouvrir_menu_fen(e, a)
+    fe = evts_types(e, TROIS, m, (1,))
+    e.ok('§7 bis : l\'appui sur le bouton du menu n\'envoie FERMER à personne : le menu s\'ouvre d\'abord', not fe, str(fe))
+    e.ok('§7 bis : la fenêtre du bouton (ECHO, derrière) devient active : elle reçoit ACTIVE (7)', len(e.evts('ECHO', m, (7,))) == 1, str(e.evts('ECHO', m)))
+    e.ok('§7 bis : l\'ancienne active (ECHO3) reçoit INACTIVE (8)', len(e.evts('ECHO3', m, (8,))) == 1, str(e.evts('ECHO3', m)))
+    e.ok('§7 bis : le menu a la ligne « Mettre en arrière »', arr is not None, 'texte introuvable dans la boîte de l\'écart')
+    e.ok('§7 bis : le menu a la ligne « Fermer »', fer is not None, 'texte introuvable dans la boîte de l\'écart')
+    bx = boite_ecart(e)
+    e.ok('§7 bis : quelque chose s\'est ouvert (l\'écran diffère du modèle sans menu)', bx is not None, '')
+    if arr is None or fer is None or bx is None:
+        return e
+    x0, y0, x1, y1 = bx
+    dy = fer[1] - arr[1]
+    e.ok('§7 bis : « Mettre en arrière » est AU-DESSUS de « Fermer » (y %d puis %d), dans la même colonne (x %d, %d)' % (arr[1], fer[1], arr[0], fer[0]), dy >= 16 and abs(arr[0] - fer[0]) <= 1, '')
+    e.note('menu de la fenêtre : boîte x %d-%d, y %d-%d (%d x %d) ; cadre de ECHO en (%d, %d) ; texte en (%d, %d) et (%d, %d)' % (x0, x1, y0, y1, x1 - x0 + 1, y1 - y0 + 1, a.x, a.y, arr[0], arr[1], fer[0], fer[1]))
+    e.ok('§7 bis : deux lignes de 18 px (interligne %d)' % dy, dy == 18, str((arr, fer)))
+    e.ok('§7 bis : le menu est en (x du cadre + 8, y du cadre + 18) = (%d, %d) : boîte en (%d, %d) (à 1 px près)' % (a.x + 8, a.y + 18, x0, y0), abs(x0 - (a.x + 8)) <= 1 and abs(y0 - (a.y + 18)) <= 1, str(bx))
+    e.ok('§7 bis : il fait 152 x 44 (obtenu %d x %d, à 1 px près)' % (x1 - x0 + 1, y1 - y0 + 1), abs((x1 - x0 + 1) - 152) <= 1 and abs((y1 - y0 + 1) - 44) <= 1, str(bx))
+    e.ok('§7 bis : texte à 8 px du bord gauche du menu (x = %d, boîte en %d)' % (arr[0], x0), abs(arr[0] - (x0 + 8)) <= 1, str((arr, bx)))
+    # Échap le ferme : l'écran est celui du modèle avec ECHO devant et active
+    e.banc.touche(HID_ECHAP)
+    e.banc.images(8)
+    e.comparer('§7 bis : Échap ferme le menu ; ECHO est restée devant et active (titre en gras)')
+    # n'importe quel bouton : le bouton droit ouvre aussi le menu
+    m = e.marque()
+    arr2, fer2 = ouvrir_menu_fen(e, a, b=2)
+    e.ok('§7 bis : « avec n\'importe quel bouton » : le bouton droit sur le bouton du menu de ECHO ouvre le menu (deux lignes)', arr2 is not None and fer2 is not None, str((arr2, fer2)))
+    e.ok('§7 bis : … sans FERMER', not evts_types(e, TROIS, m, (1,)), str(evts_types(e, TROIS, m, (1,))))
+    e.banc.touche(HID_ECHAP)
+    e.banc.images(8)
+    e.comparer('Échap : le menu se ferme ; ECHO devant et active')
+    return e
+
+
+def S22b_fermer_clic(noyau):
+    """v0.7 : bouton du menu puis un clic sur « Fermer » : le programme reçoit FERMER, il quitte, la fenêtre disparaît, la plus en avant devient active."""
+    e = Essai('S22b_fermer_clic', noyau, ['ECHO.IRX', 'ECHO2.IRX', 'ECHO3.IRX'])
+    if not e.demarrer(3):
+        return e
+    a, b, c = e.ajouter('ECHO'), e.ajouter('ECHO2'), e.ajouter('ECHO3')
+    e.banc.images(4)
+    m = e.marque()
+    arr, fer = ouvrir_menu_fen(e, b)
+    e.ok('le menu de ECHO2 (fenêtre du milieu) s\'ouvre', fer is not None, '')
+    if fer is None:
+        return e
+    m2 = e.marque()
+    cliquer_ligne(e, fer)
+    ev = e.evts('ECHO2', m2, (1,))
+    e.ok('§7 bis : clic sur « Fermer » : ECHO2 reçoit FERMER (1) pour sa fenêtre %s' % e.fnum['ECHO2'], len(ev) == 1 and ev[0][1] == e.fnum['ECHO2'], str(e.evts('ECHO2', m)))
+    fin = [x for x in e.msgs('ECHO2', m2) if x[1] == 'FIN']
+    e.ok('le programme répond FERMER en quittant (return 3 : FIN 3)', bool(fin) and fin[0][2] == '3', str(e.msgs('ECHO2', m2)))
+    e.ok('les autres programmes ne reçoivent pas FERMER', not e.evts('ECHO', m, (1,)) and not e.evts('ECHO3', m, (1,)), '')
+    e.bur.fermer(b)
+    e.comparer('§7 bis : ECHO2 a disparu, le menu aussi ; la fenêtre la plus en avant (ECHO3) est active')
+    e.ok('§7 bis : ECHO3 reçoit ACTIVE (elle redevient la plus en avant)', len(e.evts('ECHO3', m2, (7,))) >= 1, str(e.evts('ECHO3', m)))
+    return e
+
+
+def S22c_fermer_glisse(noyau):
+    """v0.7 : appuyer sur le bouton du menu, glisser sur « Fermer », lâcher : FERMER, comme le clic."""
+    e = Essai('S22c_fermer_glisse', noyau, ['ECHO.IRX', 'ECHO2.IRX'])
+    if not e.demarrer(2):
+        return e
+    a, b = e.ajouter('ECHO'), e.ajouter('ECHO2')
+    e.banc.images(4)
+    m = e.marque()
+    pos = glisser_ligne(e, a, 1)
+    e.ok('§7 bis : le menu s\'ouvre dès l\'appui sur le bouton (les deux lignes sont là, bouton tenu)', pos[0] is not None and pos[1] is not None, str(pos))
+    ev = e.evts('ECHO', m, (1,))
+    e.ok('§7 bis : appuyer, glisser sur « Fermer » et lâcher : ECHO reçoit FERMER (1)', len(ev) == 1 and ev[0][1] == e.fnum['ECHO'], str(e.evts('ECHO', m)))
+    fin = [x for x in e.msgs('ECHO', m) if x[1] == 'FIN']
+    e.ok('ECHO répond en quittant (FIN 3)', bool(fin) and fin[0][2] == '3', str(e.msgs('ECHO', m)))
+    e.ok('ECHO2 ne reçoit pas FERMER', not e.evts('ECHO2', m, (1,)), '')
+    e.bur.fermer(a)
+    e.comparer('§7 bis : ECHO a disparu, le menu aussi ; ECHO2 est active')
+    return e
+
+
+def S22d_arriere_clic(noyau):
+    """v0.7 : « Mettre en arrière » (clic) : la fenêtre passe derrière toutes les autres, la plus en avant devient active (ACTIVE / INACTIVE) ; aucun FERMER."""
+    e = Essai('S22d_arriere_clic', noyau, ['ECHO.IRX', 'ECHO2.IRX', 'ECHO3.IRX'])
+    if not e.demarrer(3):
+        return e
+    a, b, c = e.ajouter('ECHO'), e.ajouter('ECHO2'), e.ajouter('ECHO3')
+    e.banc.images(4)
+    m = e.marque()
+    arr, fer = ouvrir_menu_fen(e, c)
+    e.ok('le menu de ECHO3 (la plus en avant) s\'ouvre', arr is not None and fer is not None, str((arr, fer)))
+    if arr is None:
+        return e
+    m2 = e.marque()
+    cliquer_ligne(e, arr)
+    e.bur.arriere(c)
+    e.comparer('§7 bis : ECHO3 est passée derrière les deux autres (ordre du fond à l\'avant : %s) ; ECHO2 est active' % ' < '.join(g.prog for g in e.bur.fen))
+    e.ok('§7 bis : la fenêtre devenue la plus en avant (ECHO2) reçoit ACTIVE (7)', len(e.evts('ECHO2', m2, (7,))) == 1, str(e.evts('ECHO2', m)))
+    e.ok('§7 bis : ECHO3 (envoyée derrière) reçoit INACTIVE (8)', len(e.evts('ECHO3', m2, (8,))) == 1, str(e.evts('ECHO3', m)))
+    e.ok('§7 bis : « Mettre en arrière » n\'envoie FERMER à personne', not evts_types(e, TROIS, m, (1,)), str(evts_types(e, TROIS, m, (1,))))
+    e.ok('ECHO3 est toujours en vie (aucun FIN)', not [x for x in e.msgs('ECHO3', m) if x[1] == 'FIN'], '')
+    # deuxième fois : ECHO (la plus basse parmi les deux visibles) devient devant par le bouton, puis part derrière
+    m3 = e.marque()
+    arr, fer = ouvrir_menu_fen(e, a)
+    e.ok('le menu de ECHO s\'ouvre (son bouton est visible)', arr is not None, str((arr, fer)))
+    if arr is None:
+        return e
+    cliquer_ligne(e, arr)
+    e.bur.arriere(a)
+    e.comparer('§7 bis : ECHO (passée devant par l\'appui) est renvoyée derrière : ordre %s ; ECHO2 est active' % ' < '.join(g.prog for g in e.bur.fen))
+    ev = [x[0] for x in e.evts('ECHO', m3, (7, 8))]
+    e.ok('§7 bis : ECHO reçoit ACTIVE puis INACTIVE (devant par l\'appui, derrière par la ligne) : %s' % ev, ev == [7, 8], str(e.evts('ECHO', m3)))
+    ev = [x[0] for x in e.evts('ECHO2', m3, (7, 8))]
+    e.ok('§7 bis : ECHO2 reçoit INACTIVE puis ACTIVE : %s' % ev, ev == [8, 7], str(e.evts('ECHO2', m3)))
+    return e
+
+
+def S22e_arriere_glisse(noyau):
+    """v0.7 : appuyer sur le bouton du menu, glisser sur « Mettre en arrière », lâcher."""
+    e = Essai('S22e_arriere_glisse', noyau, ['ECHO.IRX', 'ECHO2.IRX', 'ECHO3.IRX'])
+    if not e.demarrer(3):
+        return e
+    a, b, c = e.ajouter('ECHO'), e.ajouter('ECHO2'), e.ajouter('ECHO3')
+    e.banc.images(4)
+    m = e.marque()
+    pos = glisser_ligne(e, b, 0)
+    e.ok('§7 bis : le menu de ECHO2 s\'ouvre dès l\'appui (deux lignes, bouton tenu)', pos[0] is not None and pos[1] is not None, str(pos))
+    e.bur.arriere(b)
+    e.comparer('§7 bis : appuyer, glisser sur « Mettre en arrière », lâcher : ECHO2 derrière toutes (ordre %s), ECHO3 devant et active' % ' < '.join(g.prog for g in e.bur.fen))
+    e.ok('§7 bis : aucun FERMER, personne n\'a quitté', not evts_types(e, TROIS, m, (1,)) and not [x for x in e.msgs(None, m) if x[1] == 'FIN'], str(e.msgs(None, m)[-4:]))
+    ev = [x[0] for x in e.evts('ECHO3', m, (7, 8))]
+    e.ok('§7 bis : ECHO3 : INACTIVE (ECHO2 passe devant par l\'appui) puis ACTIVE (elle reprend le devant) : %s' % ev, ev == [8, 7], str(e.evts('ECHO3', m)))
+    return e
+
+
+def S22f_arriere_seule(noyau):
+    """v0.7 : « Mettre en arrière » avec une seule fenêtre : rien ne change (ni ordre, ni active, ni événement)."""
+    e = Essai('S22f_arriere_seule', noyau, ['ECHO.IRX'])
+    if not e.demarrer(1):
+        return e
+    a = e.ajouter('ECHO')
+    e.banc.images(4)
+    arr, fer = ouvrir_menu_fen(e, a)
+    e.ok('le menu de ECHO (seule fenêtre) s\'ouvre', arr is not None, '')
+    if arr is None:
+        return e
+    m = e.marque()
+    cliquer_ligne(e, arr)
+    e.comparer('§7 bis : fenêtre seule, « Mettre en arrière » : l\'écran est inchangé (ECHO active, menu fermé)')
+    e.ok('§7 bis : ni ACTIVE ni INACTIVE ni FERMER après la ligne (rien ne change)', not e.evts('ECHO', m, (1, 7, 8)), str(e.evts('ECHO', m)))
+    return e
+
+
+def S22g_sans_rien(noyau):
+    """v0.7 : lâcher sans bouger laisse le menu ouvert ; un clic ailleurs (fond, autre fenêtre) et Échap le ferment sans rien faire (aucun événement, aucun FERMER, rien ne passe devant)."""
+    e = Essai('S22g_sans_rien', noyau, ['ECHO.IRX', 'ECHO2.IRX'])
+    if not e.demarrer(2):
+        return e
+    a, b = e.ajouter('ECHO'), e.ajouter('ECHO2')
+    e.banc.images(4)
+    # appuyer et lâcher sur place : le menu reste ouvert
+    e.vers(*a.bouton_menu())
+    e.banc.images(2)
+    e.banc.souris(0, 0, 1)
+    e.banc.images(4)
+    e.banc.souris(0, 0, 0)
+    e.banc.images(8)
+    e.bur.activer(a)
+    e.ok('§7 bis : appuyer puis lâcher sans bouger laisse le menu ouvert (les deux lignes sont là)', menu_fenetre_ouvert(e), '')
+    e.banc.touche(HID_ECHAP)
+    e.banc.images(8)
+    e.comparer('Échap referme le menu : ECHO devant et active')
+    # lâcher à 3 px (« 4 px au plus ») : le menu reste ouvert
+    e.vers(*a.bouton_menu())
+    e.banc.images(2)
+    e.banc.souris(0, 0, 1)
+    e.banc.images(4)
+    e.banc.souris(3, 0, 1)
+    e.banc.images(2)
+    e.banc.souris(0, 0, 0)
+    e.p = (e.p[0] + 3, e.p[1])
+    e.banc.images(8)
+    e.ok('§7 bis : appuyer, bouger de 3 px (4 au plus), lâcher : le menu reste ouvert', menu_fenetre_ouvert(e), '')
+    # un clic gauche sur le fond, loin : il se ferme sans rien faire
+    m = e.marque()
+    e.clic(1100, 650)
+    e.banc.images(8)
+    e.comparer('§7 bis : un clic sur le fond ferme le menu sans rien faire (ECHO toujours là, active)')
+    e.ok('§7 bis : le clic hors du menu n\'a produit aucun FERMER ni aucun appui livré aux programmes', not e.evts('ECHO', m, (1, 4, 5)) and not e.evts('ECHO2', m, (1, 4, 5)), str(e.evts('ECHO', m)))
+    # Échap
+    ouvrir_menu_fen(e, a)
+    e.ok('le menu se rouvre', menu_fenetre_ouvert(e), '')
+    m = e.marque()
+    e.banc.touche(HID_ECHAP)
+    e.banc.images(8)
+    e.comparer('§7 bis : Échap ferme le menu sans rien faire')
+    e.ok('§7 bis : Échap n\'est livrée à aucune fenêtre (pas de TOUCHE) et ne ferme rien', not e.evts('ECHO', m, (1, 6)) and not e.evts('ECHO2', m, (1, 6)), str(e.evts('ECHO', m)))
+    return e
+
+
+def S22l_clic_autre_fenetre(noyau):
+    """v0.7 : un clic sur la zone d'UNE AUTRE fenêtre pendant que le menu est ouvert : le menu se ferme et rien d'autre ne se passe (l'autre ne passe pas devant, ne reçoit rien)."""
+    e = Essai('S22l_clic_autre_fenetre', noyau, ['ECHO.IRX', 'ECHO2.IRX'])
+    if not e.demarrer(2):
+        return e
+    a, b = e.ajouter('ECHO'), e.ajouter('ECHO2')
+    e.banc.images(4)
+    ouvrir_menu_fen(e, b)
+    e.ok('le menu de ECHO2 (devant) s\'ouvre', menu_fenetre_ouvert(e), '')
+    m = e.marque()
+    pt = (335, 150)
+    e.ok('(préparation) le point (335, 150) est dans la zone de ECHO et visible (hors du cadre de ECHO2)', a.dans_zone(*pt) and e.bur.dessus(*pt) is a, '')
+    e.clic(*pt)
+    e.banc.images(8)
+    e.comparer('§7 bis : un clic sur la zone de ECHO pendant que le menu de ECHO2 est ouvert : le menu se ferme, ECHO NE passe PAS devant (rien d\'autre ne se passe)')
+    e.ok('§7 bis : ECHO ne reçoit ni APPUI, ni LACHE, ni ACTIVE ; ECHO2 ne reçoit pas INACTIVE', not e.evts('ECHO', m, (4, 5, 7)) and not e.evts('ECHO2', m, (8,)), str({p: e.evts(p, m) for p in ('ECHO', 'ECHO2')}))
+    return e
+
+
+def S22h_evenements(noyau):
+    """v0.7 : pendant que le menu est ouvert, aucun événement de souris ne va aux programmes, et les touches (sauf Échap) vont à la fenêtre active."""
+    e = Essai('S22h_evenements', noyau, ['ECHO.IRX', 'ECHO2.IRX', 'ECHO3.IRX'])
+    if not e.demarrer(3):
+        return e
+    a, b, c = e.ajouter('ECHO'), e.ajouter('ECHO2'), e.ajouter('ECHO3')
+    e.banc.images(4)
+    pts = {'ECHO': (335, 150), 'ECHO2': (305, 100), 'ECHO3': (150, 160)}      # un point de la zone de chacune, visible, hors du menu de ECHO3
+    for p, (x, y) in pts.items():
+        g = {'ECHO': a, 'ECHO2': b, 'ECHO3': c}[p]
+        e.ok('(préparation) le point (%d, %d) est dans la zone utile de %s et visible' % (x, y, p), g.dans_zone(x, y) and e.bur.dessus(x, y) is g, '')
+    m = e.marque()
+    for p in ('ECHO3', 'ECHO2', 'ECHO'):
+        e.vers(*pts[p])
+        e.banc.images(3)
+        e.vers(pts[p][0] + 5, pts[p][1] + 4)
+        e.banc.images(3)
+    e.ok('(témoin) sans menu, le pointeur qui bouge sur les zones donne des BOUGE (3) aux programmes', all(e.evts(p, m, (3,)) for p in TROIS), str({p: len(e.evts(p, m, (3,))) for p in TROIS}))
+    arr, fer = ouvrir_menu_fen(e, c)
+    e.ok('le menu de ECHO3 s\'ouvre', arr is not None and fer is not None, '')
+    if arr is None:
+        return e
+    m = e.marque()
+    for p in ('ECHO3', 'ECHO2', 'ECHO', 'ECHO3'):
+        e.vers(*pts[p])
+        e.banc.images(3)
+        e.vers(pts[p][0] + 5, pts[p][1] + 4)
+        e.banc.images(3)
+    sou = {p: len(e.evts(p, m, (3, 4, 5))) for p in TROIS}
+    e.ok('§7 bis : menu ouvert, le pointeur parcourt les zones des trois fenêtres : aucun BOUGE, APPUI ni LACHE n\'est livré (%s)' % sou, not any(sou.values()), str(sou))
+    # les touches : à la fenêtre active (ECHO, passée devant par l'appui)
+    m = e.marque()
+    e.banc.touche(BA.hid_lettre('z'))
+    e.banc.images(4)
+    tz = {p: [x for x in e.evts(p, m, (6,)) if x[5] == 122] for p in TROIS}
+    e.ok('§7 bis : une touche (z) pendant l\'ouverture va à la fenêtre active (ECHO3), une seule fois, et à personne d\'autre : %s' % {p: len(v) for p, v in tz.items()},
+         len(tz['ECHO3']) == 1 and not tz['ECHO2'] and not tz['ECHO'], str(tz))
+    e.ok('le menu est resté ouvert après la touche', menu_fenetre_ouvert(e), '')
+    m = e.marque()
+    e.banc.touche(HID_ECHAP)
+    e.banc.images(8)
+    e.ok('§7 bis : Échap n\'est livrée à personne', not any(e.evts(p, m, (6,)) for p in TROIS), str({p: e.evts(p, m, (6,)) for p in TROIS}))
+    e.comparer('Échap : le menu est fermé, ECHO3 est devant et active')
+    m = e.marque()
+    e.banc.touche(BA.hid_lettre('z'))
+    e.banc.images(4)
+    e.ok('(témoin) menu fermé, la touche z va encore à ECHO3', len([x for x in e.evts('ECHO3', m, (6,)) if x[5] == 122]) == 1, str(e.evts('ECHO3', m)))
+    m = e.marque()
+    for p in ('ECHO3', 'ECHO'):
+        e.vers(*pts[p])
+        e.banc.images(3)
+        e.vers(pts[p][0] + 5, pts[p][1] + 4)
+        e.banc.images(3)
+    e.ok('(témoin) menu fermé, les BOUGE reviennent aux programmes', e.evts('ECHO', m, (3,)) and e.evts('ECHO3', m, (3,)), str({p: len(e.evts(p, m, (3,))) for p in TROIS}))
+    return e
+
+
+def S22i_exclusifs(noyau):
+    """v0.7 : un seul menu à la fois, et tout appui est pris par le menu ouvert : un clic droit sur le fond ferme seulement le menu de la fenêtre, un appui sur un bouton de menu ferme seulement le menu du fond ; il faut un second appui pour ouvrir l'autre."""
+    e = Essai('S22i_exclusifs', noyau, ['ECHO.IRX', 'ECHO2.IRX'], programmes=('ECHO', 'ECHO2'))
+    if not e.demarrer(2):
+        return e
+    a, b = e.ajouter('ECHO'), e.ajouter('ECHO2')
+    e.banc.images(4)
+
+    def deux(e):
+        return menu_fenetre_ouvert(e), bool(e.chercher_texte('Quitter Irchystem'))
+
+    arr, fer = ouvrir_menu_fen(e, a)
+    e.ok('le menu de la fenêtre ECHO est ouvert', arr is not None and fer is not None, '')
+    m = e.marque()
+    # 1er clic droit sur le fond : il est pris par le menu de la fenêtre, qui se ferme ; le menu du fond ne s'ouvre pas
+    e.vers(900, 450)
+    e.banc.images(2)
+    e.banc.clic(2)
+    e.banc.images(8)
+    fen_ouv, fond_ouv = deux(e)
+    e.ok('§7 bis : le 1er clic droit sur le fond ferme le menu de la fenêtre', not fen_ouv, 'le menu de la fenêtre est resté ouvert')
+    e.ok('§7 bis : … et « rien d\'autre ne se passe » : le menu du fond ne s\'ouvre pas à ce premier appui', not fond_ouv, 'le menu du fond s\'est ouvert tout de suite')
+    e.comparer('§7 bis : après ce 1er clic droit, plus aucun menu : écran = modèle (ECHO devant, active)')
+    e.ok('§7 bis : aucun événement livré aux programmes par ce clic (ni FERMER, ni appui, ni changement d\'active)', not any(e.evts(p, m, (1, 4, 5, 7, 8)) for p in ('ECHO', 'ECHO2')), str({p: e.evts(p, m) for p in ('ECHO', 'ECHO2')}))
+    # 2e clic droit : le menu du fond s'ouvre
+    e.banc.clic(2)
+    e.banc.images(8)
+    fen_ouv, fond_ouv = deux(e)
+    e.ok('§7 bis : le 2e clic droit ouvre le menu du fond (« Quitter Irchystem »)', fond_ouv and not fen_ouv, str((fen_ouv, fond_ouv)))
+    if not fond_ouv:
+        return e
+    # le menu du fond est ouvert : un appui sur le bouton du menu de ECHO ne fait que fermer le menu du fond
+    m = e.marque()
+    e.clic(*a.bouton_menu())
+    e.banc.images(8)
+    fen_ouv, fond_ouv = deux(e)
+    e.ok('§7 bis : l\'appui sur le bouton du menu de ECHO ferme le menu du fond', not fond_ouv, 'le menu du fond est resté ouvert')
+    e.ok('§7 bis : … et n\'ouvre pas celui de la fenêtre à ce premier appui', not fen_ouv, 'le menu de la fenêtre s\'est ouvert tout de suite')
+    e.ok('§7 bis : aucun FERMER n\'est parti (le bouton du menu n\'a pas fermé la fenêtre)', not e.evts('ECHO', m, (1,)) and not e.evts('ECHO2', m, (1,)), str(e.evts('ECHO', m)))
+    e.comparer('§7 bis : plus aucun menu, ECHO toujours devant et active')
+    # le second appui ouvre celui de la fenêtre
+    e.clic(*a.bouton_menu())
+    e.banc.images(8)
+    fen_ouv, fond_ouv = deux(e)
+    e.ok('§7 bis : le second appui sur le bouton du menu ouvre le menu de la fenêtre (les deux lignes), sans celui du fond', fen_ouv and not fond_ouv, str((fen_ouv, fond_ouv)))
+    e.banc.touche(HID_ECHAP)
+    e.banc.images(8)
+    fen_ouv, fond_ouv = deux(e)
+    e.ok('Échap ferme le menu qui reste ouvert : plus aucun menu', not fen_ouv and not fond_ouv, str((fen_ouv, fond_ouv)))
+    return e
+
+
+def S22j_bord(noyau):
+    """v0.7 : le menu de la fenêtre, ouvert près du bord droit et du bord bas de l'écran, est décalé et reste entier à l'écran."""
+    e = Essai('S22j_bord', noyau, ['ECHO.IRX'])
+    if not e.demarrer(1):
+        return e
+    a = e.ajouter('ECHO')
+    e.banc.images(4)
+    px, py = a.point_barre()
+    e.glisser(px, py, 1500, 900, pas_max=60)
+    e.relacher()
+    mes = mesurer_fenetre(e, a)
+    e.ok('(préparation) ECHO est retrouvée près du coin bas droit de l\'écran', mes is not None, '')
+    if mes is None:
+        return e
+    a.x, a.y = mes
+    e.note('fenêtre au coin bas droit : cadre en (%d, %d) ; bouton du menu en (%d, %d)' % (a.x, a.y, a.x + 8, a.y + 5))
+    e.ok('(préparation) le bouton du menu est visible à l\'écran', a.x + 21 < 1280 and a.y + 17 < 720, '')
+    arr, fer = ouvrir_menu_fen(e, a)
+    e.ok('§7 bis : près du coin, les deux lignes du menu sont à l\'écran', arr is not None and fer is not None, str((arr, fer)))
+    bx = boite_ecart(e)
+    if bx is not None and arr is not None:
+        x0, y0, x1, y1 = bx
+        e.ok('§7 bis : le menu est décalé pour rester à l\'écran (boîte x %d-%d, y %d-%d dans 0-1279 × 0-719)' % (x0, x1, y0, y1), 0 <= x0 and x1 <= 1279 and 0 <= y0 and y1 <= 719 and x1 - x0 >= 100, str(bx))
+    e.banc.touche(HID_ECHAP)
+    e.banc.images(8)
+    e.comparer('Échap : le menu est fermé, la fenêtre est restée en place')
+    # même chose près du bord droit seulement, bouton près du haut
+    mes = mesurer_fenetre(e, a)
+    if mes is not None:
+        a.x, a.y = mes
+        e.glisser(a.x + 60, a.y + 11, 0, -400, pas_max=60)
+        e.relacher()
+        mes = mesurer_fenetre(e, a)
+    e.ok('(préparation) ECHO est retrouvée contre le bord droit, plus haut', mes is not None, '')
+    if mes is not None:
+        a.x, a.y = mes
+        arr, fer = ouvrir_menu_fen(e, a)
+        bx = boite_ecart(e)
+        e.ok('§7 bis : contre le bord droit, les deux lignes sont à l\'écran et la boîte aussi (%s)' % (bx,), arr is not None and fer is not None and bx is not None and bx[2] <= 1279 and bx[3] <= 719, str((arr, fer, bx)))
+    return e
+
+
+def S22k_fermee_par_son_programme(noyau):
+    """v0.7 : le menu d'une fenêtre se ferme, sans rien choisir, quand son programme la ferme lui-même (touche c : fermer_fenetre) pendant qu'il est ouvert."""
+    e = Essai('S22k_fermee_par_son_programme', noyau, ['ECHO.IRX', 'ECHO2.IRX'])
+    if not e.demarrer(2):
+        return e
+    a, b = e.ajouter('ECHO'), e.ajouter('ECHO2')
+    e.banc.images(4)
+    arr, fer = ouvrir_menu_fen(e, a)
+    e.ok('le menu de ECHO est ouvert', arr is not None and fer is not None, '')
+    if arr is None:
+        return e
+    m = e.marque()
+    e.banc.touche(BA.hid_lettre('c'))                    # la touche va à la fenêtre active (ECHO) : elle ferme sa fenêtre et sort
+    e.banc.images(10)
+    e.ok('(préparation) ECHO a reçu la touche c et a fermé sa fenêtre (FERME)', any(x[1] == 'FERME' for x in e.msgs('ECHO', m)), str(e.msgs('ECHO', m)))
+    e.bur.fermer(a)
+    e.ok('§7 bis : la fenêtre fermée par son programme : son menu se ferme aussi (plus de ligne « Fermer » à l\'écran)', not menu_fenetre_ouvert(e), '')
+    e.comparer('§7 bis : écran = modèle sans ECHO et sans menu ; ECHO2 devant et active')
+    return e
+
+
+# ---- le menu du fond avec les autres .IRX de la carte ----
+def ordre_repertoire(e):
+    """Les noms des fichiers de la carte dans l'ordre du répertoire (lus avec fat_img sur l'image fabriquée par le banc)."""
+    fs = BA.fat_img.load(e.banc.img)
+    return [n for n, cl, sz, o in fs.root_entries() if not fs.d[o + 11] & 0x10]
+
+
+def ouvrir_menu_fond(e, x=700, y=60):
+    e.vers(x, y)
+    e.banc.images(2)
+    e.banc.clic(2)
+    e.banc.images(8)
+
+
+def lignes_fond(e, noms):
+    """Les positions (x, y) de chacun des textes de `noms` dans la boîte du menu du fond : {nom : [(x, y), ...]}."""
+    return {n: e.chercher_texte(n) for n in noms}
+
+
+def S23a_fond_irx(noyau):
+    """v0.7 : le menu du fond montre les lignes de DEMARRE.TXT, puis les autres .IRX de la carte dans l'ordre de dossier(), sans doublon, sans .IRX ; un clic sur l'une la lance."""
+    prog = ('LANCE', 'ECHO2', 'ANIM', 'ECHO3', 'SOURD', 'CARRE', 'HOG', 'INFO')           # l'ordre d'écriture sur la carte : ni l'ordre alphabétique, ni celui de DEMARRE.TXT
+    e = Essai('S23a_fond_irx', noyau, ['Echo deux=ECHO2.IRX', 'ECHO3.IRX'], programmes=prog)
+    if not e.demarrer(2):
+        return e
+    a, b = e.ajouter('ECHO2'), e.ajouter('ECHO3')
+    e.banc.images(4)
+    dem = {'ECHO2.IRX', 'ECHO3.IRX'}
+    rep = ordre_repertoire(e)
+    autres = [n[:-4] for n in rep if n.endswith('.IRX') and n not in dem]
+    e.note('répertoire de la carte : %s' % rep)
+    e.ok('(préparation) la carte porte %d autres .IRX que ceux de DEMARRE.TXT, dans l\'ordre %s' % (len(autres), autres), len(autres) == 6, str(rep))
+    attendu = ['Echo deux', 'ECHO3'] + autres
+    ouvrir_menu_fond(e)
+    tr = lignes_fond(e, attendu + ['ECHO2', 'Quitter Irchystem', 'Programmes'])
+    manque = [n for n in attendu + ['Quitter Irchystem'] if not tr[n]]
+    e.ok('§7 bis (v0.7) : le menu montre toutes les lignes attendues : %s' % ', '.join(attendu), not manque, 'manque : %s' % manque)
+    e.ok('§7 bis : « ECHO2 » n\'est pas répétée : son fichier est déjà dans DEMARRE.TXT sous le nom « Echo deux »', not tr['ECHO2'], str(tr['ECHO2']))
+    for n in ('Echo deux', 'ECHO3'):
+        e.ok('§7 bis : la ligne « %s » (DEMARRE.TXT) apparaît une seule fois' % n, len(tr[n]) == 1, str(tr[n]))
+    e.ok('§7 bis : pas de titre « Programmes »', not tr['Programmes'], '')
+    if not manque:
+        ordre = [n for _, n in sorted((tr[n][0][1], n) for n in attendu + ['Quitter Irchystem'])]
+        e.ok('§7 bis : les lignes de DEMARRE.TXT d\'abord, puis les autres .IRX dans l\'ordre du répertoire, « Quitter Irchystem » en dernier', ordre == attendu + ['Quitter Irchystem'], 'vu : %s' % ordre)
+    e.ok('§7 bis : le nom est celui du fichier SANS « .IRX » (aucune ligne « INFO.IRX »)', not e.chercher_texte('INFO.IRX'), '')
+    # les lignes des autres .IRX lancent leur programme
+    pos = tr.get('INFO')
+    if pos:
+        m = e.marque()
+        e.clic(pos[0][0] + 20, pos[0][1] + 8)
+        e.banc.images(30)
+        n = [x for x in e.msgs('INFO', m) if x[1] == 'OUVERT']
+        e.ok('§7 bis : un clic sur la ligne « INFO » (un .IRX qui n\'est pas dans DEMARRE.TXT) lance INFO.IRX : une fenêtre s\'ouvre', len(n) == 1, str(e.msgs(None, m)[:5]))
+        e.ok('… et le menu s\'est refermé', not e.chercher_texte('Quitter Irchystem'), '')
+    return e
+
+
+def S23b_fond_16(noyau):
+    """v0.7 : 16 lignes de programme au plus en tout (DEMARRE.TXT puis les autres .IRX) ; la 17e ligne est « Quitter Irchystem »."""
+    ex = {'X%02d.IRX' % k: os.path.join(P.GEN, 'ECHO.IRX') for k in range(1, 21)}
+    e = Essai('S23b_fond_16', noyau, ['Echo deux=ECHO2.IRX', 'ECHO3.IRX'], programmes=('ECHO2', 'ECHO3'), extra=ex)
+    if not e.demarrer(2):
+        return e
+    e.ajouter('ECHO2')
+    e.ajouter('ECHO3')
+    e.banc.images(4)
+    rep = ordre_repertoire(e)
+    autres = [n[:-4] for n in rep if n.endswith('.IRX') and n not in ('ECHO2.IRX', 'ECHO3.IRX')]
+    attendu = (['Echo deux', 'ECHO3'] + autres)[:16]
+    pas = (['Echo deux', 'ECHO3'] + autres)[16:]
+    e.ok('(préparation) 20 autres .IRX sur la carte : %d lignes possibles, 16 gardées' % (len(autres) + 2), len(autres) == 20, str(rep))
+    ouvrir_menu_fond(e)
+    tr = lignes_fond(e, attendu + pas + ['Quitter Irchystem'])
+    manque = [n for n in attendu if not tr[n]]
+    e.ok('§7 bis (v0.7) : les 16 premières lignes de programme sont là (de « Echo deux » à « %s »)' % attendu[-1], not manque, 'manque : %s' % manque)
+    e.ok('§7 bis : aucune 17e ligne de programme (%s…%s absentes)' % (pas[0], pas[-1]), not any(tr[n] for n in pas), str({n: tr[n] for n in pas if tr[n]}))
+    e.ok('§7 bis : puis « Quitter Irchystem » en dernier', bool(tr['Quitter Irchystem']) and not manque and tr['Quitter Irchystem'][0][1] > tr[attendu[-1]][0][1], str(tr['Quitter Irchystem']))
+    return e
+
+
 SCENARIOS = [S01_demarrage, S02_pointeur, S03_clic_active, S04_deplacer, S05_empiler, S06_fermer_menu, S07_menu_fond, S07b_menu_25_lignes, S08_deux_animes,
              S09_souris_evenements, S10_clavier, S11_effets_programme, S12_quitter_programme, S13a_file_12, S13b_file_pleine, S13c_bouge_17,
              S13d_bouge_limite, S13e_image_unique, S14_banques, S15_lenteur, S16_places, S17_quitter_irchystem, S17b_quitter_sourd, S18_cascade_apres_fermeture,
-             S19_titre_et_bourrage, S20_papier, S21_releve_unique]
+             S19_titre_et_bourrage, S20_papier, S21_releve_unique,
+             S22a_menu_ouvre, S22b_fermer_clic, S22c_fermer_glisse, S22d_arriere_clic, S22e_arriere_glisse, S22f_arriere_seule, S22g_sans_rien, S22l_clic_autre_fenetre, S22h_evenements,
+             S22i_exclusifs, S22j_bord, S22k_fermee_par_son_programme, S23a_fond_irx, S23b_fond_16]
 NOMS = ['S01_demarrage', 'S02_pointeur', 'S03_clic_active', 'S04_deplacer', 'S05_empiler', 'S06_fermer_menu', 'S07_menu_fond', 'S07b_menu_25', 'S08_deux_animes',
         'S09_souris_evenements', 'S10_clavier', 'S11_effets_programme', 'S12_quitter_programme', 'S13a_file_12', 'S13b_file_pleine', 'S13c_bouge_17', 'S13d_bouge_limite', 'S13e_image_unique', 'S14_banques',
-        'S15_lenteur', 'S16_places', 'S17_quitter_irchystem', 'S17b_quitter_sourd', 'S18_cascade', 'S19_titre_bourrage', 'S20_papier', 'S21_releve_unique']
+        'S15_lenteur', 'S16_places', 'S17_quitter_irchystem', 'S17b_quitter_sourd', 'S18_cascade', 'S19_titre_bourrage', 'S20_papier', 'S21_releve_unique',
+        'S22a_menu_ouvre', 'S22b_fermer_clic', 'S22c_fermer_glisse', 'S22d_arriere_clic', 'S22e_arriere_glisse', 'S22f_arriere_seule', 'S22g_sans_rien', 'S22l_clic_autre_fenetre', 'S22h_evenements',
+        'S22i_exclusifs', 'S22j_bord', 'S22k_fermee_par_son_programme', 'S23a_fond_irx', 'S23b_fond_16']
 
 
 def main():

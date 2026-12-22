@@ -191,11 +191,12 @@ int n_bureau(void) { return baff; }
 void lache_cachees(void) {         /* ce qu'on glissait ou tenait n'est plus visible : on le lâche */
     if (prise_f >= 0 && !vue(fens + prise_f)) prise_f = -1;
     if (glisse_f >= 0 && !vue(fens + glisse_f)) glisse_f = -1;
+    if (menu_ouvert && mfen >= 0 && !vue(fens + mfen)) menu_ferme();   /* le menu d'une fenêtre qui n'est plus là */
 }
 
 void n_aller_bureau(int n) {
     if (n < 0 || n > 3 || n == baff) return;
-    if (menu_ouvert) { menu_change(0); menu_appui = 0; }
+    menu_ferme();
     baff = n;
     abime(0, 0, ECRAN_L, ECRAN_H);
     lache_cachees();
@@ -253,9 +254,46 @@ void file_pleine(int p) {          /* une fois par file pleine (§8) */
 #endif
 }
 
-/* ---- le menu du fond ---- */
+/* ---- les menus ---- */
+int meme_nom(char *a, char *b) {   /* deux noms de fichier égaux, majuscules et minuscules confondues */
+    int c, d;
+    do {
+        c = *a++ & 255;
+        d = *b++ & 255;
+        if (c >= 'a' && c <= 'z') c -= 32;
+        if (d >= 'a' && d <= 'z') d -= 32;
+        if (c != d) return 0;
+    } while (c);
+    return 1;
+}
+
+/* Les lignes du menu du fond, refaites à chaque ouverture (§7 bis, v0.7) : celles de DEMARRE.TXT, puis les autres
+   .IRX de la carte dans l'ordre de dossier(), sous leur nom de fichier sans .IRX (16 lignes de programme au plus),
+   puis « Quitter Irchystem ». dossier() lit la carte lui-même (SPI) : le flux de lecture du moniteur n'est pas touché. */
+void menu_fond(void) {
+    char t[14];
+    int n, i, k, ta;
+    mnb = ndem;
+    for (n = 0; mnb < NMENU - 1 && n_dossier(n, t, &ta); n++) {
+        for (k = 0; t[k]; k++) ;
+        if (k < 5 || !meme_nom(t + k - 4, ".IRX")) continue;
+        for (i = 0; i < ndem && !meme_nom(mfic[i], t); i++) ;
+        if (i < ndem) continue;    /* déjà dans DEMARRE.TXT */
+        copie_nom(mfic[mnb], t, NOMFIC);
+        copie_nom(mnom[mnb], t, k - 4);
+        mnb++;
+    }
+    for (i = 0; i < mnb; i++) mtextes[i] = mnom[i];
+    mtextes[mnb++] = "Quitter Irchystem";
+}
+
 void menu_choisit(int i) {
     int f;
+    if (mfen >= 0) {               /* le menu de la fenêtre mfen (v0.7) */
+        if (i == 0) arriere(mfen);
+        else poste(mfen, FERMER, 0, 0, 0, 0, 0);
+        return;
+    }
     if (i < mnb - 1) {
         if (lancer(mfic[i]) < 0) {
 #ifdef IM1

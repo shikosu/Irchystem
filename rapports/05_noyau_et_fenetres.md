@@ -1,6 +1,6 @@
 # Irchystem — Rapport 05 : noyau, fenêtres, événements, chargement des programmes
 
-> Contrat de l'étape 5. Statut : **v0.7 — 22/12/2026, écrit pendant la nuit, à valider par Téo** (les choix faits sans lui sont au §13). v0.2 : file d'événements refaite (§8) et points flous tranchés (§7 bis, §8, §9), d'après les bancs écrits sans lire le noyau. v0.3 : six derniers points (titre coupé, arrêt forcé, deux boutons, AltGr, menu de 16 lignes). v0.4 : `TRANSPARENT` = 0xF81F remplace `papier` = −1, qui se confondait avec `BLANC`. v0.5 : souris relue entre deux programmes, appui placé avant le déplacement (§8). v0.6 : `SWAP` avec p0 = 0, calcul et dessin en même temps (§7, §14). v0.7 : menu de la fenêtre et `.IRX` de la carte dans le menu du fond (C2 et C3 changés par Téo, §7 bis).
+> Contrat de l'étape 5. Statut : **v0.7 — 22/12/2026, choix validés par Téo le 22/12** (§13 : C2 et C3 changés par lui, les autres gardés). v0.2 : file d'événements refaite (§8) et points flous tranchés (§7 bis, §8, §9), d'après les bancs écrits sans lire le noyau. v0.3 : six derniers points (titre coupé, arrêt forcé, deux boutons, AltGr, menu de 16 lignes). v0.4 : `TRANSPARENT` = 0xF81F remplace `papier` = −1, qui se confondait avec `BLANC`. v0.5 : souris relue entre deux programmes, appui placé avant le déplacement (§8). v0.6 : `SWAP` avec p0 = 0, calcul et dessin en même temps (§7, §14). v0.7 : menu de la fenêtre et `.IRX` de la carte dans le menu du fond (C2 et C3 changés par Téo, §7 bis).
 > Fini quand : **on déplace, empile et ferme des fenêtres à la souris**, et deux programmes tournent en même temps dans leurs fenêtres.
 
 ---
@@ -226,21 +226,23 @@ apps/ programmes d'essai de l'étape 5 (au moins : « Carré » qui suit la sour
 3. **Mesures** dans l'émulateur : temps de la carte par image (pointeur seul, déplacement d'une grande fenêtre, deux programmes animés), mots envoyés par image, taille du noyau.
 4. **Sur les cartes** (Téo) : fiche d'essai, à écrire quand l'émulateur passe.
 
-## 13. Choix faits sans Téo (à valider)
+## 13. Choix faits sans Téo, validés par lui le 22/12
 
-| # | Choix | Autre possibilité |
-|---|---|---|
-| C1 | taille fixe en v1, coins seulement dessinés | redimensionner tout de suite (surface à refaire, plus de code) |
-| C2 | le bouton du menu ferme la fenêtre | un vrai menu OPEN LOOK (Fermer, Arrière, Plein écran). **Changé par Téo le 22/12 (v0.7)** : un petit menu « Mettre en arrière », « Fermer » ; pas de « Plein écran », les fenêtres gardent leur taille (C1) |
-| C3 | programmes lancés par `DEMARRE.TXT` et le menu du fond | lire la liste des `.IRX` de la carte SD (il faudrait une opération « dossier » du moniteur). **Changé par Téo le 22/12 (v0.7)** : le menu ajoute les autres `.IRX` de la carte, lus par `dossier()` |
-| C4 | double tampon (2 × 921 600 mots) | un seul écran (moins de mémoire, mais on verrait les fenêtres se dessiner) |
-| C5 | 16 places de programme, 16 banques chacune | |
-| C6 | l'extension `.IRX` | garder `.IMX` (mais `RUN` du moniteur les lancerait par erreur) |
-| C7 | papier transparent = la couleur 0xF81F (magenta, `TRANSPARENT`) | un 7e argument à `texte()`, ou une fonction `texte_transparent()` |
+Téo a changé C2 et C3 (« ok pour C2 et C3, fais le petit menu ») et gardé les autres (« ok pour le reste des choix »). Les arguments pour et contre sont dans [choix_pour_contre.md](choix_pour_contre.md).
+
+| # | Choix | Autre possibilité | Décision de Téo (22/12) |
+|---|---|---|---|
+| C1 | taille fixe en v1, coins seulement dessinés | redimensionner tout de suite (surface à refaire, plus de code) | gardé |
+| C2 | le bouton du menu ferme la fenêtre | un vrai menu OPEN LOOK (Fermer, Arrière, Plein écran) | **changé (v0.7)** : un petit menu « Mettre en arrière », « Fermer » ; pas de « Plein écran », les fenêtres gardent leur taille (C1) |
+| C3 | programmes lancés par `DEMARRE.TXT` et le menu du fond | lire la liste des `.IRX` de la carte SD (il faudrait une opération « dossier » du moniteur) | **changé (v0.7)** : le menu ajoute les autres `.IRX` de la carte, lus par `dossier()` |
+| C4 | double tampon (2 × 921 600 mots) | un seul écran (moins de mémoire, mais on verrait les fenêtres se dessiner) | gardé |
+| C5 | 16 places de programme, 16 banques chacune | | gardé |
+| C6 | l'extension `.IRX` | garder `.IMX` (mais `RUN` du moniteur les lancerait par erreur) | gardé |
+| C7 | papier transparent = la couleur 0xF81F (magenta, `TRANSPARENT`) | un 7e argument à `texte()`, ou une fonction `texte_transparent()` | gardé |
 
 ## 14. Écarts et mesures du noyau v1 (22/12/2026)
 
-Le noyau de `os/` suit la v0.5. Ce qui suit précise ce que le contrat ne disait pas, ou s'en écarte un peu.
+Le noyau de `os/` suit la v0.7. Ce qui suit précise ce que le contrat ne disait pas, ou s'en écarte un peu.
 
 **Écarts**
 - **`papier` transparent** (v0.4) : c'est `TRANSPARENT` = 0xF81F, pas −1. Sur 16 bits, −1 est `BLANC` : un compteur qui réécrit ses chiffres en `NOIR` sur `BLANC` les aurait superposés sans les effacer. La couleur 0xF81F ne peut donc pas servir de papier opaque ; c'est déjà la clé des `BLIT`.
@@ -251,11 +253,31 @@ Le noyau de `os/` suit la v0.5. Ce qui suit précise ce que le contrat ne disait
   - le noyau relit la souris et le clavier au début de chaque image, puis après le tour de chaque programme ;
   - dans un relevé, l'ordre est : d'abord la fin d'un appui tenu, lâché puis appuyé de nouveau ; puis les nouveaux appuis, à la position d'avant ; puis le déplacement (`BOUGE`, ou le glisser d'un cadre) ; enfin les lâchers, à la position d'après ;
   - essai avec Lune en jeu et Vague, sur la carte de l'étape 9 : 3 glissers rapides de la barre de Vague sur 3 ont réussi (contre 0 sur 3 avec le noyau d'avant). L'appui et les premiers 150 px arrivent dans le même relevé, puis 150 px par image.
-- **Bouton du menu** : `FERMER` part à l'appui, pas au lâcher. **Glisser** : par toute partie du cadre hors de la zone utile et du bouton (barre, bords, coins), avec n'importe quel bouton.
+- **Bouton du menu** (v0.7) : le menu de la fenêtre s'ouvre à l'appui, pas au lâcher. **Glisser** : par toute partie du cadre hors de la zone utile et du bouton (barre, bords, coins), avec n'importe quel bouton.
 - **Menu du fond** :
   - un clic droit sans bouger (4 px au plus) le laisse ouvert ;
   - appuyer, glisser, puis lâcher sur une ligne la choisit aussi ;
   - les touches autres qu'Échap vont à la fenêtre active pendant qu'il est ouvert.
+- **Les deux menus** (v0.7) : un seul code dans `fenetres.c` et `entrees.c` (`menu_ouvre`, `menu_ferme`, `menu_choisit`).
+  - Le menu qui vient de s'ouvrir par un appui attend le lâcher de n'importe quel bouton, pas seulement de celui qui l'a ouvert.
+  - La ligne sous le pointeur est surlignée (fond `SOMBRE`, texte blanc), même à l'ouverture si le menu, décalé pour rester à l'écran, est sous le pointeur.
+- **Menu de la fenêtre** (v0.7) :
+  - il se ferme aussi sans rien choisir quand sa fenêtre quitte le bureau affiché par `envoyer()` ;
+  - « Mettre en arrière » met la fenêtre au début de la liste de `fenetres()`, derrière les fenêtres des autres bureaux aussi ;
+  - « seule » veut dire seule sur le bureau affiché : les fenêtres des bureaux cachés ne comptent pas, et dans ce cas l'ordre ne change pas non plus.
+- **Menu du fond, lignes de la carte** (v0.7) :
+  - un fichier est pris si son nom 8.3 finit par `.IRX`. Sa ligne est ce nom sans `.IRX`, en majuscules comme le rend `dossier()` (« GRAND ») ;
+  - la comparaison avec les noms de fichier de `DEMARRE.TXT` ne tient pas compte des majuscules : `vague.irx` = `VAGUE.IRX`. Une ligne de `DEMARRE.TXT` compte même si son fichier n'est pas sur la carte ;
+  - la carte est relue à l'ouverture, dans le temps de l'image où arrive l'appui. Il faut le secteur 0 et le secteur de démarrage de la partition, puis un secteur par 16 entrées du dossier (et un de la FAT par cluster du dossier). Ce n'est pas fait si `DEMARRE.TXT` remplit déjà les 16 lignes.
+- **Flux de lecture et menu du fond** (v0.7) : `dossier()` lit la carte lui-même (SPI, son propre tampon). Il ne passe pas par l'API du moniteur et ne touche pas à l'état du flux de lecture :
+  - cet état est en `0x7E80`-`0x7E86` ;
+  - l'op 7 relit son secteur à chaque appel ;
+  - chaque commande SD du moniteur reprend `SD_CTRL` elle-même.
+
+  Ouvrir le menu ne casse donc pas un fichier ouvert en lecture. Essai dans l'émulateur : un programme qui enfreint exprès la règle d'`irx.h` lit 20 000 caractères en 200 tours, et le menu est ouvert 8 fois pendant la lecture, avec 3 `.IRX` lus sur la carte à chaque fois. Tout est lu, et la somme de contrôle est la même que sans le menu.
+
+  En revanche, **choisir une ligne** lance le programme par `lancer()`, qui se sert du flux. Témoin, dans le même essai : le programme ne lit plus que 2 048 caractères sur 20 000. La règle d'`irx.h` suffit (« pas d'`evenement()` avec un fichier ouvert ») : le noyau n'ouvre le menu et ne lance qu'entre deux tours.
+- **Taille** (v0.7) : le noyau fait 11 287 mots, plus 11 167 mots de variables, soit 320 et 1 de plus qu'avant les menus (lignes de la carte : 117 mots ; menu de la fenêtre et « Mettre en arrière » : environ 150).
 - **`DEMARRE.TXT`** :
   - les lignes vides et celles qui commencent par `#` sont sautées, et les espaces au bout des lignes enlevés ;
   - le fichier est lu en entier avant le premier lancement (2 048 caractères au plus) ;

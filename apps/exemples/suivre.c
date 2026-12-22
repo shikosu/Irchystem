@@ -1,6 +1,6 @@
 /* suivre.c : le plus petit programme d'Irchystem qui fasse quelque chose.
-   Une fenêtre de 300 x 200, un texte, et un carré rouge qui suit la souris. La croix du menu (en haut à gauche de la fenêtre)
-   envoie FERMER : le programme ferme sa fenêtre et sort. Rapports 05 (noyau) et lib/irx.h. */
+   Une fenêtre de 300 x 200, un texte, et un carré rouge qui suit la souris. La ligne « Fermer » du menu de la fenêtre (son bouton est
+   en haut à gauche) envoie FERMER : le programme ferme sa fenêtre et sort. Rapports 05 (noyau) et lib/irx.h. */
 #include "irx.h"
 
 enum { L = 300, H = 200, T = 24 };          /* zone utile de la fenêtre, côté du carré */

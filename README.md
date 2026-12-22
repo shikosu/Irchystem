@@ -155,7 +155,7 @@ int main(void) {
 }
 ```
 
-Une fenêtre de 300 × 200, un texte, un carré rouge de 24 pixels qui suit le pointeur. La croix du menu envoie `FERMER` : le programme ferme sa fenêtre et sort.
+Une fenêtre de 300 × 200, un texte, un carré rouge de 24 pixels qui suit le pointeur. La ligne « Fermer » du menu de la fenêtre (son bouton est en haut à gauche) envoie `FERMER` : le programme ferme sa fenêtre et sort.
 
 ### Un cube qui tourne : `apps/exemples/cube3d.c`
 
@@ -211,8 +211,8 @@ Il fabrique `build/exemples/` (`SUIVRE.IRX`, `CUBE3D.IRX`, un `DEMARRE.TXT` qui 
 **Comment je les ai vérifiés** (22/12/2026) :
 
 1. Compilation avec le vrai `cc` : `SUIVRE.IRX` fait 242 mots, `CUBE3D.IRX` 862 mots.
-2. Lancement dans l'émulateur avec le vrai noyau, piloté par `apps/exemples/essai.txt` (9 s émulées, 1,8 s réelles) : le pointeur est amené sur la barre de titre de Suivre, la fenêtre est glissée, le pointeur la parcourt, puis un clic sur la croix du menu la ferme. Des captures sont prises à chaque étape.
-3. `apps/exemples/verifier.py` relit ces captures. Il vérifie : le carré rouge fait 24 × 24 et est centré sur le pointeur à 1 pixel près, en deux endroits ; le texte est là ; le cube est en noir et blanc, et change entre deux captures ; après la fermeture, l'emplacement de Suivre est redevenu le fond du bureau et le cube tourne toujours. 9 vérifications, `ECHECS : 0`.
+2. Lancement dans l'émulateur avec le vrai noyau, piloté par `apps/exemples/essai.txt` (9,8 s émulées) : le pointeur est amené sur la barre de titre de Suivre, la fenêtre est glissée, le pointeur la parcourt, puis un clic sur le bouton du menu ouvre le menu de la fenêtre, et un clic sur « Fermer » la ferme. Des captures sont prises à chaque étape.
+3. `apps/exemples/verifier.py` relit ces captures. Il vérifie : le carré rouge fait 24 × 24 et est centré sur le pointeur à 1 pixel près, en deux endroits ; le texte est là ; le cube est en noir et blanc, et change entre deux captures ; le menu de la fenêtre s'ouvre sous son bouton avec ses deux lignes ; après la fermeture, l'emplacement de Suivre et de son menu est redevenu le fond du bureau et le cube tourne toujours. 11 vérifications, `ECHECS : 0`.
 
 Pour le refaire : `sh apps/exemples/faire.sh`, puis
 

@@ -84,8 +84,10 @@ int lit_demarre(void) { return 0; }
 int tdem[1];
 #endif
 
-/* Le menu du fond : les programmes de DEMARRE.TXT, puis « Quitter Irchystem ». */
+/* Les programmes du menu du fond : les ndem lignes de DEMARRE.TXT d'abord ; menu_fond() (noyau.c) ajoute ceux de la
+   carte à chaque ouverture. */
 char mnom[NMENU][NOMMENU + 1], mfic[NMENU][NOMFIC + 1];
+int ndem;
 
 void demarre(void) {
     int n, i, j, k, e, c;
@@ -111,11 +113,10 @@ void demarre(void) {
                 for (c = 0; mfic[mnb][c] && mfic[mnb][c] != '.' && c < NOMMENU; c++) mnom[mnb][c] = mfic[mnb][c];
                 mnom[mnb][c] = 0;
             }
-            mtextes[mnb] = mnom[mnb];
             mnb++;
         }
         i = j + 1;
     }
-    for (i = 0; i < mnb; i++) lancer(mfic[i]);
-    mtextes[mnb++] = "Quitter Irchystem";
+    ndem = mnb;
+    for (i = 0; i < ndem; i++) lancer(mfic[i]);
 }

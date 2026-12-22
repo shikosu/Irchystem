@@ -34,6 +34,7 @@ IRCH = os.path.normpath(os.path.join(ICI, '..', '..'))
 SORTIE = os.path.join(ICI, 'sortie')
 CFG = dict(apps=os.path.join(IRCH, 'build', 'os'), faux_term=False, faux_lune=False, monitor=None)
 HID_ENTREE, HID_RETOUR, HID_HAUT, HID_BAS, HID_GAUCHE = 0x28, 0x2A, 0x52, 0x51, 0x50
+HID_ECHAP5 = 0x29
 SEC = 25_200_000                       # cycles par seconde du processeur (60 images de 420 000)
 DEMARRE_TXT = ['Bureaux=BUREAUX.IRX', 'Horloge=HORLOGE.IRX', 'Terminal=TERMINAL.IRX', 'Vague=VAGUE.IRX']
 
@@ -969,10 +970,107 @@ def S6r_releve_charge10(noyau):
     return releve_charge('S6r10', noyau, 10)
 
 
+# ======================================================================================================
+#  Contrat 05 v0.7 §7 bis : le menu du fond montre aussi les autres .IRX de la carte, relue à chaque ouverture (un programme compilé au Terminal y apparaît)
+# ======================================================================================================
+def lignes_menu_fond(e, noms, x0, y0, l=260, h=420):
+    """Les lignes du menu du fond ouvert en (x0, y0) : {nom : [(x, y), ...]} (police 8 x 16, pointeur ignoré), cherchées dans la boîte x0-4 .. x0+l, y0-4 .. y0+h."""
+    img = BA.vers565(e.banc.ecran())
+    ig = np.zeros(img.shape, dtype=bool)
+    for (px, py) in E.chercher_pointeur(img):
+        ig[max(py, 0):py + 17, max(px, 0):px + 12] = True
+    xa, ya = max(x0 - 4, 0), max(y0 - 4, 0)
+    xb, yb = min(x0 + l, 1280), min(y0 + h, 720)
+    sub, igs = img[ya:yb, xa:xb], ig[ya:yb, xa:xb]
+    return {n: [(x + xa, y + ya) for x, y in E.trouver_texte(sub, n, ignore=igs)] for n in noms}
+
+
+def ouvrir_menu_fond6(e, x, y):
+    e.vers(x, y)
+    e.banc.images(2)
+    e.banc.clic(2)
+    e.banc.images(8)
+
+
+def S6m_menu_fond_irx(noyau):
+    """Contrat 05 v0.7 §7 bis : le menu du fond = lignes de DEMARRE.TXT, puis les autres .IRX de la carte dans l'ordre du répertoire ; un .IRX compilé par cc au Terminal y apparaît à l'ouverture suivante, et se lance."""
+    cc, asm = os.path.join(IRCH, 'build', 'cc_im1.imx'), os.path.join(IRCH, 'build', 'as_im1.imx')
+    extra = [('CC.IMX', open(cc, 'rb').read()), ('AS.IMX', open(asm, 'rb').read()), ('BONJOUR.C', open(os.path.join(P6.GEN, 'BONJOUR.C'), 'rb').read()),
+             ('ZED.IRX', open(os.path.join(P5.GEN, 'ECHO.IRX'), 'rb').read())]               # un .IRX en plus, qui n'est pas dans DEMARRE.TXT (c'est ECHO : « @ECHO OUVERT » à son lancement)
+    for f in sorted(os.listdir(os.path.join(IRCH, 'lib'))):
+        p = os.path.join(IRCH, 'lib', f)
+        if os.path.isfile(p) and f.upper() not in ('CC.IMX', 'AS.IMX'):
+            extra.append((f.upper(), open(p, 'rb').read()))
+    e = Essai6('S6m', noyau, ['Api=API6.IRX', 'Terminal=TERMINAL.IRX'], ['API6.IRX', 'TERMINAL.IRX'], extra=extra)
+    e.boot(1, 150)
+    r0 = fenetres_api(e, 'API6')
+    e.ok('départ : API6 et le Terminal sont ouverts', bool(r0) and r0[0] == 2, str(r0))
+    e.p = e.pointeur_mesure()
+    mx, my = 900, 100                                      # un endroit du fond, loin des deux fenêtres
+    ouvrir_menu_fond6(e, mx, my)
+    noms = ['Api', 'Terminal', 'ZED', 'BONJOUR', 'Quitter Irchystem', 'API6', 'TERMINAL']
+    tr = lignes_menu_fond(e, noms, mx, my)
+    e.ok('§7 bis : avant cc, le menu a « Api », « Terminal » (DEMARRE.TXT), « ZED » (le .IRX en plus) et « Quitter Irchystem »', all(tr[n] for n in ('Api', 'Terminal', 'ZED', 'Quitter Irchystem')), str({k: bool(v) for k, v in tr.items()}))
+    e.ok('§7 bis : API6.IRX et TERMINAL.IRX ne sont pas répétées sous leur nom de fichier (déjà dans DEMARRE.TXT)', not tr['API6'] and not tr['TERMINAL'], str(tr))
+    e.ok('§7 bis : pas encore de « BONJOUR » avant la compilation', not tr['BONJOUR'], str(tr['BONJOUR']))
+    if all(tr[n] for n in ('Api', 'Terminal', 'ZED', 'Quitter Irchystem')):
+        ordre = [n for _, n in sorted((tr[n][0][1], n) for n in ('Api', 'Terminal', 'ZED', 'Quitter Irchystem'))]
+        e.ok('§7 bis : ordre : DEMARRE.TXT (Api, Terminal), puis ZED, puis « Quitter Irchystem »', ordre == ['Api', 'Terminal', 'ZED', 'Quitter Irchystem'], str(ordre))
+    e.banc.touche(HID_ECHAP5)
+    e.banc.images(8)
+    # le Terminal compile bonjour.c (comme S65)
+    tz = (64 + 5, 64 + 22)
+    e.vers(tz[0] + 300, tz[1] + 100)
+    e.banc.clic(1)
+    e.parker()
+    e.banc.images(8)
+    attendre_invite(e)
+    taper_ligne(e, 'cc bonjour.c', 2)
+    entree(e, 10)
+    st = None
+    for _ in range(60):
+        e.banc.images(60)
+        st = lire_terminal(e, *tz)
+        if st[1] and st[0][st[1][0]].startswith('irchystem>') and st[1][1] == 11 and st[1][0] >= 1:
+            break
+    noms_carte = [n for n, cl, sz, o in SD.fat_img.load(e.banc.carte_finale()).root_entries()]
+    e.ok('(préparation) cc bonjour.c a écrit BONJOUR.IRX sur la carte', 'BONJOUR.IRX' in noms_carte, str(noms_carte))
+    if 'BONJOUR.IRX' not in noms_carte:
+        return e
+    ordre_carte = [n[:-4] for n in noms_carte if n.endswith('.IRX') and n not in ('API6.IRX', 'TERMINAL.IRX')]
+    ouvrir_menu_fond6(e, mx, my)
+    attendu = ['Api', 'Terminal'] + ordre_carte
+    tr = lignes_menu_fond(e, attendu + ['Quitter Irchystem'], mx, my)
+    manque = [n for n in attendu + ['Quitter Irchystem'] if not tr[n]]
+    e.ok('§7 bis : à l\'ouverture suivante, le menu a les lignes %s (BONJOUR est apparu sans relancer le noyau)' % ', '.join(attendu), not manque, 'manque : %s' % manque)
+    if not manque:
+        ordre = [n for _, n in sorted((tr[n][0][1], n) for n in attendu + ['Quitter Irchystem'])]
+        e.ok('§7 bis : dans l\'ordre du répertoire (%s), « Quitter Irchystem » en dernier' % ordre_carte, ordre == attendu + ['Quitter Irchystem'], str(ordre))
+        m = e.marque()
+        x, y = tr['BONJOUR'][0]
+        e.vers(x + 20, y + 8)
+        e.banc.images(2)
+        e.banc.clic(1)
+        e.banc.images(150)
+        img = BA.vers565(e.banc.ecran())
+        e.ok('§7 bis : un clic sur « BONJOUR » lance BONJOUR.IRX : « Bonjour Irchystem » dans sa fenêtre', len(E.trouver_texte(img, 'Bonjour Irchystem')) >= 1, 'texte introuvable')
+        ouvrir_menu_fond6(e, mx, my)
+        tr = lignes_menu_fond(e, ['ZED'], mx, my)
+        if tr['ZED']:
+            x, y = tr['ZED'][0]
+            e.vers(x + 20, y + 8)
+            e.banc.images(2)
+            e.banc.clic(1)
+            e.banc.images(40)
+            n = [z for z in e.msgs('ECHO', m) if z[1] == 'OUVERT']
+            e.ok('§7 bis : un clic sur « ZED » lance ZED.IRX (le programme ECHO écrit OUVERT)', len(n) == 1, str(e.msgs(None, m)[-4:]))
+    return e
+
+
 SCENARIOS = [S60a_dossier_base, S60b_dossier_un, S60c_dossier_300, S60d_dossier_effaces, S60e_dossier_speciales, S61_heure, S62_bureaux_virtuels, S63_terminal_saisie, S64_terminal_commandes,
-             S64b_terminal_rm, S65_outil_compiler, S66_horloge, S67_bureaux_app, S68_vague, S69a_demarrage_auto, S69b_echap_tenue, S69b2_echap_pendant, S69c_octet_uart, S69d_octet_garde_la_main, S69f_sans_irchys, S6r_releve_charge9, S6r_releve_charge10]
+             S64b_terminal_rm, S65_outil_compiler, S66_horloge, S67_bureaux_app, S68_vague, S69a_demarrage_auto, S69b_echap_tenue, S69b2_echap_pendant, S69c_octet_uart, S69d_octet_garde_la_main, S69f_sans_irchys, S6r_releve_charge9, S6r_releve_charge10, S6m_menu_fond_irx]
 NOMS = ['S60a_dossier_base', 'S60b_dossier_un', 'S60c_dossier_300', 'S60d_dossier_effaces', 'S60e_dossier_speciales', 'S61_heure', 'S62_bureaux', 'S63_terminal_saisie', 'S64_terminal_commandes',
-        'S64b_terminal_rm', 'S65_outil_compiler', 'S66_horloge', 'S67_bureaux_app', 'S68_vague', 'S69a_demarrage_auto', 'S69b_echap_tenue', 'S69b2_echap_pendant', 'S69c_octet_uart', 'S69d_octet_garde_la_main', 'S69f_sans_irchys', 'S6r_releve_charge9', 'S6r_releve_charge10']
+        'S64b_terminal_rm', 'S65_outil_compiler', 'S66_horloge', 'S67_bureaux_app', 'S68_vague', 'S69a_demarrage_auto', 'S69b_echap_tenue', 'S69b2_echap_pendant', 'S69c_octet_uart', 'S69d_octet_garde_la_main', 'S69f_sans_irchys', 'S6r_releve_charge9', 'S6r_releve_charge10', 'S6m_menu_fond_irx']
 
 
 def main():

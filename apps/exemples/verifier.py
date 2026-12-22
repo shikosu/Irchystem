@@ -28,7 +28,7 @@ def rouge(img):
 
 
 FOND = ouvre('e0_depart.png')[700, 1200]                       # le bleu du bureau
-e1, e2, e3, e4, e5, e6 = (ouvre(n) for n in ('e1_glisse.png', 'e2_suivre_a.png', 'e3_suivre_b.png', 'e4_cube_a.png', 'e5_cube_b.png', 'e6_ferme.png'))
+e1, e2, e3, e4, e5, e6, e7 = (ouvre(n) for n in ('e1_glisse.png', 'e2_suivre_a.png', 'e3_suivre_b.png', 'e4_cube_a.png', 'e5_cube_b.png', 'e6_menu.png', 'e7_ferme.png'))
 # Suivre : le carré rouge de 24 x 24 est centré sur le pointeur
 for nom, img, (px, py) in (('e2', e2, (700, 150)), ('e3', e3, (760, 110))):
     r = rouge(img)
@@ -43,10 +43,14 @@ a, b = zone(e4), zone(e5)
 blanc = (a.sum(axis=2) > 600).sum()
 verif('Cube : des lignes blanches (%d pixels) sur fond noir, rien d\'autre que du noir et du blanc' % blanc, 200 < blanc < 6000 and ((a.sum(axis=2) == 0) | (a.sum(axis=2) == 765)).all(), blanc)
 verif('Cube tourne : %d pixels changent entre deux captures à 0,4 s' % (a != b).any(axis=2).sum(), (a != b).any(axis=2).sum() > 400)
-# la fermeture
-sv = e6[40:270, 548:860].copy()
-sv[11:29, 14:27] = FOND                                          # sauf le pointeur, qui est encore sur le bouton (562, 51)
-verif('FERMER (bouton du menu) : la fenêtre Suivre a disparu, il ne reste que le fond bleu à sa place (hors pointeur)', (sv == FOND).all(), (sv != FOND).any(axis=2).sum())
-verif('… et Cube tourne toujours (sa zone a encore des lignes blanches et diffère de e5)', (zone(e6).sum(axis=2) > 600).sum() > 200 and (zone(e6) != b).any(), '')
+# le menu de la fenêtre (rapport 05 v0.7) : 152 x 44 en (556, 58), bord noir ; le pointeur (562, 51) cache le haut à gauche
+noir = lambda px: (px.sum(axis=-1) == 0).all()
+verif('menu de Suivre ouvert par son bouton : bord noir du rectangle de 152 x 44 en (556, 58)', noir(e6[101, 556:708]) and noir(e6[58:102, 707]) and noir(e6[70:102, 556]), '')
+verif('… avec ses deux lignes écrites (pixels sombres dans chacune)', all((e6[63 + 18 * i:79 + 18 * i, 564:700].sum(axis=2) < 200).sum() > 30 for i in (0, 1)), '')
+# la fermeture par la ligne « Fermer »
+sv = e7[40:270, 548:860].copy()
+sv[49:67, 52:65] = FOND                                          # sauf le pointeur, resté sur la ligne « Fermer » (600, 89)
+verif('FERMER (menu de la fenêtre) : Suivre et son menu ont disparu, il ne reste que le fond bleu à leur place (hors pointeur)', (sv == FOND).all(), (sv != FOND).any(axis=2).sum())
+verif('… et Cube tourne toujours (sa zone a encore des lignes blanches et diffère de e5)', (zone(e7).sum(axis=2) > 600).sum() > 200 and (zone(e7) != b).any(), '')
 print('ECHECS : %d' % ko)
 sys.exit(1 if ko else 0)

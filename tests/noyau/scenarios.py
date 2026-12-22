@@ -145,6 +145,7 @@ class Essai:
         a = self.S['_fens']
         mem = self.m.cpu.mem
         r = {}
+        self.toutes = []                           # (titre, x, y) de toutes, même de deux fenêtres de même titre
         for i in range(20):
             b = a + TAILLE_FEN * i
             if mem[b]:
@@ -156,6 +157,7 @@ class Essai:
                     t += chr(c)
                 s = lambda v: (v ^ 0x8000) - 0x8000
                 r[t] = (s(mem[b + 2]), s(mem[b + 3]), mem[b + 8] << 16 | mem[b + 9], mem[b + 10], mem[b + 11])
+                self.toutes.append((t, s(mem[b + 2]), s(mem[b + 3])))
         return r
 
     def images(self, n):
@@ -209,8 +211,8 @@ class Essai:
             info = f'{n} pixels differents, de ({xs.min()}, {ys.min()}) a ({xs.max()}, {ys.max()})'
         else:
             info = ''
-        pos = {t: v[:2] for t, v in fk.items()}
-        attpos = {f.titre: (f.x, f.y) for f in self.bu.fen}
+        pos = sorted(self.toutes)
+        attpos = sorted((f.titre, f.x, f.y) for f in self.bu.fen)
         verifie(nom + ' : fenetres du noyau = celles du test', pos == attpos, f'{pos} au lieu de {attpos}')
         verifie(nom + ' : ecran = reference au pixel pres', n == 0, info)
 
@@ -281,6 +283,9 @@ def principal():
     E.clic(1000, 400, b=2)
     E.m.gfx.save_png(os.path.join(B, 'sc_9_menu.png'), E.m.cpu.cycles)
     verifie('menu ouvert', E.noyau('menu_ouvert') == 1)
+    mnom = E.noyau('mnom', 17 * 25)
+    lignes = [''.join(chr(c & 255) for c in mnom[25 * i:25 * i + 25]).split('\0')[0] for i in range(E.noyau('mnb') - 1)]
+    verifie('menu du fond (v0.7) : DEMARRE.TXT, puis les autres .IRX de la carte', lignes == ['Carr\xe9', '\xc9cho', 'Compteur', 'GRAND', 'FIL'], str(lignes))
     E.clic(1000 + 20, 400 + 4 + 18 * 2 + 9)                # 3e ligne : Compteur
     E.images(10)
     cpt2 = bu.cree('Compteur', 240, 96)
@@ -292,13 +297,32 @@ def principal():
     moy, mx, mots = E.mesure(20)
     verifie(f'deux Compteur animes : carte {moy:.2f} ms par image (max {mx:.2f}), {mots:.0f} mots', mx <= 16 and mots > 120)
     E.m.gfx.save_png(os.path.join(B, 'sc_10_deux.png'), E.m.cpu.cycles)
-    # le second repasse devant (clic sur son bord), puis son bouton du menu : il sort de main, sa fenêtre se ferme
+    # le second repasse devant (clic sur son bord) ; son bouton du menu ouvre le menu de la fenêtre (v0.7), sous le bouton
     E.clic(cpt2.x + 233, cpt2.y + cpt2.H - 3)
     bu.clic(cpt2.x + 233, cpt2.y + cpt2.H - 3)
+    f2 = E.noyau('active')
     E.clic(cpt2.x + 12, cpt2.y + 10)
+    mx, my = E.noyau('mx'), E.noyau('my')
+    verifie('bouton du menu : menu de la fenetre ouvert, sous le bouton', (E.noyau('menu_ouvert'), E.noyau('mfen'), mx, my) == (1, f2, cpt2.x + 8, cpt2.y + 18),
+            str((E.noyau('menu_ouvert'), E.noyau('mfen'), mx, my)))
+    # « Mettre en arrière » : derrière les autres, la plus en avant devient active
+    E.clic(mx + 20, my + 4 + 9)
+    bu.fen.remove(cpt2)
+    bu.fen.insert(0, cpt2)
+    bu.active = bu.fen[-1]
+    verifie('Mettre en arriere : menu ferme, fenetre au fond', E.noyau('menu_ouvert') == 0 and E.noyau('ordre', 1)[0] == f2, str(E.noyau('ordre', 4)))
+    E.compare('10b_arriere', sans=('Compteur',))
+    # de nouveau devant (par un point de son cadre qu'on voit), son menu, « Fermer » : il sort de main, sa fenêtre se ferme
+    x, y = next((x, y) for y in range(cpt2.y + 2, cpt2.y + cpt2.H) for x in range(cpt2.x + 1, cpt2.x + cpt2.W)
+                if bu.sous(x, y) is cpt2 and not (cpt2.x + 5 <= x < cpt2.x + 5 + cpt2.w and cpt2.y + 22 <= y < cpt2.y + 22 + cpt2.h)
+                and not (cpt2.x + 8 <= x < cpt2.x + 22 and cpt2.y + 5 <= y < cpt2.y + 18))
+    E.clic(x, y)
+    bu.clic(x, y)
+    E.clic(cpt2.x + 12, cpt2.y + 10)
+    E.clic(E.noyau('mx') + 20, E.noyau('my') + 4 + 18 + 9)
     E.images(10)
     bu.ferme(cpt2)
-    verifie('bouton du menu : le programme a quitte', E.noyau('etat', 4) == [2, 2, 2, 0], str(E.noyau('etat', 4)))
+    verifie('menu de la fenetre, Fermer : le programme a quitte', E.noyau('etat', 4) == [2, 2, 2, 0], str(E.noyau('etat', 4)))
     E.clic(cpt.x + 12, cpt.y + 90)                          # pause
     bu.clic(cpt.x + 12, cpt.y + 90)
     E.compare('11_ferme')

@@ -31,8 +31,12 @@
 # Cube tourne : deux images à 0,4 s d'écart
 7.00 capture build/exemples/e4_cube_a.png
 7.40 capture build/exemples/e5_cube_b.png
-# le bouton du menu de Suivre (cadre en (548, 40), bouton en (14, 11)) : FERMER
+# le bouton du menu de Suivre (cadre en (548, 40), bouton en (14, 11)) : son menu s'ouvre en (556, 58), 152 x 44 (rapport 05 v0.7)
 7.60 souris -198 -59
 7.80 clic g
-8.60 capture build/exemples/e6_ferme.png
-9.00 fin
+8.20 capture build/exemples/e6_menu.png
+# la 2e ligne, « Fermer » (y de 80 à 97) : FERMER
+8.40 souris 38 38
+8.60 clic g
+9.40 capture build/exemples/e7_ferme.png
+9.80 fin

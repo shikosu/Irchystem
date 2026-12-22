@@ -5,7 +5,9 @@ Le noyau est compilé par clang (tests/noyau/mac_essai.c inclut os/noyau.c sans 
 (-fsanitize) ; des suites d'ordres tirées au hasard (fenêtres créées, fermées, placées, glissées et activées à la souris,
 dessins dans les zones, pointeur) le font travailler ; le journal des commandes de la carte est rejoué dans gfx_model
 (le modèle exact de la carte d'IM-1), et après chaque image l'écran affiché est comparé au pixel près à l'image refaite
-par fenetre() de maquettes/bureau.py, d'après la liste des fenêtres que CE script tient (scenarios.Bureau).
+par fenetre() de maquettes/bureau.py, d'après la liste des fenêtres que CE script tient (scenarios.Bureau). Le menu d'une
+fenêtre (v0.7 : « Mettre en arrière », « Fermer ») y est ouvert, choisi, fermé par Échap ou à côté ; le test le dessine
+lui-même (classe Menu, d'après l'aspect du menu de fenetres.c que le contrat fixe : le banc ne vérifie que la logique).
 
 Puis les files d'événements : des suites au hasard de poste/prendre (avec des rafales qui remplissent les files), contre
 un modèle des règles du §8 (v0.2) écrit ici d'après le contrat : chaque événement rendu doit être celui du modèle.
@@ -36,7 +38,7 @@ def verifie(nom, ok, info=''):
 
 
 def construit():
-    src = [os.path.join(ICI, 'mac_essai.c')] + [os.path.join(RACINE, 'os', n) for n in ('noyau.c', 'fenetres.c', 'entrees.c', 'gpu.c', 'lancer.c', 'mac.h')]
+    src = [os.path.join(ICI, 'mac_essai.c')] + [os.path.join(RACINE, 'os', n) for n in ('noyau.c', 'fenetres.c', 'entrees.c', 'gpu.c', 'lancer.c', 'sd.c', 'outil.c', 'mac.h')]
     if not os.path.exists(PROG) or max(os.path.getmtime(s) for s in src) > os.path.getmtime(PROG):
         subprocess.run(['clang', '-std=gnu99', '-O1', '-g', '-fsanitize=address,undefined', '-Wall', '-Wno-parentheses', '-Werror',
                         '-I', os.path.join(RACINE, 'os'), '-I', os.path.join(RACINE, 'lib'), '-o', PROG, src[0]], check=True)
@@ -125,6 +127,71 @@ def borne(f):
     f.y = min(max(f.y, 0), 720 - BARRE)
 
 
+MENU_FEN = ['Mettre en arri\xe8re', 'Fermer']
+
+
+class Menu:
+    """Le menu d'une fenêtre (§7 bis, v0.7), ouvert par un appui sur son bouton : coin haut gauche en (x + 8, y + 18) du
+    cadre, décalé pour rester à l'écran. Aspect du menu de fenetres.c : bord noir, fond GRIS, filets CLAIR en haut et à
+    gauche, lignes de 18 px à partir de y + 4, texte en x + 8 ; la ligne sous le pointeur sur SOMBRE, texte blanc."""
+
+    def __init__(self, f, px, py):
+        self.f = f
+        self.l = max(8 * len(t) + 16 for t in MENU_FEN)
+        self.h = 4 + 18 * len(MENU_FEN) + 4
+        self.x = max(min(f.x + 8, 1280 - self.l), 0)
+        self.y = max(min(f.y + 18, 720 - self.h), 0)
+        self.choix = self.ligne(px, py)
+
+    def ligne(self, x, y):
+        y -= self.y + 4
+        if not self.x + 4 <= x < self.x + self.l - 4 or not 0 <= y < 18 * len(MENU_FEN):
+            return -1
+        return y // 18
+
+    def point(self, rnd, i):
+        return rnd.randint(self.x + 4, self.x + self.l - 5), rnd.randint(self.y + 4 + 18 * i, self.y + 21 + 18 * i)
+
+    def dessine(self, att, bu):
+        """Le menu sur l'écran attendu att, puis le pointeur par-dessus."""
+        g = bureau.Carte()
+        e = g.surface(1280, 720)
+        g.mem[:1280 * 720] = att.reshape(-1)
+        g.cmd(0x06, 0, bureau.CLE)                 # la clé des BLIT du texte
+        g.cible(e)
+        x, y, l, h = self.x, self.y, self.l, self.h
+        g.rect(x, y, l, h, bureau.NOIR)
+        g.rect(x + 1, y + 1, l - 2, h - 2, bureau.GRIS)
+        g.rect(x + 1, y + 1, l - 2, 1, bureau.CLAIR)
+        g.rect(x + 1, y + 1, 1, h - 2, bureau.CLAIR)
+        for i, t in enumerate(MENU_FEN):
+            if i == self.choix:
+                g.rect(x + 4, y + 4 + 18 * i, l - 8, 18, bureau.SOMBRE)
+            g.texte(x + 8, y + 5 + 18 * i, t, bureau.BLANC if i == self.choix else bureau.NOIR)
+        img = g.mem[:1280 * 720].reshape(720, 1280).copy()
+        for j, r in enumerate(bureau.CURSEUR):
+            for i, ch in enumerate(r):
+                if ch != ' ' and bu.px + i < 1280 and bu.py + j < 720:
+                    img[bu.py + j, bu.px + i] = bureau.BLANC if ch == 'X' else bureau.NOIR
+        return img
+
+
+def choisit(bu, m, i):
+    """Ligne i du menu m choisie (-1 : rien) : « Mettre en arrière » met la fenêtre derrière toutes les autres et la plus
+    en avant devient active (rien si elle est seule) ; « Fermer » n'envoie que FERMER (rien à l'écran)."""
+    if i == 0 and len(bu.fen) > 1:
+        bu.fen.remove(m.f)
+        bu.fen.insert(0, m.f)
+        bu.active = bu.fen[-1]
+
+
+def vers(no, bu, x, y, b=0):
+    """Le pointeur en (x, y) (borné à l'écran), bouton b tenu."""
+    x, y = min(max(x, 0), 1279), min(max(y, 0), 719)
+    no.ordre(f'S {x - bu.px} {y - bu.py} {b} 0')
+    bu.px, bu.py = x, y
+
+
 def suite(graine, n=60):
     rnd = random.Random(graine)
     no = Noyau()
@@ -133,11 +200,27 @@ def suite(graine, n=60):
     no.ordre('Q', True)
     k = 0
     glisse = None
+    menu = None                                    # le menu de fenêtre ouvert (Menu), ou None
     ok = True
     for pas in range(n):
         o = rnd.random()
         vivantes = list(ids)
-        if o < 0.2 and len(ids) < 8:
+        if menu and rnd.random() < 0.4:           # menu ouvert : Échap, le pointeur sur une ligne, un clic sur une ligne ou à côté
+            r = rnd.random()
+            if r < 0.2:
+                no.ordre('K 29')
+                menu = None
+            elif r < 0.45:
+                vers(no, bu, *menu.point(rnd, rnd.randrange(2)))
+                menu.choix = menu.ligne(bu.px, bu.py)
+            else:
+                x, y = menu.point(rnd, rnd.randrange(2)) if r < 0.85 else (rnd.randint(0, 1279), rnd.randint(0, 719))
+                vers(no, bu, x, y)
+                no.ordre('S 0 0 1 1')
+                no.ordre('S 0 0 0 0')
+                choisit(bu, menu, menu.ligne(bu.px, bu.py))
+                menu = None
+        elif o < 0.2 and len(ids) < 8:
             w, h = rnd.choice([(rnd.randint(1, 600), rnd.randint(1, 400)), (rnd.randint(1, 40), rnd.randint(1, 30))])
             titre = f'F{k}' + 'x' * rnd.randint(0, 12)
             k += 1
@@ -153,6 +236,8 @@ def suite(graine, n=60):
             no.ordre(f'X {f}')
             if glisse is ids[f]:
                 glisse = None
+            if menu and menu.f is ids[f]:          # son menu se ferme avec elle
+                menu = None
             bu.ferme(ids.pop(f))
         elif o < 0.4 and vivantes:
             f = rnd.choice(vivantes)
@@ -172,6 +257,8 @@ def suite(graine, n=60):
             if glisse:
                 glisse[0].x, glisse[0].y = bu.px - glisse[1], bu.py - glisse[2]
                 borne(glisse[0])
+            if menu:
+                menu.choix = menu.ligne(bu.px, bu.py)
         elif glisse:                               # on lâche
             no.ordre('S 0 0 0 0')
             glisse = None
@@ -183,16 +270,34 @@ def suite(graine, n=60):
                 continue
             no.ordre(f'S {x - bu.px} {y - bu.py} 0 0')
             bu.px, bu.py = x, y
-            dessous = bu.sous(x, y)
-            no.ordre('S 0 0 1 1')
-            bu.clic(x, y)
-            lx, ly = x - dessous.x, y - dessous.y
-            dans_zone = BORD <= lx < BORD + dessous.w and BARRE <= ly < BARRE + dessous.h
-            bouton = 8 <= lx < 22 and 5 <= ly < 18
-            if not dans_zone and not bouton:
-                glisse = (dessous, lx, ly)
-            else:
+            if menu:                               # un appui, menu ouvert : il choisit la ligne ou ferme le menu, rien d'autre
+                no.ordre('S 0 0 1 1')
                 no.ordre('S 0 0 0 0')
+                choisit(bu, menu, menu.ligne(x, y))
+                menu = None
+            else:
+                dessous = bu.sous(x, y)
+                no.ordre('S 0 0 1 1')
+                bu.clic(x, y)
+                lx, ly = x - dessous.x, y - dessous.y
+                dans_zone = BORD <= lx < BORD + dessous.w and BARRE <= ly < BARRE + dessous.h
+                bouton = 8 <= lx < 22 and 5 <= ly < 18
+                if not dans_zone and not bouton:
+                    glisse = (dessous, lx, ly)
+                elif bouton:                       # v0.7 : le menu de la fenêtre s'ouvre ; lâché sans bouger, il reste ouvert
+                    menu = Menu(dessous, x, y)
+                    if rnd.random() < 0.4:         # appuyer, glisser, lâcher (sur une ligne, ou presque sans bouger)
+                        if rnd.random() < 0.75:
+                            vers(no, bu, *menu.point(rnd, rnd.randrange(2)), b=1)
+                        else:
+                            vers(no, bu, x + rnd.randint(-4, 4), y + rnd.randint(-4, 4), b=1)
+                        menu.choix = menu.ligne(bu.px, bu.py)
+                    no.ordre('S 0 0 0 0')
+                    if abs(bu.px - x) > 4 or abs(bu.py - y) > 4:
+                        choisit(bu, menu, menu.ligne(bu.px, bu.py))
+                        menu = None
+                else:
+                    no.ordre('S 0 0 0 0')
         q = no.image()
         vu = no.r.ecran()
         att_ordre = [int(v) for v in q[3:3 + int(q[2])]]
@@ -204,6 +309,8 @@ def suite(graine, n=60):
             break
         zones = zones_de(no, ids)
         att = reference(bu, zones)
+        if menu:
+            att = menu.dessine(att, bu)
         d = vu != att
         if d.any():
             ys, xs = np.nonzero(d)
