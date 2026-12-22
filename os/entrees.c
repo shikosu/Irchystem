@@ -88,7 +88,7 @@ void ferme(int f) {
     if (glisse_f == f) glisse_f = -1;
     if (active == f) {
         active = -1;
-        if (nordre) activer(ordre[nordre - 1]);
+        activer(devant_vue());
     }
 }
 

@@ -14,7 +14,7 @@ int main(void) {
     for (;;) {
         effacer(f, BLANC);
         rect(f, x - C / 2, y - C / 2, C, C, coul);
-        texte(f, 8, H - 20, "Bougez la souris ici", NOIR, -1);
+        texte(f, 8, H - 20, "Bougez la souris ici", NOIR, TRANSPARENT);
         montrer(f);
         do {
             if (evenement(f, &e) == FERMER) return 0;

@@ -20,6 +20,7 @@ struct fen {
     int plein;                     /* « file pleine » déjà écrit sur l'UART (jusqu'à ce que la file se vide) */
     struct evt ev[NEVT];
     unsigned seq[NEVT];
+    int bur;                       /* bureau (rapport 06), 0 à 3 ; -1 : sur tous les bureaux */
 };
 struct fen fens[NFEN];
 void coin(int x, int y);
@@ -27,6 +28,9 @@ void copie_titre(struct fen *w, char *s);
 int ordre[NFEN], nordre;           /* du fond vers l'avant */
 int active = -1;                   /* fenêtre qui a le clavier */
 int casx = 40, casy = 40;          /* prochaine place en cascade */
+int baff;                          /* bureau affiché (rapport 06 §1) */
+
+int vue(struct fen *w) { return w->bur == baff || w->bur < 0; }   /* sur le bureau affiché */
 
 /* ---- rectangles abîmés : ceux de cette image (liste dcur), ceux de l'image d'avant (l'autre : double
    tampon), et la liste 2 que compose() dessine (les deux, fusionnées) ---- */
@@ -75,9 +79,9 @@ void abime(int x, int y, int l, int h) {
     if (x < x1 && y < y1) ajoute(dcur, x, y, x1, y1);
 }
 
-void abime_cadre(struct fen *w) { abime(w->x, w->y, w->W, w->H); }
-void abime_barre(struct fen *w) { abime(w->x, w->y, w->W, BARRE); }
-void abime_zone(struct fen *w) { abime(w->x + BORD, w->y + BARRE, w->s.large, w->h); }
+void abime_cadre(struct fen *w) { if (vue(w)) abime(w->x, w->y, w->W, w->H); }
+void abime_barre(struct fen *w) { if (vue(w)) abime(w->x, w->y, w->W, BARRE); }
+void abime_zone(struct fen *w) { if (vue(w)) abime(w->x + BORD, w->y + BARRE, w->s.large, w->h); }
 
 /* ---- dessin coupé au rectangle (kx0, ky0) - (kx1, ky1) de l'écran ---- */
 int kx0, ky0, kx1, ky1;
@@ -228,13 +232,14 @@ void dessine_rect(int x0, int y0, int x1, int y1) {
     k = -1;                        /* la fenêtre la plus en avant qui couvre tout le rectangle */
     for (i = nordre - 1; i >= 0 && k < 0; i--) {
         w = fens + ordre[i];
-        if (w->x <= x0 && w->y <= y0 && w->x + w->W >= x1 && w->y + w->H >= y1) k = i;
+        if (vue(w) && w->x <= x0 && w->y <= y0 && w->x + w->W >= x1 && w->y + w->H >= y1) k = i;
     }
     if (k < 0) {
         grect(x0, y0, x1 - x0, y1 - y0, FOND_);
         k = 0;
     }
     for (i = k; i < nordre; i++) {
+        if (!vue(fens + ordre[i])) continue;
         kx0 = x0; ky0 = y0; kx1 = x1; ky1 = y1;
         dessine_fen(fens + ordre[i]);
     }
@@ -272,8 +277,14 @@ int fen_sous(int x, int y) {       /* fenêtre la plus en avant sous (x, y), ou 
     struct fen *w;
     for (i = nordre - 1; i >= 0; i--) {
         w = fens + ordre[i];
-        if (x >= w->x && y >= w->y && x < w->x + w->W && y < w->y + w->H) return ordre[i];
+        if (vue(w) && x >= w->x && y >= w->y && x < w->x + w->W && y < w->y + w->H) return ordre[i];
     }
+    return -1;
+}
+
+int devant_vue(void) {             /* la plus en avant des fenêtres du bureau affiché, ou -1 */
+    int i;
+    for (i = nordre - 1; i >= 0; i--) if (vue(fens + ordre[i])) return ordre[i];
     return -1;
 }
 
@@ -326,6 +337,7 @@ int nouvelle(int place, char *titre, int l, int h) {
     copie_titre(w, titre);
     w->images = 0;
     w->nev = 0;
+    w->bur = baff;                 /* elle naît sur le bureau affiché (rapport 06 §1 bis) */
     if (casx + w->W > ECRAN_L || casy + w->H > ECRAN_H) casx = casy = 40;
     w->x = casx; w->y = casy;
     casx += 24; casy += 24;

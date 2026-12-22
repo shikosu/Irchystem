@@ -126,7 +126,7 @@ def png565(chemin, img):
 
 
 # ---- l'émulateur ----
-TAILLE_FEN = 312                   # mots d'une struct fen (os/fenetres.c)
+TAILLE_FEN = 313                   # mots d'une struct fen (os/fenetres.c)
 
 
 class Essai:
@@ -219,8 +219,11 @@ class Essai:
         return sum(t) / len(t), max(t), sum(b for a, b in im) / len(im)
 
 
+DEMARRE_ESSAI = 'Carré=CARRE.IRX\nÉcho=ECHO.IRX\nCompteur=COMPTEUR.IRX\n'.encode('latin-1')   # (celui d'avant le rapport 06)
+
+
 def principal():
-    E = Essai(os.path.join(B, 'irchys.img'))
+    E = Essai(carte_de('essai', ['CARRE.IRX', 'ECHO.IRX', 'COMPTEUR.IRX', 'GRAND.IRX', 'FIL.IRX'], DEMARRE_ESSAI))
     bu = E.bu
     E.images(30)
     carre = bu.cree('Carré', 320, 240)
@@ -334,7 +337,7 @@ def carte_de(nom, fichiers, demarre):
     """Une image de carte SD : IRCHYS.IMX, ces fichiers de build/os, et DEMARRE.TXT."""
     d = os.path.join(B, 'tmp_' + nom)
     os.makedirs(d, exist_ok=True)
-    open(os.path.join(d, 'DEMARRE.TXT'), 'w').write(demarre)
+    open(os.path.join(d, 'DEMARRE.TXT'), 'wb').write(demarre if isinstance(demarre, bytes) else demarre.encode())
     img = os.path.join(B, nom + '.img')
     carte_sd.fabrique(img, [os.path.join(B, 'IRCHYS.IMX'), os.path.join(d, 'DEMARRE.TXT')] + [os.path.join(B, f) for f in fichiers])
     return img

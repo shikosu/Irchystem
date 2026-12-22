@@ -26,3 +26,11 @@
         .word _n_matrice        ; 23
         .word _n_sommet         ; 24
         .word _n_lignes         ; 25
+        .word _n_dossier        ; 26 : rapport 06
+        .word _n_outil          ; 27
+        .word _n_heure          ; 28
+        .word _n_regler_heure   ; 29
+        .word _n_bureau         ; 30
+        .word _n_aller_bureau   ; 31
+        .word _n_fenetres       ; 32
+        .word _n_envoyer        ; 33

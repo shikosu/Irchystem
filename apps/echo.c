@@ -10,7 +10,7 @@ int f;
 
 void ligne_ecran(int i) {
     rect(f, 0, 8 + 16 * i, L, 16, BLANC);
-    texte(f, 8, 8 + 16 * i, ecrit[i], NOIR, -1);
+    texte(f, 8, 8 + 16 * i, ecrit[i], NOIR, TRANSPARENT);
     if (i == nl) rect(f, 8 + 8 * nc, 8 + 16 * i + 14, 8, 2, NOIR);   /* le curseur */
 }
 

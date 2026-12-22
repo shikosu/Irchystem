@@ -19,6 +19,8 @@
 #include "fenetres.c"
 #include "entrees.c"
 #include "lancer.c"
+#include "sd.c"
+#include "outil.c"
 
 int courante = -1;                 /* place du programme qui tourne ; -1 : le noyau */
 int ctxn[6];                       /* le contexte du noyau pendant qu'un programme tourne */
@@ -149,6 +151,82 @@ void n_matrice(int *m, int *t) { gmatrice(m, t); }
 void n_sommet(int i, int x, int y, int z, int c) { gsommet(i, x, y, z, c); }
 void n_lignes(int i0, int i1, int i2) { glignes(i0, i1, i2); }
 
+/* ---- rapport 06 : l'heure (TIMER_MS, 16 bits, relu au moins une fois par image) ---- */
+int hh, hm, hs;
+unsigned hms, hder;
+
+void seconde(void) {
+    if (++hs < 60) return;
+    hs = 0;
+    if (++hm < 60) return;
+    hm = 0;
+    if (++hh == 24) hh = 0;
+}
+
+void maj_heure(void) {
+    unsigned t, d;
+    t = temps();
+    d = t - hder;
+    hder = t;
+    while (d >= 1000) { d -= 1000; seconde(); }
+    hms += d;
+    if (hms >= 1000) { hms -= 1000; seconde(); }
+}
+
+void n_heure(int *h, int *m, int *s) {
+    maj_heure();
+    *h = hh; *m = hm; *s = hs;
+}
+
+void n_regler_heure(int h, int m, int s) {
+    if (h < 0 || h > 23 || m < 0 || m > 59 || s < 0 || s > 59) return;
+    hh = h; hm = m; hs = s;
+    hms = 0;
+    hder = temps();
+}
+
+/* ---- rapport 06 : les quatre bureaux ---- */
+int n_bureau(void) { return baff; }
+
+void lache_cachees(void) {         /* ce qu'on glissait ou tenait n'est plus visible : on le lâche */
+    if (prise_f >= 0 && !vue(fens + prise_f)) prise_f = -1;
+    if (glisse_f >= 0 && !vue(fens + glisse_f)) glisse_f = -1;
+}
+
+void n_aller_bureau(int n) {
+    if (n < 0 || n > 3 || n == baff) return;
+    if (menu_ouvert) { menu_change(0); menu_appui = 0; }
+    baff = n;
+    abime(0, 0, ECRAN_L, ECRAN_H);
+    lache_cachees();
+    activer(devant_vue());         /* la plus en avant de celles qu'on voit (§1 bis) */
+}
+
+int n_fenetres(int *t, int max) {
+    int i, k;
+    struct fen *w;
+    k = 0;
+    for (i = 0; i < nordre && k < max; i++) {
+        w = fens + ordre[i];
+        t[0] = ordre[i]; t[1] = w->x; t[2] = w->y; t[3] = w->W; t[4] = w->H; t[5] = w->bur;
+        t += 6;
+        k++;
+    }
+    return k;
+}
+
+void n_envoyer(int f, int n) {
+    struct fen *w;
+    if (f < 0 || f >= NFEN || !fens[f].prise || n < -1 || n > 3) return;
+    w = fens + f;
+    if (w->bur == n) return;
+    abime_cadre(w);                /* là où elle était, si on la voyait */
+    w->bur = n;
+    abime_cadre(w);                /* là où elle est, si on la voit */
+    lache_cachees();
+    if (active == f && !vue(w)) activer(devant_vue());   /* elle part : la plus en avant de celles qu'on voit */
+}
+
 void file_pleine(int p) {          /* une fois par file pleine (§8) */
 #ifdef IM1
     uart_txt("Irchystem : file pleine (");
@@ -185,8 +263,9 @@ void tours(void) {
         courante = p;
         etat[p] = PRET;
         t = temps();
+        pause_ms = 0;
         changer(ctxn, ctx[p]);
-        t = temps() - t;
+        t = temps() - t - pause_ms;
         courante = -1;
         if (glibrecmd) {           /* il a parlé à la carte lui-même */
             glibrecmd = 0;
@@ -219,6 +298,7 @@ void une_image(void) {
 #ifdef IM1
     lire_entrees();
 #endif
+    maj_heure();
     for (f = 0; f < NFEN; f++) if (fens[f].prise && fens[f].images) poste(f, IMAGE, 0, 0, 0, 0, 0);
     tours();
     compose();
@@ -232,6 +312,7 @@ int main(void) {
         return 1;
     }
     entrees_debut();
+    hder = temps();
     px = ECRAN_L / 2; py = ECRAN_H / 2;
     abime(0, 0, ECRAN_L, ECRAN_H);
     demarre();

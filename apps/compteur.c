@@ -28,7 +28,7 @@ int main(void) {
         x = (x + 4) % (L - 40);
         effacer(f, BLANC);
         nombre(n);
-        texte(f, L / 2 - 20, 24, txt, NOIR, -1);
+        texte(f, L / 2 - 20, 24, txt, NOIR, TRANSPARENT);
         rect(f, x, 60, 40, 16, rvb(0, 160, 0));
         montrer(f);
     }

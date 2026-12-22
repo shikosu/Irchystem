@@ -127,8 +127,8 @@ void grend(struct surface *s) {
 
 /* ---- polices : 8 au plus, coloriées quand un couple de couleurs sert pour la première fois ----
    La 0 et la 1 sont celles du noyau (noir et blanc sur transparent) ; quand les 8 sont prises, la
-   dernière est recoloriée pour chaque nouveau couple. Transparent = papier -1 : la police est
-   alors dessinée sur CLE et copiée avec la clé. */
+   dernière est recoloriée pour chaque nouveau couple. Papier transparent = CLE (TRANSPARENT d'irx.h,
+   rapport 05 v0.4) : la police est dessinée sur CLE et copiée avec la clé. */
 struct surface gpol[8];
 int gnpol, gencres[8], gpapiers[8];
 
@@ -161,7 +161,6 @@ void gcolorie(struct surface *p, int encre, int papier) {
 
 struct surface *gpolice(int encre, int papier) {
     int i;
-    if (papier == -1) papier = CLE;
     for (i = 0; i < gnpol; i++) if (gencres[i] == encre && gpapiers[i] == papier) return gpol + i;
     if (i == 8) i = 7;
     else gnpol++;
@@ -175,7 +174,7 @@ struct surface *gpolice(int encre, int papier) {
 void gtexte(int x, int y, char *s, int encre, int papier) {
     int c, k;
     gsource(gpolice(encre, papier));
-    k = papier == -1 || papier == CLE;
+    k = papier == CLE;
     if (k) gcle(CLE);
     while ((c = *s++ & 255)) {
         gblit(k, (c & 15) << 3, c & 0xF0, 8, 16, x, y);
@@ -236,7 +235,7 @@ int gdebut(void) {                 /* 0 = pas de carte graphique utilisable */
     libd[0] = BLOC0;
     libn[0] = BLOC1 - BLOC0;
     nlib = 1;
-    gpolice(0, -1);                /* police 0 : noir sur transparent ; 1 : blanc sur transparent */
+    gpolice(0, CLE);               /* police 0 : noir sur transparent ; 1 : blanc sur transparent */
     gpolice(0xFFFF, CLE);
     gpointeur();
     gvisible = 0;

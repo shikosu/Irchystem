@@ -112,3 +112,31 @@ Le moniteur est en ROM dans le bitstream de la carte CPU, qu'on refait de toute 
 Comme au rapport 05 §12 : bancs écrits d'après ce contrat par quelqu'un qui n'a pas lu le code, écrans comparés au pixel près à un modèle refait à part. En plus :
 - `outil()` : compiler `bonjour.c` depuis le Terminal dans l'émulateur, puis le lancer : le message s'affiche dans le Terminal, et le noyau continue comme avant (mêmes fenêtres, même contenu).
 - `dossier()` : contre `fat_img.py`, sur des cartes avec 0, 1 et 300 fichiers, des noms effacés, et un dossier qui tient sur plusieurs clusters.
+
+## 10. Écarts et mesures de l'étape 6 (22/12/2026)
+
+Le noyau de `os/` et les applications de `apps/` suivent la v0.2. Ce qui suit précise ce que le contrat ne disait pas, ou s'en écarte un peu.
+
+**Écarts**
+- **`outil()`** (§2) :
+  - c'est le noyau, et non le relais, qui lit l'outil, par le flux de lecture du moniteur. Il le range dans les banques 37-40 (`0x6C00` mots au plus) pendant qu'il peut encore répondre « introuvable ». Il efface aussi lui-même l'écran texte et écrit `run` + la ligne en `0x0F10`. Le relais recopie ensuite l'outil des banques 37+ vers `0x1000` et l'appelle sur la pile qu'avait le moniteur ;
+  - le noyau relit ensuite l'écran texte, de la ligne 0 à la ligne du curseur, sans les espaces de fin, avec `\n` entre les lignes. Un outil qui fait défiler l'écran (plus de 30 lignes) perd donc ses premières lignes ;
+  - `outil()` rend **−1** si l'outil n'est pas sur la carte, ou s'il dépasse `0x1000`-`0x7BFF`. Sinon il rend le code de l'outil (R1 au retour de son `crt0`) ;
+  - le temps passé dans `outil()` ne compte pas pour « a gardé la main ». Au retour, le noyau relit la carte SD au `dossier()` suivant et oublie les touches et les clics de ce moment.
+- **`CC.IMX` et `AS.IMX`** de la carte : `os/faire.sh` les refait depuis `cc/` (`build/cc_im1.imx`, `build/as_im1.imx`, ISA v1.2) quand une source est plus récente. L'ancien `build/cc_im1.imx` du 21/12 restait bloqué dans `_esttype` sur le nouveau cœur, même lancé à la main depuis le moniteur.
+- **`fenetres(t, max)`** rend le nombre de fenêtres **écrites** (`max` au plus), pas le nombre total.
+- **`regler_heure()`** : hors de 0-23, 0-59 ou 0-59, rien n'est changé (comme `heure 25:00` au Terminal). Sinon les millisecondes repartent de 0.
+- **`envoyer()` de la fenêtre active vers un bureau caché** : la fenêtre la plus en avant parmi celles qu'on voit devient active, comme pour `aller_bureau()`.
+- **Bureaux** : au lâcher, si l'appui a pris un petit rectangle et qu'on lâche dans le carré d'un autre bureau, c'est `envoyer()`. Sinon, c'est `aller_bureau()` vers le carré du lâcher.
+- **`version()`** rend toujours `0x0501`.
+
+**Mesures** (émulateur : `im1rapide` en timing « nouveau », carte de l'étape 10, 1280 × 720) :
+
+| Ce qui tourne | Carte par image | Mots par image | Processeur par image | Images de la Vague |
+|---|---|---|---|---|
+| la Vague seule | 9,09 ms (au plus 9,14) | 4 719 | ≈ 9,3 ms | 60 par seconde |
+| les quatre programmes de `DEMARRE.TXT` | 9,23 ms (au plus 10,8) | 4 773 | ≈ 9,5 ms | 59 sur 60 images |
+
+Le temps du processeur est mesuré en relevant le PC toutes les 1 000 cycles, sans compter l'attente de place dans la file de la carte (`gplace`, 43 % du temps). Le but de 30 images/s est tenu avec de la marge.
+
+**Taille** : noyau de 10 614 mots (`0x1000`-`0x3975`) plus 11 155 mots de variables (jusqu'à `0x6509`), ce qui laisse 5 878 mots de pile. Applications : `BUREAUX.IRX` 520 mots, `HORLOGE.IRX` 2 083 (dont 1 743 de tables), `TERMINAL.IRX` 2 247 (+ 2 584 de variables), `VAGUE.IRX` 1 985 (dont 1 642 de tables).

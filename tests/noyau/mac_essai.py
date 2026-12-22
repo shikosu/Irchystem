@@ -16,7 +16,7 @@ sys.dont_write_bytecode = True
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ICI)
 import numpy as np
-from scenarios import Bureau, reference, png565, BARRE, BORD, RACINE, B
+from scenarios import Bureau, reference, png565, BARRE, BORD, RACINE, B, bureau
 import gfx_model as gm
 
 PROG = os.path.join(B, 'mac_essai')
@@ -298,6 +298,50 @@ def files(graine, n=400):
     return ok
 
 
+def textes(graine, n=40):
+    """texte() dans une zone utile (rapport 05 v0.4, §6 n° 11) : papier TRANSPARENT (0xF81F) = fond transparent, toute autre
+    couleur (BLANC compris) opaque. Des rectangles et des textes au hasard ; après chaque image, la zone du noyau (dans la mémoire
+    rejouée) est comparée à la même suite dessinée par bureau.Carte (papier None = transparent)."""
+    rnd = random.Random(graine)
+    no = Noyau()
+    no.ordre('Q', True)
+    W, H = rnd.randint(40, 300), rnd.randint(20, 200)
+    r = no.ordre(f'N 0 {W} {H} Textes', True)
+    f, (a, lw) = int(r[1]), (int(r[2]), int(r[3]))
+    g = bureau.Carte()
+    g.cmd(0x06, 0, 0xF81F)
+    z = g.surface(lw, H)
+    g.cible(z)
+    g.rect(0, 0, lw, H, 0xFFFF)
+    ok = True
+    for pas in range(n):
+        if rnd.random() < 0.35:
+            x, y, l, h, c = rnd.randint(-10, W), rnd.randint(-10, H), rnd.randint(1, 120), rnd.randint(1, 60), rnd.randint(0, 65535)
+            no.ordre(f'R {f} {x} {y} {l} {h} {c}')
+            g.cible(z)
+            g.rect(x, y, l, h, c)
+        else:
+            x, y = rnd.randint(-20, W), rnd.randint(-10, H)
+            t = ''.join(rnd.choice('ABCxyz019 #') for _ in range(rnd.randint(1, 12))).replace(' ', '_')
+            encre = rnd.choice([0, 0xFFFF, rnd.randint(0, 65535)])
+            papier = rnd.choice([0xF81F, 0xFFFF, 0, rnd.randint(0, 65535)])
+            if papier == encre:
+                papier = 0xF81F
+            no.ordre(f'T {f} {x} {y} {encre:X} {papier:X} {t}')
+            g.cible(z)
+            g.texte(x, y, t.replace('_', ' '), encre, None if papier == 0xF81F else papier)
+        no.image()
+        vu = no.r.mem[a:a + lw * H].reshape(H, lw)
+        att = g.mem[z[0]:z[0] + lw * H].reshape(H, lw)
+        d = vu[:, :W] != att[:, :W]
+        if d.any():
+            ys, xs = np.nonzero(d)
+            ok &= verifie(f'textes {graine}/{pas} : zone', False, f'{int(d.sum())} pixels de ({xs.min()}, {ys.min()}) a ({xs.max()}, {ys.max()})')
+            break
+    verifie(f'textes {graine} : sortie du programme', no.fin() == 0)
+    return ok
+
+
 def principal():
     construit()
     graine = int(sys.argv[1]) if len(sys.argv) > 1 else 1
@@ -310,6 +354,10 @@ def principal():
     for g in range(graine, graine + n):
         bons += files(g)
     print(f'files d\'evenements : {bons} suites sur {n}')
+    bons = 0
+    for g in range(graine, graine + n):
+        bons += textes(g)
+    print(f'textes (papier TRANSPARENT ou opaque) : {bons} suites sur {n} au pixel pres')
     print('ECHECS :', echecs)
     return echecs
 

@@ -4,6 +4,7 @@
    Ordres (un par ligne) :
      N place l h titre       nouvelle fenêtre (comme fenetre()) ; écrit « f <numéro> <adresse de la surface> <largeur> »
      R f x y l h c           rectangle dans la zone utile de f (comme rect()), puis montrer
+     T f x y encre papier t  texte(f, x, y, t, encre, papier), puis montrer (couleurs en hexadécimal ; '_' = espace)
      X f                     ferme la fenêtre f (comme fermer_fenetre())
      D f x y                 placer(f, x, y)
      S dx dy b ap            un relevé de la souris (souris_releve)
@@ -38,6 +39,15 @@ int main(int argc, char **argv) {
             sscanf(l + 1, "%d %d %d %d %d %d", &f, &a, &b, &c, &d, &e);
             courante = fens[f].place;
             n_rect(f, a, b, c, d, e);
+            n_montrer(f);
+            courante = -1;
+            break;
+        case 'T':
+            t[0] = 0;
+            sscanf(l + 1, "%d %d %d %x %x %63s", &f, &a, &b, &c, &d, t);
+            for (k = 0; t[k]; k++) if (t[k] == '_') t[k] = ' ';
+            courante = fens[f].place;
+            n_texte(f, a, b, t, c, d);
             n_montrer(f);
             courante = -1;
             break;

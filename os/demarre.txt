@@ -1,4 +1,5 @@
-# DEMARRE.TXT d'essai : un programme par ligne, « Nom=FICHIER.IRX » ou « FICHIER.IRX »
-Carré=CARRE.IRX
-Écho=ECHO.IRX
-Compteur=COMPTEUR.IRX
+# DEMARRE.TXT d'Irchystem (rapport 06 §7, comme la maquette) : un programme par ligne, « Nom=FICHIER.IRX »
+Bureaux=BUREAUX.IRX
+Horloge=HORLOGE.IRX
+Terminal=TERMINAL.IRX
+Vague=VAGUE.IRX

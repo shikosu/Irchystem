@@ -33,7 +33,8 @@ enum {                             /* touches spéciales : 0x100 + code HID */
     T_FIN = 0x14D, T_PGBAS = 0x14E, T_DROITE = 0x14F, T_GAUCHE = 0x150, T_BAS = 0x151, T_HAUT = 0x152
 };
 enum {                             /* couleurs du bureau (RGB565, maquettes/bureau.py) */
-    NOIR = 0, BLANC = 0xFFFF, GRIS = 0xCE79, CLAIR = 0xFFFF, SOMBRE = 0x6B6D, FOND = 0x4518, BLEU = 0x29FB
+    NOIR = 0, BLANC = 0xFFFF, GRIS = 0xCE79, CLAIR = 0xFFFF, SOMBRE = 0x6B6D, FOND = 0x4518, BLEU = 0x29FB,
+    TRANSPARENT = 0xF81F           /* papier de texte() : fond transparent (la clé des BLIT, CLE de bureau.py) */
 };
 
 /* La table du noyau en 0x1040 : un pointeur par fonction, dans l'ordre du §6 (numéros définitifs). */
@@ -64,6 +65,14 @@ struct noyau {
     void (*matrice)(int *m9, int *t3);                             /* 23 */
     void (*sommet)(int i, int x, int y, int z, int c);             /* 24 */
     void (*lignes)(int i0, int i1, int i2);                        /* 25 */
+    int (*dossier)(int n, char *nom, int *taille);                 /* 26 : rapport 06 */
+    int (*outil)(char *ligne, char *sortie, int max);              /* 27 */
+    void (*heure)(int *h, int *m, int *s);                         /* 28 */
+    void (*regler_heure)(int h, int m, int s);                     /* 29 */
+    int (*bureau)(void);                                           /* 30 */
+    void (*aller_bureau)(int n);                                   /* 31 */
+    int (*fenetres)(int *t, int max);                              /* 32 */
+    void (*envoyer)(int f, int n);                                 /* 33 */
 };
 #define NOYAU ((struct noyau *)0x1040)
 
@@ -78,9 +87,8 @@ void montrer(int f);
 void effacer(int f, int c);
 void rect(int f, int x, int y, int l, int h, int c);
 void ligne(int f, int x0, int y0, int x1, int y1, int c);
-void texte(int f, int x, int y, char *s, int encre, int papier);   /* papier -1 : transparent. Sur 16 bits, BLANC
-                                   (0xFFFF) vaut -1 : un papier BLANC est donc transparent ; pour du blanc opaque, BLANC_ */
-enum { BLANC_ = 0xFFDF };          /* presque blanc (31, 62, 31) : un papier blanc qui n'est pas transparent */
+void texte(int f, int x, int y, char *s, int encre, int papier);   /* papier TRANSPARENT : fond transparent ;
+                                   toute autre couleur (BLANC compris) est opaque */
 void copie(int f, int sx, int sy, int l, int h, int x, int y);
 void cible(int f);
 void place(int n);
@@ -95,6 +103,16 @@ void sommets(int f, int vue_x, int vue_y, int focale);
 void matrice(int *m9, int *t3);
 void sommet(int i, int x, int y, int z, int c);
 void lignes(int i0, int i1, int i2);
+/* rapport 06 */
+int dossier(int n, char *nom, int *taille);   /* n-ième fichier (n = 0, 1…) du dossier racine : nom 8.3 (13 caractères avec le 0) ;
+                                   rend 0 après le dernier */
+int outil(char *ligne, char *sortie, int max);  /* « cc.imx -o x.s x.c » : un programme du moniteur ; rend son code (-1 : pas lancé) */
+void heure(int *h, int *m, int *s);
+void regler_heure(int h, int m, int s);
+int bureau(void);                  /* bureau affiché, 0 à 3 */
+void aller_bureau(int n);
+int fenetres(int *t, int max);     /* 6 mots par fenêtre : numéro, x, y, largeur, hauteur du cadre, bureau (-1 : tous) */
+void envoyer(int f, int n);        /* n = -1 : sur tous les bureaux */
 int rvb(int r, int v, int b);      /* composantes de 0 à 255 -> RGB565 */
 
 #ifndef IRX_NOYAU

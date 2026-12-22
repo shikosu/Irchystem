@@ -27,4 +27,12 @@ void sommets(int f, int vue_x, int vue_y, int focale) { NOYAU->sommets(f, vue_x,
 void matrice(int *m9, int *t3) { NOYAU->matrice(m9, t3); }
 void sommet(int i, int x, int y, int z, int c) { NOYAU->sommet(i, x, y, z, c); }
 void lignes(int i0, int i1, int i2) { NOYAU->lignes(i0, i1, i2); }
+int dossier(int n, char *nom, int *taille) { return NOYAU->dossier(n, nom, taille); }
+int outil(char *ligne, char *sortie, int max) { return NOYAU->outil(ligne, sortie, max); }
+void heure(int *h, int *m, int *s) { NOYAU->heure(h, m, s); }
+void regler_heure(int h, int m, int s) { NOYAU->regler_heure(h, m, s); }
+int bureau(void) { return NOYAU->bureau(); }
+void aller_bureau(int n) { NOYAU->aller_bureau(n); }
+int fenetres(int *t, int max) { return NOYAU->fenetres(t, max); }
+void envoyer(int f, int n) { NOYAU->envoyer(f, n); }
 int rvb(int r, int v, int b) { return (r & 0xF8) << 8 | (v & 0xFC) << 3 | (b >> 3 & 31); }
