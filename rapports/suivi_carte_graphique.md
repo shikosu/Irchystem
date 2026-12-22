@@ -1,6 +1,18 @@
 # Suivi de la refonte de la carte graphique (IM-1-gfx)
 > Écrit automatiquement par l'agent de veille (Haiku), toutes les 30 min. Le plus récent en haut.
-Dernière vérification : 22/12 02:52 — changements signalés (voir ci-dessous)
+Dernière vérification : 22/12 03:22 — changements signalés (voir ci-dessous)
+
+## 22/12 03:22
+- HEAD : toujours 1d2c237 (pas bougé). Status : 26 entrées (20 fichiers suivis modifiés, 6 non suivis dont 3 dossiers/nouveautés). Le chiffre de 53 fichiers signalé par l'événement compte peut-être les fichiers dans les dossiers non suivis ; je ne peux pas le confirmer ici.
+- `git diff --stat` : 16 fichiers suivis, 1 436 insertions, 839 suppressions. Modifiés : gfx/geo_gfx.v, gfx/gfx_ref.v, gfx/moteur_gfx.v, gfx/mutants.py, gfx/run_gfx_tests.sh, gfx/tri_gfx.v, gfx/verif/gen_2d.py, gen_geo.py, gen_tex.py, outils/gfx_card.py, outils/gfx_model.py, outils/test_gfx_geo/tex/transp_emu.py, tb_glink.v, tb_gtransp.v.
+- Nouveaux (non suivis) : exemples/gfx_v2.asm, exemples/GFX_V2.IMX, gfx/verif/gen_v2.py, outils/gfx_v2.tpl, outils/mk_gfx_v2.py, outils/test_gfx_v2_emu.py, plus IMAGE.F16, PHOTO.F16, rapports/17_ameliorations_GPU.md, rapports/17_annexes/.
+- Codes dans l'arbre principal (grep gfx/moteur_gfx.v, gfx/gfx_ref.v, outils/gfx_model.py) :
+  - 0x0A SET_TEXT et 0x0B GLYPH : présents dans moteur_gfx.v (version 2, rapport 18) et gfx_model.py (C_SET_TEXT, C_GLYPH, seulement avec Moteur(v2=True)).
+  - 0x17 CALL, 0x18 VERTEX_TEX, 0x19 TRI3_TEX, 0x1C SET_TEX : présents dans moteur_gfx.v et gfx_model.py (v2).
+  - 0x0C, 0x1A, 0x1B, 0x1D, 0x1E, 0x1F, BLIT_SCALE, SET_PAL, LINE_V : absents des trois fichiers.
+- gfx/gfx_ref.v : GFX_DISP (0xF0A9) étendu : [1:0] couche (0 hérité, 1 image F16, 2 mire), [2] ×2, [3] texte par-dessus l'image.
+- `.md` de fin : pas encore. Aucun .md modifié ou nouveau dans l'arbre (hors .git et build/mut), rien de nouveau dans rapports/ (seul rapports/17_ameliorations_GPU.md et rapports/17_annexes/ sont non suivis, toujours sans statut « fini »). build/syn17/ n'a pas de .md.
+- Lecture : ça ressemble à l'intégration de la v2 dans l'arbre principal (moteur, géométrie, texture, CALL, texte, nouvelle couche GFX_DISP), avec des tests (test_gfx_v2_emu.py) et un exemple (gfx_v2.asm) en cours. Ce n'est pas encore une version finale (pas de .md de fin, pas de bitstream nouveau).
 
 ## 22/12 02:52
 - `build/syn17/_src/` : `v2_source.tgz` (22 Mo, 02 h 30), `mutants_v2.py` (92 Ko, 02 h 49), `tb_glink.v` (70 Ko, 02 h 35). L'archive contient gfx/ v2 (geo, gfx_ref, gfx_top480, moteur, sdram, tmds, tri, video), gw_build.sh, run_gfx_tests.sh, build_gfx*.tcl, contraintes .cst/.sdc.
