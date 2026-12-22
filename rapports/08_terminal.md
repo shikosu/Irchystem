@@ -667,7 +667,7 @@ Trois agents qui codent, en parallèle dans chaque phase. Un fichier n'a qu'un s
 | 3 | **3A** éditeur | `apps/edit.c`, `lib/banques.s`, `lib/banques.h` | §5 | 1A, 1B |
 | 3 | **3B** bancs de l'éditeur | `tests/terminal/scenarios8e.py` | S87 | le contrat |
 | 3 | **3C** reprises | les fichiers de la phase 2 (`apps/terminal.c`, `apps/term/*.c`) | les fautes trouvées par 2C ; les mesures | 2C |
-| 4 | **4A** noyau, dossiers | `os/fat.c`, `os/sd.c`, `os/lancer.c`, `os/outil.c`, `os/noyau.c`, `lib/libc.c` | 53 à 56 ; chemins et dossier courant partout ; `FS_ROOT` dans `outil()` ; `DEMARRE.TXT` ; recherche à la racine des `.IMX` (avec l'agent du compilateur) ; version 0x0802 | 1B |
+| 4 | **4A** noyau, dossiers | `os/fat.c`, `os/sd.c`, `os/lancer.c`, `os/outil.c`, `os/noyau.c`, `lib/libc.c` | 53 à 56 ; chemins et dossier courant partout ; `FS_ROOT` dans `outil()` ; `DEMARRE.TXT` ; recherche à la racine des `.IMX` (avec l'agent du compilateur) ; « abandonner » une écriture ratée et `fermer()` qui s'en sert (T22) ; version 0x0802 | 1B |
 | 4 | **4B** Terminal, dossiers | `apps/terminal.c`, `apps/term/*.c` (+ `dossiers.c`) | §4.4, invite, `cc`/`as` dans un dossier, chemins dans les commandes | 4A (stubs suffisent pour commencer) |
 | 4 | **4C** bancs des dossiers | `tests/terminal/scenarios8d.py` | S88, S89, la fiche d'essai sur la carte | le contrat |
 
@@ -721,6 +721,7 @@ Les arguments sont courts ; je les détaillerai dans `choix_pour_contre.md` si t
 | T19 | F5 compile depuis l'éditeur (curseur sur la 1re erreur), F6 lance | compiler seulement au Terminal | écrire, compiler, corriger sans changer de fenêtre | ≈ 150 mots ; l'écran figé pendant `cc` | F5 et F6 | ok, conseil gardé (22/12) |
 | T20 | Jokers `*` et `?` | pas de jokers dans ce contrat | `rm *.S`, `grep x *.C` | ≈ 200 mots ; `cp` et `mv` devraient accepter plusieurs sources vers un dossier | plus tard, après la phase 4 | ok, conseil gardé (22/12) |
 | T21 | Les commandes sorties du Terminal en programmes texte (`GREP.IRX`, `WC.IRX`, `CP.IRX`…, phase 2, faute de place) vont dans **`/BIN`** à la phase 4 : le shell les y cherche, le menu du fond ne les montre plus | extension `.CMD` ; les laisser dans le menu | comme Unix ; pas de nouvelle extension | visibles dans le menu jusqu'à la phase 4 | `/BIN` | **`/BIN`, décidé par Téo le 22/12** |
+| T22 | Une écriture ratée (carte pleine) ne remplace plus le fichier : `fermer()` n'appelle pas l'op 10 du moniteur après une erreur, mais une nouvelle opération du noyau, « abandonner », qui libère dans la FAT les clusters déjà écrits (chaîne de `W_FC`) et remet `X_WON` à 0 ; l'ancienne entrée du dossier n'est pas touchée (phase 4, lot 4A, version 0x0802) | B : l'éditeur seul écrit `EDIT.TMP`, puis supprime et renomme ; C : le laisser et le documenter | corrige d'un coup l'éditeur, `>`, `cp` et tout programme ; l'ancien fichier reste intact | ≈ 80 à 120 mots de noyau | A, au noyau | **A, décidé par Téo le 22/12** |
 
 ---
 
@@ -823,3 +824,44 @@ Deux cas de S84a (`cp A.TXT SOUS`) sont mis à part : le Terminal répond « pas
 5. **Messages que le contrat ne donnait pas** : « trop de mots », « mot trop long », « ligne trop longue », « arguments trop longs (63 au plus) », « NOM.IRX : pas de place », « il manque le nom du fichier », « il manque un argument », « aide : pas d'aide pour CMD » (nom en majuscules).
 6. **Petits écarts gardés** : `ls -l` n'écrit pas de `/` après un dossier ; `cat`, `head` et `tail` ajoutent `\n` à une dernière ligne qui n'en a pas ; `uptime` écrit « programmes » même au singulier ; le TEMPS de `ps` reste à 0:00 pour un programme qui ne rend jamais la main ; `sh` dans un script donne deux messages ; une variable qui contient `>` ou `"` est relue après l'expansion.
 7. **Bancs** : S64 (`tests/apps`) reçoit `HEURE.IRX` sur sa carte, puisque `heure` est un programme. Le clavier AZERTY du moniteur n'a pas `#`, `|`, `~`, `\`, `@`, `[`, `]` : les scripts qui en ont besoin sont mis sur la carte par mtools. Quand le contrat est ambigu (§3.5 : code 1 ou 2 pour `grep` sur un fichier absent ; casse du nom dans `NOM : arrêté`), le banc accepte les deux formes et le note.
+
+### Phase 3 (22/12/2026) : l'éditeur `EDIT.IRX`
+
+**Vérification du coordinateur**, faite sur deux copies propres de l'arbre de travail (avec `EDIT.IRX` et `lib/banques.*`) :
+
+| Suite | Carte 9 | Carte 10 | v2 | v2 avec `LINE_V` |
+|---|---|---|---|---|
+| `tests/noyau` (scénarios, `mac_essai`) | 0 échec | 0 échec | 0 échec | 0 échec |
+| `tests/os` | 407/407 | 407/407 | 416/416 | 416/416 |
+| `tests/apps` | 210/210 | 210/210 | 210/210 | 210/210 |
+| `tests/3d` | 268/268 | 327/327 | 268/268 | 327/327 |
+| exemples | | 0 échec | | |
+| S80 et S81 | | 390/390 | | 390/390 |
+| S82 à S86 | | 609/609 | | 609/609 |
+| S85c (`carte`) | 4/4 | 4/4 | 4/4 | 4/4 |
+| S87 (lot 3B) | | 389/389 | | 389/389 |
+
+**Les tailles** :
+- `EDIT.IRX` : 4 132 mots de code (3 000 estimés) et 3 102 de variables (2 200 estimés, dont 512 de tampons de la libc) ; pile mesurée 420 mots au plus (après F5, Ctrl+S, recherche, Ctrl+K/V, F6) ;
+- le noyau, `TERMINAL.IRX`, `CC.IMX` et `AS.IMX` ne changent pas (octet pour octet pour les deux outils) ;
+- `lib/banques.h` et `lib/banques.s` vont sur la carte avec le reste de `lib/` : un programme compilé sur l'IM-1 peut s'en servir.
+
+**Lot 3A** (éditeur) : tout le §5 ; `lire_banque` et `ecrire_banque` (`lib/banques.s`) prennent le numéro **absolu** de la banque, celui que rend `banque(k)`, et changent `BANK0` le temps d'un seul `LW` ou `SW` ; banc à part de 708 essais, 0 faute, deux mutants attrapés. Essais de 3A dans l'émulateur (OCR) sur les cartes 10 et v2lv : 0 échec, dont 6 séquences de 400 à 700 touches au hasard comparées à un modèle, et `lune.c` rouvert et réenregistré à l'identique.
+
+**Lot 3B** (banc S87, écrit sans lire `edit.c`) : 389 cas, 16 sous-scénarios (S87a à S87o, dont S87l2 : `edit bonjour.c`, Ctrl+S, Ctrl+Q, `cc bonjour.c`, `bonjour`), les modèles de `modeles8e.py` (14 tests unitaires), un éditeur simulé (`sim8e.py`), `c/EDITFX.c` (faux éditeur pour la lecture de l'écran) et `c/BANQ8.c` (`lire_banque`/`ecrire_banque`). Tous les échecs du premier passage venaient du banc.
+
+**Ce que le contrat laissait ouvert, et ce qui a été gardé** (choix de 3A, vérifiés par 3B) :
+1. ↑ et ↓ ne gardent pas la colonne : `cx = min(cx, longueur)` ;
+2. Entrée recopie le retrait, mais pas au-delà de la colonne du curseur ;
+3. Ctrl+K met le curseur en colonne 0 de la ligne suivante ; des Ctrl+K non consécutifs remplacent le presse-papiers ; la 33e ligne est refusée (« presse-papiers plein ») ; Ctrl+K sur la seule ligne la vide ;
+4. Ctrl+C remplace le presse-papiers par une ligne ; après Ctrl+V, le curseur reste sur sa ligne ;
+5. PgHaut et PgBas : 30 lignes ; les autres déplacements font défiler le moins possible ;
+6. F5 compile `NOM.C` en majuscules ; un autre nom : « F5 : seulement un fichier .C » ;
+7. le texte est traité en octets (Latin-1) : les accents UTF-8 de `lune.c` s'affichent en deux caractères, mais le fichier est réécrit à l'identique ;
+8. un message s'efface à la touche suivante ; les invites Chercher et Aller à la ligne prennent toute la ligne d'état ; la colonne affichée commence à 1 ; Ctrl+G au-delà de la fin va à la dernière ligne ; Ctrl+S sur un texte non modifié réécrit le fichier.
+
+**Mesures** : F5 sur un fichier de 12 lignes : 0,6 à 0,7 s émulée ; sur 106 lignes : 1,3 à 1,4 s. `apps/term/shell.c` (576 lignes) et `apps/edit.c` (659 lignes) dépassent 416 lignes et seraient refusés ; ils ne vont pas sur la carte.
+
+**Défaut trouvé, corrigé en phase 4 (choix T22 de Téo)** : réécrire un fichier sur une carte presque pleine le coupait. Le moniteur écrit en « copie puis bascule » (op 8 : l'ancienne chaîne est mise de côté ; op 9 : les données vont dans une nouvelle chaîne ; op 10 : l'entrée du dossier passe sur la nouvelle chaîne, puis l'ancienne est libérée), mais `fermer()` appelait l'op 10 même après une erreur d'écriture. Mesures : 3A, fichier de 5 clusters avec 3 libres → coupé à 12 288 octets ; 3B (S87o, carte de 8 Mo, 1 secteur par cluster) → `PL.TXT` passe de 11 600 à 1 024 octets ; `fsck.fat -n` propre une fois l'écriture finie. L'éditeur, lui, fait ce qu'il doit : « erreur : carte pleine », texte gardé et marqué modifié. Dans S87o, la taille du fichier après l'échec est une mesure, pas un cas.
+
+**Observation à suivre** : sur la carte v2lv seulement, un clic sur la barre de titre du Terminal suivi tout de suite d'un déplacement du pointeur décale la fenêtre de 12 pixels (le relâchement et le déplacement arrivent dans la même image). Le banc S87 attend 6 images après chaque clic. Les bancs S80 à S86 passent, mais leur `activer_terminal` a la même fragilité. Un seuil de déplacement avant de commencer à tirer une fenêtre réglerait aussi le cas sur la vraie souris.
