@@ -30,7 +30,8 @@ enum { B_GAUCHE = 1, B_DROIT = 2, B_MILIEU = 4 };          /* boutons */
 enum {                             /* touches spéciales : 0x100 + code HID */
     T_ENTREE = 13, T_ECHAP = 27, T_ARRIERE = 8, T_TAB = 9,
     T_F1 = 0x13A, T_F12 = 0x145, T_INSER = 0x149, T_DEBUT = 0x14A, T_PGHAUT = 0x14B, T_SUPPR = 0x14C,
-    T_FIN = 0x14D, T_PGBAS = 0x14E, T_DROITE = 0x14F, T_GAUCHE = 0x150, T_BAS = 0x151, T_HAUT = 0x152
+    T_FIN = 0x14D, T_PGBAS = 0x14E, T_DROITE = 0x14F, T_GAUCHE = 0x150, T_BAS = 0x151, T_HAUT = 0x152,
+    T_ESPACE = 0x12C               /* pour tenue() (TOUCHE donne 32 pour l'espace) */
 };
 enum {                             /* couleurs du bureau (RGB565, maquettes/bureau.py) */
     NOIR = 0, BLANC = 0xFFFF, GRIS = 0xCE79, CLAIR = 0xFFFF, SOMBRE = 0x6B6D, FOND = 0x4518, BLEU = 0x29FB,
@@ -73,6 +74,8 @@ struct noyau {
     void (*aller_bureau)(int n);                                   /* 31 */
     int (*fenetres)(int *t, int max);                              /* 32 */
     void (*envoyer)(int f, int n);                                 /* 33 */
+    int (*tenue)(int code);                                        /* 34 : rapport 07 */
+    int (*souris)(int f, int *x, int *y);                          /* 35 */
 };
 #define NOYAU ((struct noyau *)0x1040)
 
@@ -113,6 +116,11 @@ int bureau(void);                  /* bureau affiché, 0 à 3 */
 void aller_bureau(int n);
 int fenetres(int *t, int max);     /* 6 mots par fenêtre : numéro, x, y, largeur, hauteur du cadre, bureau (-1 : tous) */
 void envoyer(int f, int n);        /* n = -1 : sur tous les bureaux */
+/* rapport 07 */
+int tenue(int code);               /* 1 si la touche (0x100 + code HID : T_HAUT, T_GAUCHE, T_ESPACE…) est enfoncée maintenant
+                                   et que la fenêtre active est à l'appelant ; sinon 0 */
+int souris(int f, int *x, int *y); /* le pointeur dans la zone utile de f (il peut être dehors) ; rend les boutons tenus
+                                   (B_GAUCHE, B_DROIT, B_MILIEU) si f est la fenêtre active, sinon 0 */
 int rvb(int r, int v, int b);      /* composantes de 0 à 255 -> RGB565 */
 
 #ifndef IRX_NOYAU

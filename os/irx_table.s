@@ -34,3 +34,5 @@
         .word _n_aller_bureau   ; 31
         .word _n_fenetres       ; 32
         .word _n_envoyer        ; 33
+        .word _n_tenue          ; 34 : rapport 07
+        .word _n_souris         ; 35

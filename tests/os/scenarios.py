@@ -1178,7 +1178,7 @@ def S14_banques(noyau):
         e.ok('ces banques ne sont pas celles du code et des données des places (64 + 16 k, 65 + 16 k)', all(v not in {64 + 16 * k for k in range(16)} | {65 + 16 * k for k in range(16)} for v in tout), str(sorted(tout)))
     ms = e.msgs('INFO')
     v = {x[1]: int(x[2]) for x in ms if len(x) == 3 and x[1] in ('V', 'L', 'H', 'C')}
-    e.ok('version() = 0x0501, ecran_large() = 1280, ecran_haut() = 720', v.get('V') == 0x0501 and v.get('L') == 1280 and v.get('H') == 720, str(v))
+    e.ok('version() >= 0x0501 (0x0501 au contrat 05, 0x0601 au 06, 0x0701 au 07), ecran_large() = 1280, ecran_haut() = 720', (v.get('V') or 0) in (0x0501, 0x0601, 0x0701) and v.get('L') == 1280 and v.get('H') == 720, str(v))
     e.ok('carte() : bit 0 (LINE_V) à 1 avec la carte de l\'étape 10', v.get('C', 0) & 1 == 1, str(v))
     return e
 

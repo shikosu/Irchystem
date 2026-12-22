@@ -49,7 +49,7 @@ void changer(int *de, int *vers) { (void)de; (void)vers; }   /* sur le Mac : pas
 int mien(int f) { return f >= 0 && f < NFEN && fens[f].prise && fens[f].place == courante; }
 
 /* ---- les fonctions de la table (§6) ---- */
-int n_version(void) { return 0x0501; }
+int n_version(void) { return 0x0701; }   /* étape 7 (rapport 07 §2) */
 
 int n_fenetre(char *t, int l, int h) {
     int f;
@@ -225,6 +225,24 @@ void n_envoyer(int f, int n) {
     abime_cadre(w);                /* là où elle est, si on la voit */
     lache_cachees();
     if (active == f && !vue(w)) activer(devant_vue());   /* elle part : la plus en avant de celles qu'on voit */
+}
+
+/* ---- rapport 07 §2 : touches et boutons tenus ---- */
+int n_tenue(int code) {            /* code = 0x100 + code HID (0 à 0x7F) : le bit de TOUCHES (rapport 01) */
+    int c;
+    c = code - 0x100;
+    if (c < 0 || c > 0x7F || active < 0 || !mien(active)) return 0;
+    return TOUCHES[c >> 4] >> (c & 15) & 1;
+}
+
+int n_souris(int f, int *x, int *y) {
+    struct fen *w;
+    if (!mien(f)) return 0;
+    w = fens + f;
+    *x = px - w->x - BORD;
+    *y = py - w->y - BARRE;
+    if (f != active || glisse_f >= 0 || menu_ouvert) return 0;   /* pendant qu'on glisse un cadre ou que le menu est ouvert : rien */
+    return sb & 7;                 /* les boutons relevés à cette image */
 }
 
 void file_pleine(int p) {          /* une fois par file pleine (§8) */

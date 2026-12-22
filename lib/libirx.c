@@ -35,4 +35,6 @@ int bureau(void) { return NOYAU->bureau(); }
 void aller_bureau(int n) { NOYAU->aller_bureau(n); }
 int fenetres(int *t, int max) { return NOYAU->fenetres(t, max); }
 void envoyer(int f, int n) { NOYAU->envoyer(f, n); }
+int tenue(int code) { return NOYAU->tenue(code); }
+int souris(int f, int *x, int *y) { return NOYAU->souris(f, x, y); }
 int rvb(int r, int v, int b) { return (r & 0xF8) << 8 | (v & 0xFC) << 3 | (b >> 3 & 31); }

@@ -14,6 +14,7 @@
 FILE *gjournal;
 int gmots;                         /* mots envoyés à la carte */
 int gtemps_ms;                     /* le temps, avancé par l'essai */
+unsigned TOUCHES[8];               /* la carte des touches tenues (rapport 01), mise par l'essai */
 
 static int glong(int code) {
     switch (code) {

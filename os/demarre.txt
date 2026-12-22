@@ -1,5 +1,6 @@
-# DEMARRE.TXT d'Irchystem (rapport 06 §7, comme la maquette) : un programme par ligne, « Nom=FICHIER.IRX »
+# DEMARRE.TXT d'Irchystem (rapports 06 §7 et 07, comme la maquette) : un programme par ligne, « Nom=FICHIER.IRX »
 Bureaux=BUREAUX.IRX
 Horloge=HORLOGE.IRX
 Terminal=TERMINAL.IRX
 Vague=VAGUE.IRX
+Lune=LUNE.IRX
