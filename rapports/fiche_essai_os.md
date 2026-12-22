@@ -182,11 +182,13 @@ Puis appuie sur S1 (reset de la carte CPU) : Irchystem repart tout seul, comme a
 | 5 : Lune | OK ; taille du module gardée |
 | 6 : Quitter | OK, le moniteur revient |
 | 7 : `vid0` | le bureau et le Terminal marchent ; `cc suivre.c` est raté autrement |
-| 8 : carte graphique v2 | pas encore essayé |
+| 8 : carte graphique v2 (`v2_720.fs`) et v2 avec `LINE_V` (`gfx_v2_lignev_720.fs`) | OK : texte, menus, titres coupés au bord, 3D ; un seul blocage, après un clic sur le fond, débloqué par S1 et pas revu ensuite |
 
 **La panne de `cc`** vient du processeur, pas du compilateur. Le même `CC.IMX` donne le bon `SUIVRE.S` dans l'émulateur. Sur la carte, la faute revient à coup sûr, et toujours au même endroit :
 - **en `vid1`**, 6 constantes de comparaison perdent leur bit 15 (`-1` devient `32767`) ;
 - **en `vid0`**, les deux lignes `ADDI Rd,R0,-1` perdent leur retour à la ligne, puis `AS` se trompe dès la ligne 2.
 
 Après la panne de `vid0`, il a fallu recharger la carte graphique, puis la CPU. En attendant un processeur corrigé, ne pas lancer `cc` ni `as` sur la carte.
+
+**Les limites.** Avec 3 Vagues ouvertes, l'affichage commence à ralentir. Le CPU calcule chaque Vague à chaque image. Au-delà de 6 Vagues, on ne peut plus en ouvrir : les surfaces des fenêtres occupent environ 2 millions de mots de la carte graphique, et une Vague de 520 × 520 en prend environ 290 000. Avec 6 Vagues, ça ralentit, mais tout tourne.
 
