@@ -32,7 +32,7 @@ cd ~/Documents/Irchystem
 - le compilateur `CC.IMX` et l'assembleur `AS.IMX`, avec les fichiers de `lib/` ;
 - `SUIVRE.C`, un exemple à compiler sur la carte.
 
-Ils viennent du commit `cf2a548`, vérifié sur une copie propre : toutes les suites de bancs passent.
+Ils viennent du commit `7024658`, vérifié sur une copie propre : toutes les suites de bancs passent.
 
 Vérifie qu'ils n'ont pas changé :
 
