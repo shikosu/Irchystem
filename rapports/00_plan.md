@@ -156,27 +156,31 @@ Un assembleur `as` maison est écrit de la même façon. Les routines critiques 
 | 5 | Noyau, fenêtres, événements, chargement des programmes | ≈ 1 h | essayer le bureau | on déplace, empile et ferme des fenêtres à la souris |
 | 6 | Applications : Terminal, Horloge, Vague, Bureaux ; démarrage automatique | ≈ 45 min | essayer | l'écran ressemble à la maquette |
 | 7 | Bibliothèque 3D en C, et Lune | ≈ 30 min | jouer | un nouvel objet 3D s'ajoute en quelques lignes de C |
+| 8 | Terminal complet : commandes, shell, éditeur, sous-dossiers (ajoutée le 22/12, rapport 08) | — | passer la fiche de la phase 4 | sur l'IM-1, on range ses fichiers dans des dossiers, on écrit un programme C avec `edit`, on le compile, on le lance depuis le Terminal et il y écrit avec `printf` ; un script `sh` refait tout cela |
 
-**Total : 5 à 8 h de mon côté**, tests compris. La date dépend donc surtout de tes essais : huit étapes en moins de deux semaines, c'est environ une tous les un à deux jours. Le vrai risque est une panne visible seulement sur les cartes, comme le parasite sur `RST_N` du 21 décembre.
+**Total : 5 à 8 h de mon côté** pour les étapes 0 à 7 (l'étape 8 est venue après cette estimation), tests compris. La date dépend donc surtout de tes essais : huit étapes en moins de deux semaines, c'est environ une tous les un à deux jours. Le vrai risque est une panne visible seulement sur les cartes, comme le parasite sur `RST_N` du 21 décembre.
 
 **Si le temps manque, on coupe dans cet ordre :** Lune, Bureaux, H3.
 
-### 6 bis. Où en est chaque étape (22/12/2026, 09 h 30)
+### 6 bis. Où en est chaque étape (23/12/2026)
+
+« Quatre cartes » : les quatre cartes graphiques de l'émulateur (9, 10, v2, v2 avec `LINE_V`). Les nombres de bancs sont ceux de la dernière régression S89 (23/12, rapport 08, §12).
 
 | # | État | Rapport |
 |---|---|---|
 | 0 | fait | — |
-| 1 | **la souris marche sur la carte** (programme `SOURIS.IMX` lancé depuis la microSD) ; il reste quelques points de la fiche d'essai, et le port série de la carte CPU ne répond plus | [01](01_souris_et_touches.md) |
+| 1 | **la souris marche sur la carte** : `SOURIS.IMX` depuis la microSD, puis le bureau d'Irchystem depuis le 22/12. Au 22/12, il restait quelques points de la fiche d'essai, et le port série de la carte CPU ne répondait plus | [01](01_souris_et_touches.md) |
 | 2 | fait | — |
-| 3 | fait dans l'émulateur : `CC.IMX` se recompile à l'identique ; sur la carte, `cc suivre.c` passe depuis la livraison 3 du CPU (23/12) | [02](02_compilateur.md) |
-| 4 | H3 (`LINE_V`, code `0x1F`) : fait dans l'émulateur et en Verilog, bitstreams et fiche d'essai prêts (`build/irchystem/fiche_gfx_lignev.md` dans IM-1-irchystem). H2 et H4 : nouveau cœur avec caches et ISA v1.2 fait en Verilog ; suite complète d'IM-1 255/255 avec le nouveau cœur comme avec l'ancien ; bitstreams `cpu_rapide_vid0/vid1.fs` et fiche d'essai prêts (`build/irchystem/fiche_cpu_rapide.md`). Livraison 3 essayée sur la carte le 23/12, en `vid1` puis en `vid0` : `PAIRA`, `PAIRES` et `cc suivre.c` passent ; **`vid0` est le fichier par défaut** depuis (choix de Téo), `vid1` le secours. En cours : `LINE_V` porté sur la carte refaite, pour mesurer s'il y tient | [03](03_processeur.md), [04](04_lignes_3d.md) |
-| 5 | fait dans l'émulateur (contrat v0.6) : fenêtres, menus, événements, chargement des programmes, souris relue à chaque passage de main, calcul et dessin en même temps, repli 3D en assembleur ; 232 bancs sur 232 | [05](05_noyau_et_fenetres.md) |
-| 6 | fait dans l'émulateur (contrat v0.3) : Terminal, Horloge, Vague, Bureaux, `cc` sur la carte, démarrage automatique dans le moniteur ; 199 bancs sur 199 | [06](06_applications.md) |
-| 7 | fait dans l'émulateur (contrat v0.4) : bibliothèque 3D et Lune, au temps réel ; 327 bancs sur 327. Lune et Vague ensemble : 45 images/s avec `LINE_V`, 23,6 sans | [07](07_3d_et_lune.md) |
+| 3 | fait : `CC.IMX` se recompile à l'identique dans l'émulateur ; sur la carte, `cc suivre.c` passe depuis la livraison 3 du CPU (23/12) | [02](02_compilateur.md) |
+| 4 | **fait, essayé sur la carte.** H3 (`LINE_V`, code `0x1F`) : essayé le 22/12 sur l'ancienne carte graphique, puis reporté sur la v2 ; `gfx_v2_lignev_720.fs` est la carte d'Irchystem depuis le 22/12 (choix de Téo). H2 et H4 : nouveau cœur avec caches et ISA v1.2 ; suite complète d'IM-1 257/257 avec le correctif 3 ; `CODESDR` (code en SDRAM) OK sur la carte le 22/12. Livraison 3 essayée le 23/12, en `vid1` puis en `vid0` : `PAIRA`, `PAIRES` et `cc suivre.c` passent ; **`vid0` est le fichier par défaut** depuis (choix de Téo), `vid1` le secours | [03](03_processeur.md), [04](04_lignes_3d.md) |
+| 5 | fait (contrat v0.9) : fenêtres, menus, événements, chargement des programmes, souris relue à chaque passage de main, calcul et dessin en même temps, repli 3D en assembleur, carte v2 (texte par `GLYPH`), seuil de 3 px du glisser. Bancs : `tests/os` 420/420 (cartes 9 et 10) et 429/429 (v2, v2 avec `LINE_V`), `tests/noyau` sans échec, sur les quatre cartes. Sur la carte : bureau, fenêtres, menus et Quitter OK (22/12) ; seuil de 3 px OK (23/12) | [05](05_noyau_et_fenetres.md) |
+| 6 | fait (contrat v0.3) : Terminal, Horloge, Vague, Bureaux, `cc` sur la carte, démarrage automatique dans le moniteur. Bancs : `tests/apps` 210/210 sur les quatre cartes. Sur la carte : Terminal et Vague (jusqu'à 6 ouvertes) le 22/12 ; `cc suivre.c` passe depuis le 23/12. Démarrage automatique (fiche CPU, §5) : résultat pas encore renvoyé | [06](06_applications.md) |
+| 7 | fait (contrat v0.4) : bibliothèque 3D et Lune, au temps réel. Bancs : `tests/3d` 327/327 avec `LINE_V` (cartes 10 et v2 avec `LINE_V`), 268/268 sans (9 et v2). Dans l'émulateur, Lune et Vague ensemble : 45 images/s avec `LINE_V`, 23,6 sans. Sur la carte : 3D et Lune OK (22/12) ; chutes de Lune pas encore chronométrées | [07](07_3d_et_lune.md) |
+| 8 | **fait dans l'émulateur** (choix T1 à T22 de Téo) : Terminal complet (shell, redirections, scripts `sh`, programmes attachés), éditeur `EDIT.IRX` (F5 compile), sous-dossiers et chemins partout, 19 commandes en programmes dans `/BIN`, « abandonner » une écriture ratée (T22). Bancs : S80 et S81 390/390, S87 390/390, S88 590/590 sur les quatre cartes ; S82 à S86 611/611 (cartes 10 et v2 avec `LINE_V` ; 4/4 sur les deux autres, qui n'ont que S85c). Sur la carte : `cc suivre.c` passe (23/12) ; la fiche de la phase 4 reste à passer | [08](08_terminal.md) |
 
-La carte graphique est refaite en parallèle dans `~/Documents/IM-1-gfx` (son rapport 17). L'OS s'y adaptera à la fin. Seul `os/gpu.c` parle à la carte. Les codes réservés par la refonte sont évités dès maintenant ; ils ont changé depuis son rapport 17 (0x0A et 0x0B servent maintenant au texte), et c'est son .md de fin qui fera foi. La veille est dans [suivi_carte_graphique.md](suivi_carte_graphique.md).
+La carte graphique refaite dans `~/Documents/IM-1-gfx` est finie depuis le 22/12 (son rapport 18 : `GFX_CAPS` = 2, texte par `SET_TEXT` et `GLYPH`). L'OS s'y est adapté (contrat 05 v0.8, §10) : `carte()` dit si la v2 est branchée, et le noyau marche sur l'ancienne carte comme sur la nouvelle. Seul `os/gpu.c` parle à la carte. `LINE_V` a été reporté sur la v2 dans IM-1-irchystem (hors git, à la demande de Téo), et c'est cette carte qu'Irchystem vise. Le journal de la refonte est dans [suivi_carte_graphique.md](suivi_carte_graphique.md).
 
-**À essayer sur les cartes**, dans l'ordre : la fiche du CPU, celle de la carte graphique, puis [fiche_essai_os.md](fiche_essai_os.md). **À valider** : les choix faits sans toi, avec leur pour et leur contre, dans [choix_pour_contre.md](choix_pour_contre.md).
+**À essayer sur les cartes** : il reste [fiche_essai_phase4.md](fiche_essai_phase4.md) (sous-dossiers, `edit`, `/BIN`, scripts, carte pleine), avec `cpu_rapide_vid0.fs` et `gfx_v2_lignev_720.fs`. Les fiches du CPU, de la carte graphique et de l'OS sont faites (22 et 23/12). **À valider** : les choix faits sans toi, avec leur pour et leur contre, dans [choix_pour_contre.md](choix_pour_contre.md).
 
 ---
 
