@@ -85,3 +85,14 @@ Note le temps de chargement de `FEMME.IMA` si tu peux : la vraie microSD peut ê
 
 - §1, §2, §3, §4 : OK ou non, et les lignes de bilan (`… en retard, … coupure(s) du son`).
 - Le nom des fichiers essayés, et si une vidéo est allée jusqu'au bout.
+
+## Résultats du 23/12 (d'après les messages de Téo)
+
+| Partie | Résultat |
+|---|---|
+| A (§1 à §3) : plein écran | « tous les tests ont l'air bons » |
+| B (§4) : fenêtre « Médias » | chaque ligne du tableau est bonne |
+| Chargement de `FEMME.IMA` en fenêtre | « presque instantané » (2 s dans l'émulateur) ; pas chronométré |
+| Vidéo jusqu'au bout, avec le son | bon, pas de souci |
+
+Les noms des vidéos et les lignes de bilan n'ont pas été notés.

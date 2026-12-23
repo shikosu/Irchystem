@@ -1,6 +1,6 @@
 # Irchystem — Rapport 09 : les GIF et les vidéos (`GIF`, `PLAY`, `FILM`), puis un GIF en fenêtre
 
-> Contrat de l'étape 9. Statut : **v1.1 — 23/12/2026. Choix M1 à M7 tranchés par Téo (§7). Partie A (plein écran, §8) et partie B (fenêtre « Médias » et GIF en fenêtre, §9) codées et essayées dans l'émulateur. Après la partie A, Téo a écrit que les tests ont l'air bons, sans détail par essai. La partie B attend son essai sur la carte (`fiche_essai_medias.md` §4).** (v0.1, le même jour : la proposition et le prototype du §3.)
+> Contrat de l'étape 9. Statut : **v1.1 — 23/12/2026. Choix M1 à M7 tranchés par Téo (§7). Partie A (plein écran, §8) et partie B (fenêtre « Médias » et GIF en fenêtre, §9) codées, essayées dans l'émulateur, puis sur la carte par Téo : les deux sont bonnes (résultats en bas de `fiche_essai_medias.md`).** (v0.1, le même jour : la proposition et le prototype du §3.)
 > Fini quand : sur l'IM-1, `gif femme.ima` et `play jami.imv` se lancent depuis le Terminal, jouent en plein écran avec le son, et le bureau revient tel qu'il était ; un GIF court se joue aussi dans une fenêtre.
 > S'appuie sur les rapports 05, 06 (§2, `outil()`) et 08.
 
