@@ -203,11 +203,11 @@ Puis appuie sur S1 (reset de la carte CPU) : Irchystem repart tout seul, comme a
 
 Après la panne de `vid0`, il a fallu recharger la carte graphique, puis la CPU.
 
-**Réparé par la livraison 3 (23/12).** Le défaut a été trouvé grâce à `PAIRA`. Un `SWX` dans la RAM interne ne s'écrivait pas du tout quand le port de la BSRAM passait d'une lecture dans la moitié haute (la pile) à une écriture dans la moitié basse, au même front. Chaque écriture part maintenant un front plus tard (rapport 03, §1). En simulation du Verilog, `cc suivre.c` et `as suivre.s` donnent le bon résultat (« 242 mots, 0 de variables »), en `vid1` comme en `vid0`, et aucune écriture ne part plus pendant que l'adresse change. Sur la carte, c'est confirmé en `vid1` le 23/12 (résultats plus bas) ; `vid0` reste à essayer.
+**Réparé par la livraison 3 (23/12).** Le défaut a été trouvé grâce à `PAIRA`. Un `SWX` dans la RAM interne ne s'écrivait pas du tout quand le port de la BSRAM passait d'une lecture dans la moitié haute (la pile) à une écriture dans la moitié basse, au même front. Chaque écriture part maintenant un front plus tard (rapport 03, §1). En simulation du Verilog, `cc suivre.c` et `as suivre.s` donnent le bon résultat (« 242 mots, 0 de variables »), en `vid1` comme en `vid0`, et aucune écriture ne part plus pendant que l'adresse change. Sur la carte, c'est confirmé le 23/12, en `vid1` comme en `vid0` (résultats plus bas).
 
 **Les limites.** Avec 3 Vagues ouvertes, l'affichage commence à ralentir. Le CPU calcule chaque Vague à chaque image. Au-delà de 6 Vagues, on ne peut plus en ouvrir : les surfaces des fenêtres occupent environ 2 millions de mots de la carte graphique, et une Vague de 520 × 520 en prend environ 290 000. Avec 6 Vagues, ça ralentit, mais tout tourne.
 
-## Résultats du 23/12 (livraison 3 : `cpu_rapide_vid1.fs` `50bfac1a`, `gfx_v2_lignev_720.fs`)
+## Résultats du 23/12 (livraison 3 : `cpu_rapide_vid1.fs` `50bfac1a`, puis `cpu_rapide_vid0.fs` `f4e91eae` ; `gfx_v2_lignev_720.fs`)
 
 Le noyau du seuil de 3 px (`IRCHYS.IMX`, sha256 `de767046…`, commit `dda6747`) a été copié sur la microSD. Son empreinte a été relue sur la carte : elle est juste.
 
@@ -218,6 +218,6 @@ Le noyau du seuil de 3 px (`IRCHYS.IMX`, sha256 `de767046…`, commit `dda6747`)
 | Le reste de la fiche | « tout a l'air de marcher », d'après Téo, sans détail section par section |
 | 2 : seuil de 3 px, point par point | OK : la souris bougée après le lâcher ne déplace pas la fenêtre ; 1 ou 2 px tirés non plus ; le glisser normal, même rapide, marche |
 | 5 : chutes de Lune chronométrées | pas mesurées |
-| 7 : `vid0` | pas encore essayé avec la livraison 3 |
+| 7 : `vid0` (livraison 3) | `PAIRA` et `PAIRES` OK ; **`cc suivre.c` passe** (raté autrement le 22/12) ; `SDRAMTST` : durée 0x2207 ms, soit 8 711 ms |
 
-La panne de `cc` du 22/12 est donc réparée en `vid1` par la livraison 3.
+La panne de `cc` du 22/12 est donc réparée par la livraison 3, en `vid1` comme en `vid0`. Pour `SDRAMTST`, on n'a pas de durée de référence (ni en `vid1`, ni avec l'ancien cœur). Le chiffre reste plausible : les deux passages font 16,8 millions d'accès à la SDRAM (8 Mo écrits puis relus, deux fois), soit environ 520 ns par accès, une douzaine de cycles à 25,2 MHz, boucle comprise.
