@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scenarios10.py : les bancs S95 (Page haut), S96 (Tab), S97 (jokers : ls, cat, cp, mv, wc, grep) et S98 (rm qui demande) du rapport 10 (rapports/10_terminal_confortable.md).
+"""scenarios10.py : les bancs S95 (Page haut), S96 (Tab), S97 (jokers : ls, cat, cp, mv, wc, grep) et S98 (rm, cp et mv qui demandent) du rapport 10 (rapports/10_terminal_confortable.md).
 
     python3 scenarios10.py [--noyau IRCHYS.IMX] [--apps DIR] [S95 | S98a ...]
 
@@ -329,7 +329,73 @@ def S98b_rm_script(noyau):
     return e
 
 
-SCENARIOS = [S95a_page_haut, S95b_anneau, S96a_tab, S96b_tab_bord, S97a_ls_cat, S97b_cp_mv_wc_grep, S98a_rm, S98b_rm_script]
+def S98c_cp_mv(noyau):
+    """S98 : cp et mv avec un joker demandent avant de remplacer : le compte juste, o, n, Entrée, Ctrl+D, -f, script, & ; pas de question s'il n'y a rien à remplacer."""
+    src = [('f', 'V%d.C' % i, b'neuf %d\n' % i) for i in range(6)]
+    e = E10('S98c', noyau, fichiers=src + [('d', 'SAUVE'), ('d', 'SAUVE/V5.C'), ('d', 'VIDE')] + [('f', 'SAUVE/V%d.C' % i, b'vieux') for i in range(3)] +
+            [('f', 'W1.S', b'w1'), ('f', 'W2.S', b'w2'), ('f', 'SAUVE/W1.S', b'vieux'), ('f', 'SEUL.DAT', b'1'), ('f', 'SAUVE/SEUL.DAT', b'vieux'),
+             ('f', 'UN.TXT', b'cp -f w1.s sauve\ncp w*.s sauve\necho fini\n')])
+    e.boot_t()
+
+    def lit(d=''):
+        return {n: e.fichier(d + n) for n in e.noms(d.rstrip('/')) if n[0] in 'VWS' and '.' in n and n != 'V5.C'}
+
+    def demande(cmd, rep):
+        e.efface()
+        e.taper_t(cmd)
+        e.entree_t()
+        e.banc.images(60)
+        q = [x for x in e.ecran() if x][-1]
+        if rep is None:
+            e.ctrl_d()
+        else:
+            e.taper_t(rep)
+            e.entree_t()
+        r = e.attendre_invite(900, cmd)
+        return q, r.sortie, e.code()
+    a0, s0 = lit(), lit('SAUVE/')
+    for cmd, fait in (('cp', 'copi\xe9'), ('mv', 'd\xe9plac\xe9')):
+        for rep in ('n', '', None):
+            q, s, c = demande(cmd + ' v?.c sauve', rep)
+            e.egal('%s, réponse %r : 3 fichiers (ni les neufs, ni le dossier V5.C), rien ne change, code 1' % (cmd, rep), (q, s[-1:], c, lit(), lit('SAUVE/')),
+                   ('remplacer 3 fichiers ? o/n', ["rien n'est " + fait], 1, a0, s0))
+    e.essai('cp vers un dossier vide : pas de question', 'cp w*.s vide', [], code=0)
+    e.egal('les copies y sont', lit('VIDE/'), {'W1.S': b'w1', 'W2.S': b'w2'})
+    r = e.cmd('mv w*.s .')
+    e.ok('mv w*.s . (sur eux-mêmes) : pas de question, rien de perdu', r.ok and not any('remplacer' in x for x in r.sortie) and lit() == a0, str(r.sortie))
+    r = e.cmd('cp w*.s /')
+    e.ok('cp w*.s / (sur eux-mêmes) : pas de question', r.ok and not any('remplacer' in x for x in r.sortie) and lit() == a0, str(r.sortie))
+    e.essai('cp sans joker : pas de question (choix T13)', 'cp seul.dat sauve', [], code=0)
+    e.egal('SEUL.DAT est remplacé', e.fichier('SAUVE/SEUL.DAT'), b'1')
+    q, s, c = demande('cp w*.s sauve', 'n')
+    e.egal('un seul fichier : au singulier', (q, c), ('remplacer 1 fichier ? o/n', 1))
+    e.cmd('cp w*.s sauve &')
+    e.banc.images(60)
+    e.egal('avec & : personne ne peut répondre, rien n\'est copié', (e.fichier('SAUVE/W1.S'), 'W2.S' in e.noms('SAUVE')), (b'vieux', False))
+    e.efface()
+    e.taper_t('sh un.txt')
+    e.entree_t()
+    e.banc.images(80)
+    e.taper_t('n')
+    e.entree_t()
+    r = e.attendre_invite(200, 'sh un.txt')
+    e.egal('dans un script : -f ne demande rien, « n » arrête le script', (r.sortie, e.fichier('SAUVE/W1.S')),
+           (['remplacer 1 fichier ? o/n n', "rien n'est copi\xe9", 'sh : UN.TXT ligne 2 : arr\xeat (code 1)'], b'w1'))
+    q, s, c = demande('cp v?.c sauve', 'o')
+    e.egal('cp, « o » : tous copiés ; V5.C, dossier là-bas, donne une erreur', (q, c, [e.fichier('SAUVE/V%d.C' % i) for i in range(5)], lit()),
+           ('remplacer 3 fichiers ? o/n', 1, [b'neuf %d\n' % i for i in range(5)], a0))
+    e.essai('rm v5.c', 'rm v5.c', [], code=0)
+    q, s, c = demande('mv v?.c sauve', 'O')
+    e.egal('mv, « O » : les cinq sont partis', (q, c, [n for n in e.noms() if n[0] == 'V' and n.endswith('.C')], [e.fichier('SAUVE/V%d.C' % i) for i in range(5)]),
+           ('remplacer 5 fichiers ? o/n', 0, [], [b'neuf %d\n' % i for i in range(5)]))
+    e.essai('mv -f w*.s sauve : sans question', 'mv -f w*.s sauve', [], code=0)
+    e.egal('W1 et W2 sont dans SAUVE seulement', ([n for n in e.noms() if n[0] == 'W'], e.fichier('SAUVE/W1.S'), e.fichier('SAUVE/W2.S')), ([], b'w1', b'w2'))
+    e.essai('cp -x : option inconnue', 'cp -x a b', ['cp : option inconnue -x'], code=2)
+    e.essai('mv -f a : il manque un argument', 'mv -f a', ['mv : il manque un argument'], code=2)
+    return e
+
+
+SCENARIOS = [S95a_page_haut, S95b_anneau, S96a_tab, S96b_tab_bord, S97a_ls_cat, S97b_cp_mv_wc_grep, S98a_rm, S98b_rm_script, S98c_cp_mv]
 
 
 def main():

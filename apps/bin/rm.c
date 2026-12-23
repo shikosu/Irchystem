@@ -2,6 +2,7 @@
    rm [-f] FICHIER... : dès qu'un nom a un joker, elle compte les fichiers et demande « effacer 12 fichiers ? o/n » (choix de Téo, 23/12) ; -f
    s'en passe. Toute réponse qui ne commence pas par « o » : rien n'est effacé, code 1. Lancée avec « & », elle n'a pas d'entrée : c'est non. */
 #include "term/texte.h"
+#include "term/demande.c"
 
 int rm_un(char *nom) {
     int r;
@@ -27,19 +28,7 @@ int c_rm(int n, char **a) {
         jk_debut(a[k], 1);
         while (jk_suivant(d) > 0) { nb++; jk = 1; }
     }
-    if (jk) {
-        ecrit("effacer ");
-        ecrit_n(nb, 0);
-        ecrit(nb > 1 ? " fichiers ? o/n " : " fichier ? o/n ");
-        tx_vide();
-        k = getchar();
-        for (r = k; r >= 0 && r != '\n'; r = getchar()) ;
-        if (k != 'o' && k != 'O') {
-            if (k < 0) ecrit("\n");
-            ecrit("rien n'est effac\xE9\n");
-            return 1;
-        }
-    }
+    if (jk && !demande("effacer ", nb, "effac\xE9")) return 1;
     for (r = 0; i < n; i++) {
         k = pour_tous(a[i], rm_un);
         if (k == 130) return fx_stop(a[0]);

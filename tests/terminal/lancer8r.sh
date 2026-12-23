@@ -11,7 +11,7 @@
 #     tests/terminal/lancer8e.sh      S87 (l'éditeur)
 #     tests/terminal/lancer8d.sh      S88 (les sous-dossiers, /BIN, la carte pleine)
 #     tests/terminal/scenarios9.py    S90 à S94 (gif, play, run, Médias ; il lui faut les médias de Téo et GIF, PLAY, FILM.IMX : voir son en-tête)
-#     tests/terminal/scenarios10.py   S95 à S98 (Page haut, Tab, jokers, rm)
+#     tests/terminal/scenarios10.py   S95 à S98 (Page haut, Tab, jokers, rm, cp et mv qui demandent)
 #   puis un tableau : « 0 » = la suite passe. Les journaux de chaque suite : $LOGS (défaut : tests/terminal/sortie/regression/<carte>/).
 #   Code de retour : 0 si toutes les suites passent.
 # À lancer dans une COPIE de l'arbre (jamais dans le dépôt lui-même), après « sh os/faire.sh » (et « sh outils/faire.sh » pour build/im1k) :

@@ -20,15 +20,18 @@ rm [-f] FICHIER...
   effacer, toute autre réponse n'efface rien (code 1).
   -f : sans demander (dans un script, par exemple).
 @cp
-cp SOURCE DEST
+cp [-f] SOURCE DEST
   Copie un fichier, octet pour octet. DEST est un dossier (la copie y
   garde son nom) ou le nom de la copie. Si DEST existe, il est remplacé.
-  Avec un joker (cp *.C SAUVE) : DEST est un dossier.
+  Avec un joker (cp *.C SAUVE) : DEST est un dossier. S'il y a des
+  fichiers à remplacer, cp les compte et demande avant : o pour tout
+  copier, toute autre réponse ne copie rien (code 1). -f : sans demander.
 @mv
-mv SOURCE DEST
+mv [-f] SOURCE DEST
   Déplace ou renomme un fichier ou un dossier, sans le recopier. DEST est
   un dossier (SOURCE y va) ou le nouveau nom. Un fichier DEST est
-  remplacé. Avec un joker (mv *.C SAUVE) : DEST est un dossier.
+  remplacé. Avec un joker (mv *.C SAUVE) : DEST est un dossier, et mv
+  demande avant de remplacer, comme cp. -f : sans demander.
 @wc
 wc FICHIER...
   Pour chaque fichier : lignes, mots et octets, puis son nom. Avec plus

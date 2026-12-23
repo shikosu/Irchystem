@@ -1,8 +1,10 @@
 /* mv.c : MV.IRX, la commande mv du Terminal (rapport 08 §4.1) sortie en programme texte (décision du coordinateur, 22/12).
-   mv SOURCE DEST : renommer() (n° 51) : fichiers et dossiers, sans rien recopier. DEST est un dossier qui existe (SOURCE y va, sous son nom) ou
+   mv [-f] SOURCE DEST : renommer() (n° 51) : fichiers et dossiers, sans rien recopier. DEST est un dossier qui existe (SOURCE y va, sous son nom) ou
    le nouveau nom. Un fichier DEST qui existe est remplacé (choix T13) : on le supprime, puis on recommence. Rien n'est écrit si tout va bien.
-   SOURCE avec un joker (rapport 10 §3) : DEST doit être un dossier ; les dossiers ne bougent pas. */
+   SOURCE avec un joker (rapport 10 §3) : DEST doit être un dossier ; les dossiers ne bougent pas. S'il y a des fichiers à
+   remplacer, elle les compte et demande avant, comme cp (choix N7 de Téo) ; -f s'en passe. */
 #include "term/texte.h"
+#include "term/remplace.c"
 
 char *mv_d;                        /* DEST */
 
@@ -29,14 +31,21 @@ int mv_un(char *src) {
 }
 
 int c_mv(int n, char **a) {
-    int r, t[3];
-    if (n != 3) return fx_arg(a[0], n < 3 ? 0 : 1);
-    mv_d = a[2];
-    if (joker(a[1]) && ((r = fichier_op(4, mv_d, t)) || !(t[2] & 0x10))) {     /* plusieurs fichiers : DEST doit être un dossier */
-        faute(mv_d, r == -1 ? -12 : r ? r : -3);
-        return 1;
+    int i, r, dr, t[3];
+    i = option(a, n, "f", &dr);
+    if (i < 0) return 2;
+    if (n - i != 2) return fx_arg(a[0], n - i < 2 ? 0 : 1);
+    mv_d = a[i + 1];
+    if (joker(a[i])) {
+        r = fichier_op(4, mv_d, t);
+        if (r || !(t[2] & 0x10)) {     /* plusieurs fichiers : DEST doit être un dossier */
+            faute(mv_d, r == -1 ? -12 : r ? r : -3);
+            return 1;
+        }
+        r = dr ? 1 : remplace(a[i], mv_d, "d\xE9plac\xE9");
+        if (r != 1) return r ? fx_stop(a[0]) : 1;
     }
-    r = pour_tous(a[1], mv_un);
+    r = pour_tous(a[i], mv_un);
     return r == 130 ? fx_stop(a[0]) : r;
 }
 

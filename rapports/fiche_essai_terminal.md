@@ -37,7 +37,7 @@ La police du noyau a changé de place en mémoire : c'est ici qu'un défaut se v
 2. `hexd` puis Tab. **Attendu** : `hexdump `
 3. `c` puis Tab. **Attendu** : la liste des commandes en c, puis ta ligne.
 
-## 4. Les jokers et `rm`
+## 4. Les jokers, `rm` et `cp`
 
 Dans un dossier neuf, pour ne rien risquer :
 
@@ -55,13 +55,22 @@ rm a*
 1. **Attendu** : `ls` montre `A1.TXT` et `A2.TXT` ; `cat` écrit un, deux, trois.
 2. `rm` demande `effacer 2 fichiers ? o/n`. Réponds `n`, puis `ls` : les trois fichiers sont là.
 3. Refais `rm a*` et réponds `o`. **Attendu** : il ne reste que `B.TXT`.
-4. Pour finir : `rm b.txt`, `cd ..`, `rmdir essai`.
+4. `cp` et `mv` demandent avant de remplacer. Tape :
+
+```
+mkdir sauve
+cp *.txt sauve
+cp *.txt sauve
+```
+
+   **Attendu** : la première copie ne demande rien ; la seconde demande `remplacer 1 fichier ? o/n`. Réponds `n` : `rien n'est copié`. Puis `cp -f *.txt sauve` ne demande rien.
+5. Pour finir : `rm sauve/b.txt`, `rmdir sauve`, `rm b.txt`, `cd ..`, `rmdir essai`.
 
 ## 5. À me renvoyer
 
 ```
 1) bureau :        2) mem, pile du noyau :
 3) Page haut :     4) Tab :
-5) jokers et rm :  6) quelque chose de lent ou de bizarre :
-7) choix N1 à N9 du rapport 10 (surtout N7) :
+5) jokers, rm, cp :  6) quelque chose de lent ou de bizarre :
+7) choix N1 à N9 du rapport 10 (N7 est fait) :
 ```

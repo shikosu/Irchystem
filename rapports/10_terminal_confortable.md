@@ -1,12 +1,13 @@
 # Rapport 10 : le Terminal confortable, et de la place dans le noyau
 
-> Statut : **v1.0 — 23/12/2026, fait dans l'émulateur.** À essayer sur la carte : [fiche_essai_terminal.md](fiche_essai_terminal.md). À valider par Téo : les choix N1 à N9 (§5).
+> Statut : **v1.1 — 23/12/2026 (1.1 : `cp` et `mv` demandent avant de remplacer), fait dans l'émulateur.** À essayer sur la carte : [fiche_essai_terminal.md](fiche_essai_terminal.md). À valider par Téo : les choix N1 à N9 (§5).
 
 ## 0. Ce que Téo a décidé le 23/12
 
 - D'abord libérer environ 2 000 mots dans le noyau, sans rien changer à l'écran.
 - Puis un Terminal plus confortable : revenir en arrière dans le texte (Page haut), finir un nom avec Tab, les jokers `*` et `?`. Pas de changement dans la façon dont les programmes parlent au noyau : `version()` reste 0x0902.
 - `rm` avec un joker demande avant d'effacer. `rm -f` s'en passe (pour les scripts).
+- Ensuite, à la relecture du choix N7 : `cp` et `mv` avec un joker demandent aussi avant de remplacer.
 - Pour les choix imprévus : prendre le plus prudent, et le noter ici.
 
 ## 1. Page haut, Page bas
@@ -51,13 +52,16 @@ Le dernier mot tapé est complété :
 |---|---|
 | `ls` | tous les noms qui répondent, dossiers compris |
 | `cat`, `wc`, `grep` | chaque fichier ; `grep` met `NOM:` devant ; son MOTIF n'est jamais un joker |
-| `cp`, `mv` | SOURCE seulement ; DEST doit être un dossier qui existe |
+| `cp`, `mv` | SOURCE seulement ; DEST doit être un dossier qui existe. S'il y a des fichiers à remplacer : `remplacer 3 fichiers ? o/n` ; `o` ou `O` fait tout, toute autre réponse ne fait rien et rend 1 |
 | `rm` | compte, puis demande `effacer 12 fichiers ? o/n` ; `o` ou `O` efface, toute autre réponse n'efface rien et rend 1 |
 
 - Rien ne répond : `Z* : fichier introuvable`, code 1. Le dossier n'existe pas : `dossier introuvable`.
 - À part `ls`, aucune commande ne prend les dossiers.
 - **C'est la commande qui cherche les fichiers, pas le shell.** Un programme ne reçoit que 63 caractères d'arguments : le shell ne pourrait pas lui donner 40 noms. `apps/term/joker.c` sert au Terminal et aux programmes de `/BIN`.
-- `rm` lancé avec `&` n'a pas d'entrée : avec un joker, il n'efface rien.
+- `rm -f`, `cp -f` et `mv -f` ne demandent rien.
+- `cp` et `mv` ne posent pas de question s'il n'y a rien à remplacer, ni sans joker (choix T13). Un dossier du même nom et un fichier copié sur lui-même ne sont pas comptés.
+- Lancées avec `&`, ces commandes n'ont pas d'entrée : là où elles demanderaient, elles ne font rien.
+- Avec `>`, la question part dans le fichier et ne se voit pas : utiliser `-f`.
 
 ## 4. La place
 
@@ -83,11 +87,11 @@ Le dernier mot tapé est complété :
 | N4 | Tab complète en minuscules | comme on tape d'habitude | l'écran montre `alpha.txt` pour `ALPHA.TXT` | une ligne |
 | N5 | `cp A B C DOSSIER` (plusieurs noms écrits) reste refusé : « trop d'arguments » | aucun risque de se tromper de destination | il faut un joker ou plusieurs `cp` | une dizaine de lignes par commande |
 | N6 | les jokers ne prennent pas les dossiers, sauf `ls` | `rm *` et `mv *` ne touchent jamais un dossier | un dossier se déplace par son nom | facile |
-| N7 | `cp` et `mv` avec un joker remplacent sans demander un fichier qui existe | comme sans joker (choix T13) | on peut écraser plusieurs fichiers d'un coup | reprendre la question de `rm` |
+| N7 | **changé par Téo le 23/12** : `cp` et `mv` avec un joker demandent avant de remplacer, comme `rm` ; `-f` s'en passe | on n'écrase plus plusieurs fichiers par erreur | une question de plus ; c'est tout ou rien, pas fichier par fichier | — |
 | N8 | `head`, `tail`, `hexdump`, `cc` et `edit` ne prennent pas les jokers | ils n'acceptent qu'un fichier | message « introuvable » | — |
 | N9 | `rm` et `aide` sont lus sur la microSD | de la place dans le Terminal | ils ne marchent plus si `/BIN` manque ; avec `>`, les erreurs de `rm` vont dans le fichier | — |
 
-Mon conseil : tout garder. N7 est celui qui mérite ton avis, car c'est le seul qui peut faire perdre des fichiers.
+Mon conseil : tout garder.
 
 ## 6. Vérifications
 
@@ -98,7 +102,7 @@ Mon conseil : tout garder. N7 est celui qui mérite ton avis, car c'est le seul 
 | S95 | chaque page exacte, retour au pixel près, anneau plein, programme attaché, script |
 | S96 | Tab : fichiers, dossiers, commandes, chemins, liste, ligne pleine, ligne vide |
 | S97 | jokers de `ls`, `cat`, `cp`, `mv`, `wc`, `grep` ; 30 fichiers déplacés sans en oublier |
-| S98 | `rm` : question, `o`, `n`, Entrée, Ctrl+D, `-f`, script, `&` |
+| S98 | `rm`, `cp` et `mv` : question, `o`, `n`, Entrée, Ctrl+D, `-f`, script, `&` ; le compte des fichiers à remplacer |
 
 Contrôles négatifs : une version sabotée doit faire échouer son banc.
 
@@ -109,8 +113,11 @@ Contrôles négatifs : une version sabotée doit faire échouer son banc.
 | `mv` ne regarde pas si le fichier est encore là | S97b échoue (`mv` ne finit pas) |
 | `rm` compte aussi les dossiers | S98a échoue ; un premier essai passait, le cas `rm jeux/*` a été ajouté pour cela |
 | `rm` ne recule pas dans la liste après un effacement | **S98 passe quand même** : `lister()` garde un curseur. Le recul sert quand un autre programme lui fait perdre ce curseur ; aucun banc ne le montre |
+| `cp *.C .` compte les fichiers copiés sur eux-mêmes | S98c échoue |
+| un dossier du même nom est compté comme un fichier à remplacer | S98c échoue |
 
 **Régression du 23/12**, sur les quatre cartes émulées (9, 10, v2, v2 avec `LINE_V`) : 41 suites, toutes passent. S95 à S98 : 116/116 sur chaque carte.
 
 - Au premier passage, `tests/apps` échouait sur les quatre cartes (5 vérifications) : la carte SD de ce banc n'avait ni `rm` ni `aide`, devenus des programmes. Le banc les y met maintenant, et passe (210/210). Les vérifications n'ont pas changé.
 - Le noyau allégé a aussi été essayé seul, avec l'ancien Terminal : `noyau`, `os`, `apps` et S90 à S94 passent sur les quatre cartes.
+- Version 1.1 (`cp` et `mv` demandent) : seuls `CP.IRX`, `MV.IRX`, `RM.IRX` et `AIDE.TXT` changent ; le noyau et le Terminal sont les mêmes, octet pour octet. Les suites qui s'en servent ont été refaites sur les quatre cartes : S82 à S86, S88, `tests/apps` (210/210), S95 à S98 (145/145).

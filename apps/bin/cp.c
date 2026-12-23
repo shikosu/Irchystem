@@ -1,36 +1,14 @@
 /* cp.c : CP.IRX, la commande cp du Terminal (rapport 08 §4.1) sortie en programme texte (décision du coordinateur, 22/12).
-   cp SOURCE DEST : SOURCE est un fichier. DEST est un dossier qui existe (alors DEST/NOM) ou le nom du nouveau fichier ; s'il existe déjà, il est
+   cp [-f] SOURCE DEST : SOURCE est un fichier. DEST est un dossier qui existe (alors DEST/NOM) ou le nom du nouveau fichier ; s'il existe déjà, il est
    remplacé (choix T13). Copie octet pour octet, CR compris (flux du moniteur en mode 0, taille exacte par fichier_op(4)). Même fichier :
    « cp : SOURCE et DEST sont le même fichier », code 1 ; avec des chemins, « A.TXT », « ./a.txt » et « /A.TXT » sont le même fichier : on compare
    les chemins complets (cp_canon), car créer DEST viderait SOURCE. Rien n'est écrit si tout va bien. Un flux en lecture et un en écriture sont ouverts
    ensemble : le programme n'écrit rien (tampon de texte.h, jamais vidé avant la fin) tant qu'ils le sont. Si la copie échoue, ou si Échap est
    tenue, l'écriture est abandonnée (fichier_op(5), choix T22) : DEST n'est pas remplacé et rien n'est supprimé.
-   SOURCE avec un joker (rapport 10 §3) : DEST doit être un dossier ; les dossiers ne sont pas copiés. */
+   SOURCE avec un joker (rapport 10 §3) : DEST doit être un dossier ; les dossiers ne sont pas copiés. S'il y a des fichiers à
+   remplacer, elle les compte et demande « remplacer 3 fichiers ? o/n » avant de copier quoi que ce soit (choix N7 de Téo) ; -f s'en passe. */
 #include "term/texte.h"
-
-char cp_a[72], cp_b[72];
-
-/* d <- le chemin complet de s : depuis le dossier courant si besoin, en majuscules, sans « . » ni « .. » ni « / » en double (« » pour la racine) */
-void cp_canon(char *d, char *s) {
-    int n, k, c;
-    d[0] = 0;
-    if (*s != '/') dossier_courant(d, 64);
-    n = strlen(d);
-    if (n == 1) n = 0;
-    while (*s) {
-        while (*s == '/') s++;
-        for (k = 0; s[k] && s[k] != '/'; k++) ;
-        if (k == 2 && s[0] == '.' && s[1] == '.') {
-            while (n && d[n - 1] != '/') n--;
-            if (n) n--;
-        } else if (k && (k > 1 || *s != '.')) {
-            d[n++] = '/';
-            for (c = 0; c < k && n < 70; c++) d[n++] = fx_maj(s[c]);
-        }
-        s += k;
-    }
-    d[n] = 0;
-}
+#include "term/remplace.c"
 
 char *cp_d;                        /* DEST */
 
@@ -78,14 +56,21 @@ int cp_un(char *src) {
 }
 
 int c_cp(int n, char **a) {
-    int r, t[3];
-    if (n != 3) return fx_arg(a[0], n < 3 ? 0 : 1);
-    cp_d = a[2];
-    if (joker(a[1]) && ((r = fichier_op(4, cp_d, t)) || !(t[2] & 0x10))) {     /* plusieurs fichiers : DEST doit être un dossier */
-        faute(cp_d, r == -1 ? -12 : r ? r : -3);
-        return 1;
+    int i, r, dr, t[3];
+    i = option(a, n, "f", &dr);
+    if (i < 0) return 2;
+    if (n - i != 2) return fx_arg(a[0], n - i < 2 ? 0 : 1);
+    cp_d = a[i + 1];
+    if (joker(a[i])) {
+        r = fichier_op(4, cp_d, t);
+        if (r || !(t[2] & 0x10)) {     /* plusieurs fichiers : DEST doit être un dossier */
+            faute(cp_d, r == -1 ? -12 : r ? r : -3);
+            return 1;
+        }
+        r = dr ? 1 : remplace(a[i], cp_d, "copi\xE9");
+        if (r != 1) return r ? fx_stop(a[0]) : 1;
     }
-    r = pour_tous(a[1], cp_un);
+    r = pour_tous(a[i], cp_un);
     return r == 130 ? fx_stop(a[0]) : r;
 }
 

@@ -291,8 +291,8 @@ T = `TERMINAL.IRX`. Les nombres sont écrits sans espace entre les milliers, com
 | `ls` | `ls [-l] [CHEMIN]` | T | 2B |
 | `cat` | `cat FICHIER…` | T | 2B |
 | `rm` | `rm [-f] FICHIER…` | **`RM.IRX`**, depuis le rapport 10 | 2B |
-| `cp` | `cp SOURCE DEST` | **`CP.IRX`** | 2B |
-| `mv` | `mv SOURCE DEST` | **`MV.IRX`** | 2B |
+| `cp` | `cp [-f] SOURCE DEST` | **`CP.IRX`** | 2B |
+| `mv` | `mv [-f] SOURCE DEST` | **`MV.IRX`** | 2B |
 | `wc` | `wc FICHIER…` | **`WC.IRX`** | 2B |
 | `head`, `tail` | `head [-n N] FICHIER` | **`HEAD.IRX`**, **`TAIL.IRX`** | 2B |
 | `grep` | `grep [-i] [-n] [-v] [-c] MOTIF FICHIER…` | **`GREP.IRX`** | 2B |
