@@ -2,17 +2,18 @@
 
 Cette fiche vient **après** les deux autres, dans cet ordre :
 
-1. `~/Documents/IM-1-irchystem/build/irchystem/fiche_cpu_rapide.md`, étapes 1 à 4 : le nouveau cœur du CPU (`cpu_rapide_vid1.fs`, **corrigé le 22/12**).
-2. `~/Documents/IM-1-irchystem/build/irchystem/fiche_gfx_lignev.md` : la carte graphique avec `LINE_V` (`gfx_lignev_720.fs`).
+1. `~/Documents/IM-1-irchystem/build/irchystem/fiche_cpu_rapide.md`, étapes 1 à 4 et 3 bis : le nouveau cœur du CPU (`cpu_rapide_vid1.fs`, **livraison 3 du 23/12**).
+2. `~/Documents/IM-1-irchystem/build/irchystem/fiche_gfx_lignev.md` : la carte graphique avec `LINE_V`. Elle a été faite le 22/12, puis la v2 avec `LINE_V` a été essayée : à ne pas refaire. Il suffit de charger `gfx_v2_lignev_720.fs` (§0 ci-dessous).
 3. Celle-ci : le bureau d'Irchystem.
+4. Ensuite `rapports/fiche_essai_phase4.md` : les dossiers, `/BIN` et la carte pleine.
 
-Irchystem a besoin du nouveau cœur : avec l'ancien, il s'arrête dès le départ (il se sert des instructions de l'ISA v1.2). Il faut le `cpu_rapide_vid1.fs` corrigé du 22/12, dont l'empreinte sha256 commence par `538b7742`. Avec celui d'avant, le cache d'instructions lisait la SDRAM un cycle trop tard, et Irchystem restait bloqué sur le fond bleu. Pour vérifier le fichier :
+Irchystem a besoin du nouveau cœur : avec l'ancien, il s'arrête dès le départ (il se sert des instructions de l'ISA v1.2). Il faut le `cpu_rapide_vid1.fs` de la livraison 3 (23/12), dont l'empreinte sha256 commence par `50bfac1a`. Avec la livraison 1 (`538b7742`, celle du 22/12), le bureau marche, mais une écriture en RAM interne peut se perdre : c'est ce qui faisait rater `cc suivre.c` et `as suivre.s` (voir les résultats du 22/12, en bas). Pour vérifier le fichier :
 
 ```
 shasum -a 256 ~/Documents/IM-1-irchystem/build/irchystem/cpu_rapide_vid1.fs
 ```
 
-Il doit afficher `538b77424ddb24c795b697c063287b03d586bd9536ad317f714877805821c345`. Pour `cpu_rapide_vid0.fs`, l'empreinte est `256c64fe55b86c9cec4a77133fd49f2ad5f4a4aa4ff624f28e291338f4037fa4`. Il marche avec l'ancienne carte graphique comme avec la nouvelle. Sans `LINE_V`, le CPU calcule lui-même la 3D, un peu moins vite.
+Il doit afficher `50bfac1a2d38e838ba5e90e6425acc725e9f5e99a184e9d73587ea21afeab09e`. Pour `cpu_rapide_vid0.fs`, l'empreinte est `f4e91eae1dc93170503a207a136784ab5f1d3339611d07dc8ecb4dbe91e22d48`. Il marche avec l'ancienne carte graphique comme avec la nouvelle. Sans `LINE_V`, le CPU calcule lui-même la 3D, un peu moins vite.
 
 Rien ne passe par le port série de la carte CPU : tout se fait par la microSD, le clavier et la souris.
 
@@ -30,7 +31,7 @@ cd ~/Documents/Irchystem
 |---|---|
 | E/S | `es_souris.fs`, comme aujourd'hui, avec le clavier et la souris branchés dessus |
 | Graphique | `gfx_v2_lignev_720.fs`, la v2 avec `LINE_V` : c'est la carte d'Irchystem depuis le 22/12 (commande ci-dessous). L'ancienne `gfx_lignev_720.fs` marche aussi. |
-| CPU | `cpu_rapide_vid1.fs` corrigé du 22/12 (fiche CPU, §1) |
+| CPU | `cpu_rapide_vid1.fs` de la livraison 3 du 23/12 (fiche CPU, §1) |
 
 Pour charger les cartes, la graphique d'abord, puis la CPU :
 
@@ -39,30 +40,30 @@ openFPGALoader -b tangnano20k --ftdi-serial 685377B6BD4D -m ~/Documents/IM-1-irc
 openFPGALoader -b tangnano20k --ftdi-serial 7488A869497B -m ~/Documents/IM-1-irchystem/build/irchystem/cpu_rapide_vid1.fs
 ```
 
-Empreintes sha256 : `gfx_v2_lignev_720.fs` commence par `1f13c83e`, et `cpu_rapide_vid1.fs` par `538b7742`. Après un blocage, S1 ne suffit pas : il faut recharger les deux cartes, dans cet ordre.
+Empreintes sha256 : `gfx_v2_lignev_720.fs` commence par `1f13c83e`, et `cpu_rapide_vid1.fs` par `50bfac1a`. Après un blocage, S1 ne suffit pas : il faut recharger les deux cartes, dans cet ordre.
 
-**Les fichiers** sont prêts dans `build/carte_sd/`. Il y en a 28 :
-- le noyau `IRCHYS.IMX` et `DEMARRE.TXT` ;
-- les programmes `.IRX` ;
+**Les fichiers** sont prêts dans `build/carte_sd/` : 32 à la racine et 19 dans le dossier `BIN/`.
+- le noyau `IRCHYS.IMX` (version `0x0802`), `DEMARRE.TXT` et `AIDE.TXT` ;
+- les programmes `.IRX` du bureau, le Terminal et l'éditeur `EDIT.IRX` ;
+- dans `BIN/`, les commandes en programmes : `WC`, `HEAD`, `CP`, `MKDIR`, `PS`… ;
 - le compilateur `CC.IMX` et l'assembleur `AS.IMX`, avec les fichiers de `lib/` ;
 - `SUIVRE.C`, un exemple à compiler sur la carte.
 
-Ils viennent du commit `3949d44` (carte graphique v2 et texte par `GLYPH`, contrat 05 v0.8), vérifié sur une copie propre : toutes les suites de bancs passent.
+Ils viennent du commit `fbc47e1` (contrat 08, phase 4), vérifiés sur une copie propre. Toutes les suites de bancs passent sur les quatre cartes graphiques de l'émulateur (9, 10, v2, v2 avec `LINE_V`), avec l'émulateur réglé comme la livraison 3.
 
-Vérifie qu'ils n'ont pas changé :
+**Avant de copier, fais une image complète de la microSD.** Suis la §0 de `rapports/fiche_essai_phase4.md` : `diskutil list`, vérifier deux fois le numéro du disque, `dd`, comparer les empreintes, puis `fsck.fat -n -v`, et note **C**. Si quelque chose tourne mal, cette image remet la carte comme elle était.
+
+Puis suis la §1 de la même fiche : vérifier les empreintes, copier avec `cp -RX build/carte_sd/ /Volumes/IM1/`, puis `dot_clean`. Voici ses commandes (remplace `IM1` par le vrai nom de la carte) :
 
 ```
 cd build/carte_sd && shasum -a 256 -c ../carte_sd.sha256 && cd ../..
-```
-
-Chaque ligne doit finir par `OK`. Sinon, ne copie rien et préviens Claude.
-
-Mets la microSD dans le Mac. Elle apparaît sous un nom (ici `IM1` : remplace-le par le vrai nom). Copie les fichiers à la racine, à côté de ceux qui y sont déjà, puis éjecte-la :
-
-```
-cp -X build/carte_sd/* /Volumes/IM1/
+cp -RX build/carte_sd/ /Volumes/IM1/
+dot_clean /Volumes/IM1
+sync
 diskutil eject /Volumes/IM1
 ```
+
+Chaque ligne de `shasum` doit finir par `OK`. Sinon, ne copie rien et préviens Claude. La copie remplace `AS.IMX` : celui de la carte est aujourd'hui le `PACKD` de l'essai du 22/12, et il doit être remplacé. Les fichiers de diagnostic du 22/12 ne gênent rien : `ASD.IMX`, `PACK….IMX`, `DUMP…`, les `.BIN`… N'efface ce qui n'est pas dans `build/carte_sd/` qu'après avoir regardé la liste (`ls /Volumes/IM1`).
 
 Remets la microSD dans la carte CPU.
 
@@ -176,6 +177,7 @@ Puis appuie sur S1 (reset de la carte CPU) : Irchystem repart tout seul, comme a
 
 ## À renvoyer à Claude
 
+- `PAIRA` et `PAIRES` (fiche CPU, § 3 bis) : la dernière ligne de chacun.
 - Pour chaque section : OK, ou ce que tu as vu (photo de l'écran si possible).
 - Le temps de `cc suivre.c`.
 - Les deux chutes de Lune chronométrées (avec et sans la Vague).
@@ -197,7 +199,9 @@ Puis appuie sur S1 (reset de la carte CPU) : Irchystem repart tout seul, comme a
 - **en `vid1`**, 6 constantes de comparaison perdent leur bit 15 (`-1` devient `32767`) ;
 - **en `vid0`**, les deux lignes `ADDI Rd,R0,-1` perdent leur retour à la ligne, puis `AS` se trompe dès la ligne 2.
 
-Après la panne de `vid0`, il a fallu recharger la carte graphique, puis la CPU. En attendant un processeur corrigé, ne pas lancer `cc` ni `as` sur la carte.
+Après la panne de `vid0`, il a fallu recharger la carte graphique, puis la CPU.
+
+**Réparé par la livraison 3 (23/12).** Le défaut a été trouvé grâce à `PAIRA`. Un `SWX` dans la RAM interne ne s'écrivait pas du tout quand le port de la BSRAM passait d'une lecture dans la moitié haute (la pile) à une écriture dans la moitié basse, au même front. Chaque écriture part maintenant un front plus tard (rapport 03, §1). En simulation du Verilog, `cc suivre.c` et `as suivre.s` donnent le bon résultat (« 242 mots, 0 de variables »), en `vid1` comme en `vid0`, et aucune écriture ne part plus pendant que l'adresse change. Sur la carte, c'est à vérifier avec cette fiche.
 
 **Les limites.** Avec 3 Vagues ouvertes, l'affichage commence à ralentir. Le CPU calcule chaque Vague à chaque image. Au-delà de 6 Vagues, on ne peut plus en ouvrir : les surfaces des fenêtres occupent environ 2 millions de mots de la carte graphique, et une Vague de 520 × 520 en prend environ 290 000. Avec 6 Vagues, ça ralentit, mais tout tourne.
 

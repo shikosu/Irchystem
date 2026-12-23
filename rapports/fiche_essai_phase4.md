@@ -14,6 +14,8 @@ cd ~/Documents/Irchystem
 
 ## 0. D'abord : une image complète de la microSD (avant de copier quoi que ce soit)
 
+*Si tu as déjà fait cette §0 et la §1 en suivant `fiche_essai_os.md` (§0), ne les refais pas : garde l'image et la valeur de **C**, et passe à la §2.*
+
 Mets la microSD dans le Mac, puis repère son disque :
 
 ```

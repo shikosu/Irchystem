@@ -9,8 +9,10 @@
  * Pour débusquer les fautes, la RAM et la SDRAM partent remplies de 0xA5A5, chaque appel du moniteur
  * détruit R2, R3 (et R5 pour 0x15), et le programme doit rendre R4, R5 et R6 comme il les a reçus.
  * Deux comptes de cycles : l'ancien cœur (3 / LW 5 / division 20, comme im1emu.py) et le nouveau
- * (rapport 03 §1 et §3, ISA v1.2), dont les coûts se règlent : -c alu,saut,sautpris,sw,lw,div,div0,ligne,ecriture
- * (défaut 1,1,1,1,3,18,1,12,6). Le nouveau compte comprend les deux caches du rapport 03 §3 : lignes de
+ * (rapport 03 §1 et §3, ISA v1.2), dont les coûts se règlent : -c alu,saut,sautpris,sw,lw,div,div0,ligne,ecriture,swmem
+ * (défaut 1,1,1,1,3,18,1,10,5,1). swmem (correctifs 2 et 3 de la carte CPU, 22/12/2026) : cycles ajoutés à un LW, LWX, SW
+ * ou SWX qui suit tout de suite un SW / SWX écrit en BSRAM (0x0F00-0x8FFF : RAM, VRAM, attributs) ; rien si cette
+ * instruction vient d'une ligne absente du cache d'instructions (le cœur attendait déjà) ; 0 = carte d'avant. Le nouveau compte comprend les deux caches du rapport 03 §3 : lignes de
  * 8 mots, une seule place, étiquette = adresse réelle en SDRAM ; instructions 256 lignes (PC dans
  * 0xC000-0xDFFF), données 128 lignes (LW, LWX, SW, SWX dans 0xA000-0xDFFF). Une ligne absente coûte
  * « ligne » cycles de plus. Une écriture en SDRAM coûte 1 cycle mais occupe la SDRAM « ecriture » cycles :
@@ -33,8 +35,9 @@ static uint16_t mem[65536], r[8], bank[2] = {0, 1};
 static uint16_t *sd;
 static uint64_t cyc, cyn, ins, maxi = 4000000000ull;
 static uint64_t prof[65536];
-static int K[9] = {1, 1, 1, 1, 3, 18, 1, 10, 5};   /* LIGNE 10, ECR 5 : mesurés sur le Verilog (contrat 03 v1.2) */
-enum { ALU, SAUT, PRIS, SW_, LW_, DIV_, DIV0, LIGNE, ECR };
+static int K[10] = {1, 1, 1, 1, 3, 18, 1, 10, 5, 1};   /* LIGNE 10, ECR 5 : mesurés sur le Verilog (contrat 03 v1.2) ; SWM : correctif 3 */
+enum { ALU, SAUT, PRIS, SW_, LW_, DIV_, DIV0, LIGNE, ECR, SWM };
+static int swb;                      /* 1 : l'instruction d'avant a écrit une BSRAM (SW / SWX dans 0x0F00-0x8FFF), voir SWM */
 static int ancien;                   /* -a : ISA v1.1 seulement */
 static uint32_t itag[256], dtag[128];/* caches : numéro de ligne réelle + 1, 0 = vide */
 static uint64_t occupe;              /* la SDRAM finit d'écrire à ce cycle (nouveau compte) */
@@ -89,6 +92,7 @@ static void ecrit(uint16_t a, uint16_t v) {
         sd[x] = v;
         return;
     }
+    if (a >= 0x0F00 && a < 0x9000) swb = 1;
     if (a == 0xF060 || a == 0xF061) { bank[a & 1] = v & 0x1FF; return; }
     if (a == 0xF0A3) { ngfx++; if (gfx) fprintf(gfx, "%04X\n", v); return; }
     if (a == 0xF0F8) { chon = v != 0; if (v) { dc = cyc; dn = cyn; } else { chr += cyc - dc; chn += cyn - dn - K[SW_]; } }
@@ -170,7 +174,7 @@ int main(int argc, char **argv) {
         else if (argv[i][1] == 'p') syf = argv[++i];
         else if (argv[i][1] == 's') stat = 1;
         else if (argv[i][1] == 'a') ancien = 1;
-        else if (argv[i][1] == 'c') { char *t = strtok(argv[++i], ","); for (n = 0; n < 9 && t; n++) { K[n] = atoi(t); t = strtok(0, ","); } }
+        else if (argv[i][1] == 'c') { char *t = strtok(argv[++i], ","); for (n = 0; n < 10 && t; n++) { K[n] = atoi(t); t = strtok(0, ","); } }
         else { fprintf(stderr, "option inconnue %s\n", argv[i]); return 2; }
     }
     if (i >= argc || !(f = fopen(argv[i], "rb"))) { fprintf(stderr, "usage : emu [-v] [-t] [-a] [-s] [-n max] [-c couts] [-g gfx] [-p sym] programme.imx [arguments]\n"); return 2; }
@@ -200,6 +204,7 @@ int main(int argc, char **argv) {
     while (1) {
         if (pc < 0x1000) {
             moniteur(pc);
+            swb = 0;
             if (fini) break;
             pc = r[7];
             continue;
@@ -207,13 +212,16 @@ int main(int argc, char **argv) {
         if (pc >= 0x7C00 && (pc < 0xC000 || pc >= 0xE000)) mort("exécution hors de la mémoire", pc);
         uint16_t ir, x, y, z, q = pc;
         uint64_t c0 = cyn;
+        int sp = swb, absente = 0;
+        swb = 0;
         if (pc < 0x8000) ir = mem[pc];
         else {
             uint32_t a = reelle(pc);
-            if (itag[a >> 3 & 255] != (a >> 3) + 1) { attend(); cyn += K[LIGNE]; nmi++; itag[a >> 3 & 255] = (a >> 3) + 1; }
+            if (itag[a >> 3 & 255] != (a >> 3) + 1) { attend(); cyn += K[LIGNE]; nmi++; itag[a >> 3 & 255] = (a >> 3) + 1; absente = 1; }
             ir = sd[a];
         }
         int op = ir >> 12, d = ir >> 9 & 7, s1 = ir >> 6 & 7, s2 = ir >> 3 & 7, fn = ir & 7, t;
+        if (sp && !absente && (op == 2 || op == 3 || op == 13 && fn <= 1)) cyn += K[SWM];   /* correctifs 2 et 3 : un cycle d'attente */
         uint16_t im = (ir & 63) | (ir & 32 ? 0xFFC0 : 0);
         r[0] = 0;
         if (suit) fprintf(stderr, "%04X %04X  %04X %04X %04X %04X %04X %04X %04X\n", pc, ir, r[1], r[2], r[3], r[4], r[5], r[6], r[7]);

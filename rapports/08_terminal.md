@@ -885,6 +885,8 @@ Deux cas de S84a (`cp A.TXT SOUS`) sont mis à part : le Terminal répond « pas
 
 S87o a été corrigé par le coordinateur après le premier passage (voir l'écart 9) ; il a été repassé seul sur les quatre cartes : 12/12.
 
+**Repassé le 23/12, avec les émulateurs du correctif 3 du CPU.** La livraison 3 de la carte CPU (rapport 03, §1) met chaque écriture en RAM interne un front plus tard. Un `LW`, `LWX`, `SW` ou `SWX` qui suit tout de suite un `SW`/`SWX` en BSRAM attend donc 1 cycle. Les émulateurs comptent maintenant ce cycle : `outils/emu.c` (option `-c` à 10 coûts), ainsi que `im1rapide` et `im1emu.py` d'IM-1-irchystem et de `build/im1k`. La régression S89 complète a été repassée sur deux nouvelles copies propres (sources du commit `fbc47e1`, émulateurs corrigés). Résultat : **toutes les cases du tableau ci-dessus sont identiques**, sur les quatre cartes, et S87o est à 12/12. Les exemples passent sur la carte 10. Le noyau construit est identique octet pour octet. Seules les mesures de durée bougent d'environ 1 % : `HOG` est signalé à 151 ms au lieu de 150 (S15), et `place_carte` sur 630 secteurs prend 0,80 s au lieu de 0,78 (S81d2).
+
 **Les tailles** (mots de code, puis de variables) :
 - le noyau : 16 641 et 10 505 (phase 2 : 15 527 et 11 145) ; `__end` = 0x7A0A ; 502 mots de pile, dont **371 jamais touchés** après S80/S81 et les essais de 4A (875 en phase 2). Les tableaux du menu du fond (`mnom`, `mfic`) sont passés dans les 850 derniers mots de `tdem`, et les tampons de `fat.c` dans ses mots 384 à 703 ;
 - `TERMINAL.IRX` : 6 288 et 6 504 (7 183 en phase 2) : 912 mots sous le seuil d'alerte ;

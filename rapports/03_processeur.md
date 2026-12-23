@@ -20,8 +20,11 @@
 | `SW`/`SWX` en SDRAM | 3 + attente | **1**, ou **5** si l'écriture précédente n'est pas finie (environ 10 avec la vidéo 4 bits) |
 | ligne d'instructions absente (code en SDRAM) | — | **10** (12 si un rafraîchissement tombe pendant la lecture) |
 | `LW` et `SW` vers une autre carte | 3 ou 5 + attente | 1 ou 3 + la même attente |
+| `LW`, `LWX`, `SW` ou `SWX` juste après un `SW`/`SWX` qui écrit dans la RAM interne (BSRAM, 0x0F00–0x8FFF : RAM, VRAM, attributs) | — | **+1** (correctif 3 du 23/12, livraison 3) ; rien si l'instruction vient d'une ligne absente du cache |
 
-⚠️ **Code qui se modifie** : une instruction écrite par un `SW` n'est sûre qu'à partir de la **3e** instruction qui suit ce `SW` (mesuré : 3e en RAM, 2e en SDRAM).
+⚠️ **Code qui se modifie** : une instruction écrite par un `SW` n'est sûre qu'à partir de la **4e** instruction qui suit ce `SW` en RAM interne, et de la **2e** en SDRAM (livraison 3 du 23/12 ; c'était la 3e en RAM avant : l'écriture en BSRAM part maintenant un front plus tard). Irchystem n'a pas de code qui se modifie : seul le chargeur de programmes écrit du code, et il en exécute bien plus de 4 instructions avant d'y sauter.
+
+⚠️ **Écritures en RAM interne (correctif 3, 23/12)** : une écriture en BSRAM part un front après que le port a lu la même adresse pendant un cycle entier. Sans cela, un `SW`/`SWX` qui suivait une lecture dans l'autre moitié de la BSRAM (pile en haut, données en bas) pouvait ne pas s'écrire du tout. `HALT` attend que la dernière écriture soit faite (2 cycles au plus). Coût mesuré sur le Verilog : +1,1 à +1,9 % de cycles sur `cc` et `as`. Les émulateurs (`outils/emu.c`, option `-c` à 10 coûts, dernier = `swmem` ; `im1rapide`, `im1emu.py`) comptent ce cycle.
 
 ⚠️ **Attentes comptées en instructions** : une boucle d'attente sans `TIMER_MS` dure 3 fois moins longtemps. À chercher dans le moniteur et les programmes avant la mise en route.
 
