@@ -185,10 +185,11 @@ int lancer(char *nom) { return lancer_arg(nom, "", 0); }
    1 198 premiers mots de tdem, analysé, puis seulement les programmes sont lancés (fa_ouvre se sert du début de tdem,
    mots 0 à 703, voir fat.c ; le texte n'y sert plus). */
 enum { TDEM = 2048, NOMDEM = 24, TTEXTE = TDEM - NMENU * (NOMMENU + NOMDEM + 2) };
-int tdem[TDEM];
+extern int tdem[];                 /* TDEM mots : la place de la police, copiée en SDRAM au départ (gpolice_range(), gpu.c) */
+asm(".equ _tdem, _police");
 char *menu_nom(int i) { return (char *)tdem + TTEXTE + (NOMMENU + 1) * i; }
 char *menu_fic(int i) { return (char *)tdem + TDEM - NMENU * (NOMDEM + 1) + (NOMDEM + 1) * i; }
-asm(".equ _mnom, _tdem + 1198");  /* le nom « mnom » (17 x 25 mots) reste dans noyau.sym pour les bancs : tdem + TTEXTE */
+asm(".equ _mnom, _police + 1198");  /* le nom « mnom » (17 x 25 mots) reste dans noyau.sym pour les bancs : tdem + TTEXTE */
 
 int lit_demarre(void) {            /* rend le nombre de caractères */
     int k;

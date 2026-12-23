@@ -576,6 +576,7 @@ void une_image(void) {
 int main(void) {
     int v, p;
     peint_pile((unsigned *)&v, 64);
+    gpolice_range();               /* avant tout ce qui se sert de tdem */
     if (!gdebut()) {
         puts("Irchystem : pas de carte graphique (ou elle ne repond pas)\n");
         return 1;

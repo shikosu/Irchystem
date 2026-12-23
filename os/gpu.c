@@ -149,16 +149,28 @@ struct surface gpol[8];
 int gnpol, gencres[8], gpapiers[8];
 
 #ifdef IM1
-extern unsigned police[];          /* lib/police.s : 8 mots par caractère, deux lignes par mot */
+/* La police (lib/police.s : 8 mots par caractère, deux lignes par mot) arrive avec le noyau, mais ne sert qu'ici : au départ,
+   gpolice_range() la copie dans la banque 44 de SDRAM, et ses 2 048 mots de RAM deviennent tdem (lancer.c), mis à zéro. */
+enum { B_POLICE = 44 };
+extern unsigned police[];
+void bk_lit(int b, int adr, char *d, int n);       /* lancer.c */
+void gpolice_range(void) {
+    int i, b1;
+    b1 = BANK1;
+    BANK1 = B_POLICE;
+    for (i = 0; i < 2048; i++) { FENETRE1[i] = police[i]; police[i] = 0; }
+    BANK1 = b1;
+}
 void gcolorie(struct surface *p, int encre, int papier) {
-    unsigned a, h, o, *d, *q, b;
+    unsigned a, h, o, *d, *q, b, m[8];
     int c, y, x;
     gattend();
     for (c = 0; c < 256; c++) {
         o = ((c & 0xF0) << 7) + ((c & 15) << 3);
         a = p->l + o;
         h = p->h + (a < o);        /* la retenue : une police peut passer d'une banque de 64 K mots à la suivante */
-        q = police + (c << 3);
+        bk_lit(B_POLICE, c << 3, (char *)m, 8);
+        q = m;
         for (y = 0; y < 16; y++) {
             GWIN_BANK = h << 4 | a >> 12;
             d = GFX_FENETRE + (a & 0xFFF);
