@@ -294,7 +294,8 @@ Le noyau de `os/` suit la v0.8. Ce qui suit précise ce que le contrat ne disait
   - un déplacement lu dans le même relevé que le lâcher du bouton ne le fait pas partir, puisqu'on ne sait pas s'il est venu avant ou après. C'est ce qui décalait la fenêtre de 12 px sur la v2 avec `LINE_V` (rapport 08, §12, phase 3). Un glisser déjà parti reçoit, lui, ce dernier déplacement ;
   - un appui et 3 px ou plus dans le même relevé restent un glisser (le glisser rapide de la v0.5) ; un appui et 2 px, non ;
   - `souris()` rend toujours 0 pour les boutons dès l'appui sur un cadre, avant le seuil comme après ;
-  - coût : 34 mots de code et 3 de variables. Bancs : S21b (13 cas, dont un contrôle négatif de chaque règle : seuil à 0, puis condition du bouton enlevée), et des pas de 3 px au plus ajoutés aux 40 suites de `mac_essai.py`. Sans le seuil, 3 des 40 suites échouent.
+  - coût : 34 mots de code et 3 de variables. Bancs : S21b (13 cas, dont un contrôle négatif de chaque règle : seuil à 0, puis condition du bouton enlevée), et des pas de 3 px au plus ajoutés aux 40 suites de `mac_essai.py`. Sans le seuil, 3 des 40 suites échouent ;
+  - vérifié sur la carte le 23/12 (livraison 3 du CPU en `vid1`, carte graphique v2 avec `LINE_V`) : les trois points de la fiche OS, §2, sont bons.
 - **Menu du fond** :
   - un clic droit sans bouger (4 px au plus) le laisse ouvert ;
   - appuyer, glisser, puis lâcher sur une ligne la choisit aussi ;

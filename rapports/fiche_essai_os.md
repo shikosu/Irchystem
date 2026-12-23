@@ -216,7 +216,7 @@ Le noyau du seuil de 3 px (`IRCHYS.IMX`, sha256 `de767046…`, commit `dda6747`)
 | CPU : `PAIRA`, `PAIRES` (fiche CPU, § 3 bis) | OK |
 | 4 : `cc suivre.c` | **passe** (raté le 22/12) ; durée non mesurée |
 | Le reste de la fiche | « tout a l'air de marcher », d'après Téo, sans détail section par section |
-| 2 : seuil de 3 px, point par point | à confirmer |
+| 2 : seuil de 3 px, point par point | OK : la souris bougée après le lâcher ne déplace pas la fenêtre ; 1 ou 2 px tirés non plus ; le glisser normal, même rapide, marche |
 | 5 : chutes de Lune chronométrées | pas mesurées |
 | 7 : `vid0` | pas encore essayé avec la livraison 3 |
 
