@@ -2,18 +2,18 @@
 
 Cette fiche vient **après** les deux autres, dans cet ordre :
 
-1. `~/Documents/IM-1-irchystem/build/irchystem/fiche_cpu_rapide.md`, étapes 1 à 4 et 3 bis : le nouveau cœur du CPU (`cpu_rapide_vid1.fs`, **livraison 3 du 23/12**).
+1. `~/Documents/IM-1-irchystem/build/irchystem/fiche_cpu_rapide.md`, étapes 1 à 4 et 3 bis : le nouveau cœur du CPU (`cpu_rapide_vid0.fs`, **livraison 3 du 23/12**, le fichier par défaut depuis le 23/12).
 2. `~/Documents/IM-1-irchystem/build/irchystem/fiche_gfx_lignev.md` : la carte graphique avec `LINE_V`. Elle a été faite le 22/12, puis la v2 avec `LINE_V` a été essayée : à ne pas refaire. Il suffit de charger `gfx_v2_lignev_720.fs` (§0 ci-dessous).
 3. Celle-ci : le bureau d'Irchystem.
 4. Ensuite `rapports/fiche_essai_phase4.md` : les dossiers, `/BIN` et la carte pleine.
 
-Irchystem a besoin du nouveau cœur : avec l'ancien, il s'arrête dès le départ (il se sert des instructions de l'ISA v1.2). Il faut le `cpu_rapide_vid1.fs` de la livraison 3 (23/12), dont l'empreinte sha256 commence par `50bfac1a`. Avec la livraison 1 (`538b7742`, celle du 22/12), le bureau marche, mais une écriture en RAM interne peut se perdre : c'est ce qui faisait rater `cc suivre.c` et `as suivre.s` (voir les résultats du 22/12, en bas). Pour vérifier le fichier :
+Irchystem a besoin du nouveau cœur : avec l'ancien, il s'arrête dès le départ (il se sert des instructions de l'ISA v1.2). Il faut un fichier de la livraison 3 (23/12). **Depuis le 23/12, c'est `cpu_rapide_vid0.fs`** (choix de Téo) : le réglage d'Irchystem, avec le cache de données, et l'image ne sort que par la carte graphique. `cpu_rapide_vid1.fs` reste le secours (§7) : il garde le HDMI de la carte CPU. Avec la livraison 1 (`538b7742`, celle du 22/12), le bureau marche, mais une écriture en RAM interne peut se perdre : c'est ce qui faisait rater `cc suivre.c` et `as suivre.s` (voir les résultats du 22/12, en bas). Pour vérifier le fichier :
 
 ```
-shasum -a 256 ~/Documents/IM-1-irchystem/build/irchystem/cpu_rapide_vid1.fs
+shasum -a 256 ~/Documents/IM-1-irchystem/build/irchystem/cpu_rapide_vid0.fs
 ```
 
-Il doit afficher `50bfac1a2d38e838ba5e90e6425acc725e9f5e99a184e9d73587ea21afeab09e`. Pour `cpu_rapide_vid0.fs`, l'empreinte est `f4e91eae1dc93170503a207a136784ab5f1d3339611d07dc8ecb4dbe91e22d48`. Il marche avec l'ancienne carte graphique comme avec la nouvelle. Sans `LINE_V`, le CPU calcule lui-même la 3D, un peu moins vite.
+Il doit afficher `f4e91eae1dc93170503a207a136784ab5f1d3339611d07dc8ecb4dbe91e22d48`. Pour `cpu_rapide_vid1.fs`, le secours, l'empreinte est `50bfac1a2d38e838ba5e90e6425acc725e9f5e99a184e9d73587ea21afeab09e`. Il marche avec l'ancienne carte graphique comme avec la nouvelle. Sans `LINE_V`, le CPU calcule lui-même la 3D, un peu moins vite.
 
 Rien ne passe par le port série de la carte CPU : tout se fait par la microSD, le clavier et la souris.
 
@@ -31,16 +31,16 @@ cd ~/Documents/Irchystem
 |---|---|
 | E/S | `es_souris.fs`, comme aujourd'hui, avec le clavier et la souris branchés dessus |
 | Graphique | `gfx_v2_lignev_720.fs`, la v2 avec `LINE_V` : c'est la carte d'Irchystem depuis le 22/12 (commande ci-dessous). L'ancienne `gfx_lignev_720.fs` marche aussi. |
-| CPU | `cpu_rapide_vid1.fs` de la livraison 3 du 23/12 (fiche CPU, §1) |
+| CPU | `cpu_rapide_vid0.fs` de la livraison 3 du 23/12 (fiche CPU, §1). Le HDMI de la carte CPU reste noir : tout s'affiche sur l'écran de la carte graphique. Secours : `cpu_rapide_vid1.fs` (§7) |
 
 Pour charger les cartes, la graphique d'abord, puis la CPU :
 
 ```
 openFPGALoader -b tangnano20k --ftdi-serial 685377B6BD4D -m ~/Documents/IM-1-irchystem/build/irchystem/gfx_v2_lignev_720.fs
-openFPGALoader -b tangnano20k --ftdi-serial 7488A869497B -m ~/Documents/IM-1-irchystem/build/irchystem/cpu_rapide_vid1.fs
+openFPGALoader -b tangnano20k --ftdi-serial 7488A869497B -m ~/Documents/IM-1-irchystem/build/irchystem/cpu_rapide_vid0.fs
 ```
 
-Empreintes sha256 : `gfx_v2_lignev_720.fs` commence par `1f13c83e`, et `cpu_rapide_vid1.fs` par `50bfac1a`. Après un blocage, S1 ne suffit pas : il faut recharger les deux cartes, dans cet ordre.
+Empreintes sha256 : `gfx_v2_lignev_720.fs` commence par `1f13c83e`, et `cpu_rapide_vid0.fs` par `f4e91eae`. Après un blocage, S1 ne suffit pas : il faut recharger les deux cartes, dans cet ordre.
 
 **Les fichiers** sont prêts dans `build/carte_sd/` : 32 à la racine et 19 dans le dossier `BIN/`.
 - le noyau `IRCHYS.IMX` (version `0x0802`), `DEMARRE.TXT` et `AIDE.TXT` ;
@@ -152,9 +152,15 @@ Le module fait environ 25 px de large, à l'échelle du sol (105 px dans la maqu
 
 Clic droit sur le fond, puis « Quitter Irchystem ». Les fenêtres se ferment, et en une seconde au plus le moniteur revient avec `>`. Tape `LS` : il doit répondre normalement, et `SUIVRE.IRX` doit être dans la liste.
 
-## 7. (Facultatif) Avec `cpu_rapide_vid0.fs`
+## 7. (Secours) Avec `cpu_rapide_vid1.fs`
 
-C'est le réglage prévu pour Irchystem : la carte CPU n'a plus de sortie vidéo, et le cache de données est en service. Charge-le comme au §6 de la fiche CPU, puis refais les §1, §2 et §5. Tout doit être pareil, un peu plus fluide.
+Depuis le 23/12, la fiche se fait avec `vid0`. Si une section rate, recharge la carte CPU avec `vid1` (cache d'instructions seulement ; la carte CPU retrouve sa sortie HDMI), puis refais cette section :
+
+```
+openFPGALoader -b tangnano20k --ftdi-serial 7488A869497B -m ~/Documents/IM-1-irchystem/build/irchystem/cpu_rapide_vid1.fs
+```
+
+Si elle passe en `vid1` et pas en `vid0`, la panne vient du cache de données, ou de l'image passée par la carte graphique : note-le pour Claude. Avant le 23/12, cette section essayait `vid0`, et le reste de la fiche se faisait en `vid1` (voir les résultats plus bas).
 
 ## 8. Avec la carte graphique v2
 
@@ -218,6 +224,8 @@ Le noyau du seuil de 3 px (`IRCHYS.IMX`, sha256 `de767046…`, commit `dda6747`)
 | Le reste de la fiche | « tout a l'air de marcher », d'après Téo, sans détail section par section |
 | 2 : seuil de 3 px, point par point | OK : la souris bougée après le lâcher ne déplace pas la fenêtre ; 1 ou 2 px tirés non plus ; le glisser normal, même rapide, marche |
 | 5 : chutes de Lune chronométrées | pas mesurées |
-| 7 : `vid0` (livraison 3) | `PAIRA` et `PAIRES` OK ; **`cc suivre.c` passe** (raté autrement le 22/12) ; `SDRAMTST` : durée 0x2207 ms, soit 8 711 ms |
+| `vid0` (livraison 3) | `PAIRA` et `PAIRES` OK ; **`cc suivre.c` passe** (raté autrement le 22/12) ; `SDRAMTST` : `RESULTAT : OK`, durée 0x2207 ms, soit 8 711 ms |
 
 La panne de `cc` du 22/12 est donc réparée par la livraison 3, en `vid1` comme en `vid0`. Pour `SDRAMTST`, on n'a pas de durée de référence (ni en `vid1`, ni avec l'ancien cœur). Le chiffre reste plausible : les deux passages font 16,8 millions d'accès à la SDRAM (8 Mo écrits puis relus, deux fois), soit environ 520 ns par accès, une douzaine de cycles à 25,2 MHz, boucle comprise.
+
+Après ces essais, Téo a choisi `vid0` comme fichier par défaut des fiches ; `vid1` reste le secours (§7).
