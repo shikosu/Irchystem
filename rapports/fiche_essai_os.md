@@ -65,6 +65,8 @@ diskutil eject /Volumes/IM1
 
 Chaque ligne de `shasum` doit finir par `OK`. Sinon, ne copie rien et préviens Claude. La copie remplace `AS.IMX` : celui de la carte est aujourd'hui le `PACKD` de l'essai du 22/12, et il doit être remplacé. Les fichiers de diagnostic du 22/12 ne gênent rien : `ASD.IMX`, `PACK….IMX`, `DUMP…`, les `.BIN`… N'efface ce qui n'est pas dans `build/carte_sd/` qu'après avoir regardé la liste (`ls /Volumes/IM1`).
 
+`dot_clean` peut écrire `Failed trying to change dir to .Spotlight-V100` et `.Trashes` (`Operation not permitted`) : c'est normal. Ces deux dossiers cachés appartiennent à macOS, qui refuse qu'on y entre ; `dot_clean` les saute et nettoie le reste. Ce qui compte, ce sont les `OK` de `shasum`.
+
 Remets la microSD dans la carte CPU.
 
 ## 1. Le bureau apparaît
@@ -91,7 +93,7 @@ Compare avec la maquette, `maquettes/bureau_1280x720.png`. Les fenêtres ne sont
 
 ## 2. Les fenêtres à la souris
 
-1. **Déplacer** : appuie sur la barre de titre d'une fenêtre et glisse. La fenêtre suit, puis reste où tu la lâches. Essaie aussi vite que tu peux, sur la Vague : elle doit suivre sans « décrocher ».
+1. **Déplacer** : appuie sur la barre de titre d'une fenêtre et glisse. La fenêtre suit, puis reste où tu la lâches. Essaie aussi vite que tu peux, sur la Vague : elle doit suivre sans « décrocher ». **Seuil de 3 px** (23/12) : clique sur une barre de titre, puis bouge la souris tout de suite après avoir lâché. La fenêtre ne doit pas bouger. Si tu appuies, tires de 1 ou 2 px puis lâches, elle ne doit pas bouger non plus.
 2. **Passer devant** : clique sur une fenêtre à moitié cachée. Elle passe devant, et son titre passe en gras (celui de l'ancienne fenêtre active redevient simple).
 3. **Le menu de la fenêtre** : place Bureaux pour qu'une autre fenêtre la recouvre en partie, puis clique sur le petit bouton à gauche de sa barre de titre. Bureaux passe devant, et un petit menu s'ouvre sous le bouton, avec deux lignes : « Mettre en arrière » et « Fermer ».
    - Clique sur « Mettre en arrière » : Bureaux passe derrière les autres fenêtres, et celle qui est maintenant devant prend le titre en gras.

@@ -1,6 +1,6 @@
 # Irchystem — Rapport 05 : noyau, fenêtres, événements, chargement des programmes
 
-> Contrat de l'étape 5. Statut : **v0.8 — 22/12/2026 ; choix C1-C7 validés par Téo le 22/12 ; le §10 (v2) est codé (§14), essayé dans l'émulateur sur les quatre cartes** (§13 : C2 et C3 changés par lui, les autres gardés). v0.2 : file d'événements refaite (§8) et points flous tranchés (§7 bis, §8, §9), d'après les bancs écrits sans lire le noyau. v0.3 : six derniers points (titre coupé, arrêt forcé, deux boutons, AltGr, menu de 16 lignes). v0.4 : `TRANSPARENT` = 0xF81F remplace `papier` = −1, qui se confondait avec `BLANC`. v0.5 : souris relue entre deux programmes, appui placé avant le déplacement (§8). v0.6 : `SWAP` avec p0 = 0, calcul et dessin en même temps (§7, §14). v0.7 : menu de la fenêtre et `.IRX` de la carte dans le menu du fond (C2 et C3 changés par Téo, §7 bis). v0.8 : la carte graphique v2 (rapport 18 d'IM-1-gfx) : `carte()` bit 1, texte par `GLYPH` (§10).
+> Contrat de l'étape 5. Statut : **v0.9 — 23/12/2026 ; choix C1-C7 validés par Téo le 22/12 ; le §10 (v2) est codé (§14), essayé dans l'émulateur sur les quatre cartes** (§13 : C2 et C3 changés par lui, les autres gardés). v0.2 : file d'événements refaite (§8) et points flous tranchés (§7 bis, §8, §9), d'après les bancs écrits sans lire le noyau. v0.3 : six derniers points (titre coupé, arrêt forcé, deux boutons, AltGr, menu de 16 lignes). v0.4 : `TRANSPARENT` = 0xF81F remplace `papier` = −1, qui se confondait avec `BLANC`. v0.5 : souris relue entre deux programmes, appui placé avant le déplacement (§8). v0.6 : `SWAP` avec p0 = 0, calcul et dessin en même temps (§7, §14). v0.7 : menu de la fenêtre et `.IRX` de la carte dans le menu du fond (C2 et C3 changés par Téo, §7 bis). v0.8 : la carte graphique v2 (rapport 18 d'IM-1-gfx) : `carte()` bit 1, texte par `GLYPH` (§10). v0.9 (choix de Téo du 23/12) : un cadre ne suit le pointeur qu'après 3 px de glissement (§1, §14).
 > Fini quand : **on déplace, empile et ferme des fenêtres à la souris**, et deux programmes tournent en même temps dans leurs fenêtres.
 
 ---
@@ -10,7 +10,7 @@
 L'écran de la [maquette](../maquettes/bureau_1280x720.png), au pixel près pour les cadres : fond bleu, fenêtres grises, pointeur noir et blanc.
 
 - Clic n'importe où dans une fenêtre : elle passe **devant** et reçoit le clavier.
-- Bouton gauche tenu sur la **barre de titre** : la fenêtre suit la souris. Elle ne sort pas de l'écran : au moins 32 pixels de barre restent visibles.
+- Bouton gauche tenu sur la **barre de titre** : la fenêtre suit la souris. Elle ne sort pas de l'écran : au moins 32 pixels de barre restent visibles. Elle ne part qu'une fois le pointeur à **3 px** ou plus de l'appui, en x ou en y (v0.9) ; ensuite, elle suit le pointeur au pixel près.
 - Clic sur le **bouton du menu** (le petit bouton à gauche du titre) : un petit menu s'ouvre, « Mettre en arrière » et « Fermer » (§7 bis). « Fermer » envoie `FERMER` au programme.
 - Clic droit sur le **fond** : un menu « Programmes » avec les lignes de `DEMARRE.TXT` (§9), plus « Quitter Irchystem ».
 - Les coins de redimensionnement sont dessinés, mais **pas encore actifs** (v1 : taille fixe).
@@ -289,6 +289,12 @@ Le noyau de `os/` suit la v0.8. Ce qui suit précise ce que le contrat ne disait
   - dans un relevé, l'ordre est : d'abord la fin d'un appui tenu, lâché puis appuyé de nouveau ; puis les nouveaux appuis, à la position d'avant ; puis le déplacement (`BOUGE`, ou le glisser d'un cadre) ; enfin les lâchers, à la position d'après ;
   - essai avec Lune en jeu et Vague, sur la carte de l'étape 9 : 3 glissers rapides de la barre de Vague sur 3 ont réussi (contre 0 sur 3 avec le noyau d'avant). L'appui et les premiers 150 px arrivent dans le même relevé, puis 150 px par image.
 - **Bouton du menu** (v0.7) : le menu de la fenêtre s'ouvre à l'appui, pas au lâcher. **Glisser** : par toute partie du cadre hors de la zone utile et du bouton (barre, bords, coins), avec n'importe quel bouton.
+- **Seuil du glisser** (v0.9, choix de Téo du 23/12 ; `SEUIL_GLISSE` de `os/entrees.c`) :
+  - le cadre ne part qu'une fois le pointeur à 3 px ou plus de l'appui, en x ou en y, le bouton encore tenu. Il rattrape alors le pointeur d'un coup : le point saisi reste sous le pointeur ;
+  - un déplacement lu dans le même relevé que le lâcher du bouton ne le fait pas partir, puisqu'on ne sait pas s'il est venu avant ou après. C'est ce qui décalait la fenêtre de 12 px sur la v2 avec `LINE_V` (rapport 08, §12, phase 3). Un glisser déjà parti reçoit, lui, ce dernier déplacement ;
+  - un appui et 3 px ou plus dans le même relevé restent un glisser (le glisser rapide de la v0.5) ; un appui et 2 px, non ;
+  - `souris()` rend toujours 0 pour les boutons dès l'appui sur un cadre, avant le seuil comme après ;
+  - coût : 34 mots de code et 3 de variables. Bancs : S21b (13 cas, dont un contrôle négatif de chaque règle : seuil à 0, puis condition du bouton enlevée), et des pas de 3 px au plus ajoutés aux 40 suites de `mac_essai.py`. Sans le seuil, 3 des 40 suites échouent.
 - **Menu du fond** :
   - un clic droit sans bouger (4 px au plus) le laisse ouvert ;
   - appuyer, glisser, puis lâcher sur une ligne la choisit aussi ;

@@ -216,12 +216,19 @@ class Essai:
         self.banc.clic(b)
 
     def glisser(self, x0, y0, dx, dy, b=1, pas_max=60):
-        """Appuie en (x0, y0), tire de (dx, dy) en pas de pas_max pixels au plus, relâche."""
+        """Appuie en (x0, y0), tire de (dx, dy) en pas de pas_max pixels au plus, relâche.
+        Contrat 05 v0.9 : un cadre ne part qu'à 3 px de l'appui. Pour un glisser plus court (S24c, S24d : un titre placé au pixel près), on tire
+        d'abord 8 px plus loin, vers le milieu de l'écran, puis on revient sans lâcher : une fois parti, le cadre suit le pointeur au pixel près."""
         self.vers(x0, y0)
         self.banc.images(2)
         self.banc.souris(0, 0, b)
         self.banc.images(3)
         rx, ry = dx, dy
+        if (dx or dy) and abs(dx) < 3 and abs(dy) < 3:
+            o = 8 if x0 < 640 else -8
+            self.banc.souris(o, 0, b)
+            self.banc.images(1)
+            rx -= o
         while rx or ry:
             sx = max(-pas_max, min(pas_max, rx))
             sy = max(-pas_max, min(pas_max, ry))
@@ -1492,6 +1499,89 @@ def S21_releve_unique(noyau):
     return e
 
 
+
+def S21b_seuil_glisser(noyau):
+    """Contrat 05 v0.9 §8 (choix de Téo du 23/12) : un cadre ne suit le pointeur qu'après 3 px de glissement depuis l'appui (en x ou en y), bouton tenu ;
+    un déplacement lu dans le même rapport que le lâcher ne le fait pas partir ; une fois parti, le point saisi reste sous le pointeur."""
+    e = Essai('S21b_seuil_glisser', noyau, ['ECHO.IRX'])
+    if not e.demarrer(1):
+        return e
+    a = e.ajouter('ECHO')
+    e.banc.images(4)
+
+    def recaler():
+        """Comme dans S21 : après un essai raté, on retrouve la fenêtre et le pointeur à l'écran."""
+        mes = mesurer_fenetre(e, a)
+        if mes:
+            a.x, a.y = mes
+        pp = E.chercher_pointeur(BA.vers565(e.banc.ecran()))
+        if pp:
+            e.p = tuple(pp[0])
+        e.bur.activer(a)
+
+    def pas(dx, dy, b):
+        """Un rapport de souris (dx, dy, boutons b), puis 3 images ; le pointeur du test suit."""
+        e.banc.souris(dx, dy, b)
+        e.banc.images(3)
+        e.p = (min(max(e.p[0] + dx, 0), 1279), min(max(e.p[1] + dy, 0), 719))
+
+    # d'abord la fenêtre au milieu de l'écran, par un glisser ordinaire (grands pas)
+    px, py = a.point_barre()
+    e.glisser(px, py, 400 - a.x, 250 - a.y, pas_max=60)
+    e.relacher()
+    a.x, a.y = 400, 250
+    e.comparer('glisser ordinaire jusqu\'en (400, 250)')
+    # A. 2 px en x et 2 px en y, bouton tenu : rien ; 1 px de plus en x (3 depuis l'appui) : la fenêtre part et rattrape le pointeur
+    recaler()
+    px, py = a.point_barre()
+    e.vers(px, py)
+    e.banc.images(3)
+    m = e.marque()
+    pas(0, 0, 1)
+    for (dx, dy) in ((1, 0), (1, -1), (0, -1)):
+        pas(dx, dy, 1)
+    e.comparer('appui sur la barre de titre, puis 2 px à droite et 2 px vers le haut, bouton tenu : la fenêtre ne bouge pas')
+    pas(1, 0, 1)
+    a.x += 3
+    a.y -= 2
+    e.comparer('… 1 px de plus à droite (3 px depuis l\'appui) : la fenêtre part et rattrape le pointeur (+3, -2)')
+    pas(1, 1, 1)
+    a.x += 1
+    a.y += 1
+    e.comparer('… une fois partie, elle suit le pointeur au pixel près (+1, +1)')
+    e.ok('… et le programme ne reçoit pas d\'APPUI', not e.evts('ECHO', m, (4,)), str(e.evts('ECHO', m)))
+    e.relacher()
+    e.comparer('… bouton relâché : la fenêtre reste là')
+    # B. appui, puis UN rapport « lâcher + déplacement » : rien (le cas vu sur la v2lv, rapport 08 §12, phase 3)
+    recaler()
+    px, py = a.point_barre()
+    e.vers(px, py)
+    e.banc.images(3)
+    pas(0, 0, 1)
+    pas(12, 7, 0)
+    e.comparer('appui sur la barre de titre, puis UN rapport « lâcher + déplacement de +12, +7 » : la fenêtre ne bouge pas')
+    pas(20, 10, 0)
+    e.comparer('… puis le pointeur bouge sans bouton : la fenêtre ne bouge toujours pas')
+    # C. UN rapport « appui + 2 px », puis on lâche : rien ; D. UN rapport « appui + 3 px » : la fenêtre part (le glisser rapide de S21 reste un glisser)
+    recaler()
+    px, py = a.point_barre()
+    e.vers(px, py)
+    e.banc.images(3)
+    pas(2, 0, 1)
+    e.comparer('UN rapport « appui + 2 px à droite » sur la barre de titre : la fenêtre ne bouge pas')
+    e.relacher()
+    e.comparer('… bouton relâché : toujours rien')
+    recaler()
+    px, py = a.point_barre()
+    e.vers(px, py)
+    e.banc.images(3)
+    pas(0, 3, 1)
+    a.y += 3
+    e.comparer('UN rapport « appui + 3 px vers le bas » sur la barre de titre : la fenêtre part (+0, +3)')
+    e.relacher()
+    e.comparer('… bouton relâché : la fenêtre reste là')
+    return e
+
 # ======================================================================================================
 #  Contrat 05 v0.7 : le menu de la fenêtre (§1, §7 bis) et les .IRX de la carte dans le menu du fond
 #  Écrits d'après le CONTRAT seul. Les lignes se retrouvent par leur texte (police 8 x 16) ; l'aspect exact du menu n'est pas jugé, sauf sa place et sa taille
@@ -2293,13 +2383,13 @@ def S24f_encre_transparente(noyau):
 SCENARIOS = [S01_demarrage, S02_pointeur, S03_clic_active, S04_deplacer, S05_empiler, S06_fermer_menu, S07_menu_fond, S07b_menu_25_lignes, S08_deux_animes,
              S09_souris_evenements, S10_clavier, S11_effets_programme, S12_quitter_programme, S13a_file_12, S13b_file_pleine, S13c_bouge_17,
              S13d_bouge_limite, S13e_image_unique, S14_banques, S15_lenteur, S16_places, S17_quitter_irchystem, S17b_quitter_sourd, S18_cascade_apres_fermeture,
-             S19_titre_et_bourrage, S20_papier, S21_releve_unique,
+             S19_titre_et_bourrage, S20_papier, S21_releve_unique, S21b_seuil_glisser,
              S22a_menu_ouvre, S22b_fermer_clic, S22c_fermer_glisse, S22d_arriere_clic, S22e_arriere_glisse, S22f_arriere_seule, S22g_sans_rien, S22l_clic_autre_fenetre, S22h_evenements,
              S22i_exclusifs, S22j_bord, S22k_fermee_par_son_programme, S23a_fond_irx, S23b_fond_16,
              S24a_carte_registre, S24b_titre_mots, S24c_coupe_bord, S24d_coupe_fenetre, S24e_polices_depart, S24f_encre_transparente]
 NOMS = ['S01_demarrage', 'S02_pointeur', 'S03_clic_active', 'S04_deplacer', 'S05_empiler', 'S06_fermer_menu', 'S07_menu_fond', 'S07b_menu_25', 'S08_deux_animes',
         'S09_souris_evenements', 'S10_clavier', 'S11_effets_programme', 'S12_quitter_programme', 'S13a_file_12', 'S13b_file_pleine', 'S13c_bouge_17', 'S13d_bouge_limite', 'S13e_image_unique', 'S14_banques',
-        'S15_lenteur', 'S16_places', 'S17_quitter_irchystem', 'S17b_quitter_sourd', 'S18_cascade', 'S19_titre_bourrage', 'S20_papier', 'S21_releve_unique',
+        'S15_lenteur', 'S16_places', 'S17_quitter_irchystem', 'S17b_quitter_sourd', 'S18_cascade', 'S19_titre_bourrage', 'S20_papier', 'S21_releve_unique', 'S21b_seuil_glisser',
         'S22a_menu_ouvre', 'S22b_fermer_clic', 'S22c_fermer_glisse', 'S22d_arriere_clic', 'S22e_arriere_glisse', 'S22f_arriere_seule', 'S22g_sans_rien', 'S22l_clic_autre_fenetre', 'S22h_evenements',
         'S22i_exclusifs', 'S22j_bord', 'S22k_fermee_par_son_programme', 'S23a_fond_irx', 'S23b_fond_16',
         'S24a_carte_registre', 'S24b_titre_mots', 'S24c_coupe_bord', 'S24d_coupe_fenetre', 'S24e_polices_depart', 'S24f_encre_transparente']

@@ -86,6 +86,8 @@ ls -R /Volumes/IM1 | head -60
 
 (Chaque ligne de `shasum` doit finir par `OK`. Sinon, ne copie rien.) Tu dois voir `BIN/` avec ses programmes, et **aucun** `WC.IRX`, `HEAD.IRX`, `CP.IRX`… à la racine (ils sont dans `BIN/` maintenant). S'il en reste à la racine d'une ancienne copie : efface-les (`rm /Volumes/IM1/WC.IRX`, etc.).
 
+`dot_clean` peut écrire `Failed trying to change dir to .Spotlight-V100` et `.Trashes` (`Operation not permitted`) : c'est normal. Ces deux dossiers cachés appartiennent à macOS, qui refuse qu'on y entre ; `dot_clean` les saute et nettoie le reste. Ce qui compte, ce sont les `OK` de `shasum`.
+
 Éjecte la carte (`diskutil eject /dev/diskN`), mets-la dans l'IM-1, appuie sur S1. Le bureau doit apparaître comme à la fiche précédente.
 
 ## 2. Les dossiers dans le Terminal

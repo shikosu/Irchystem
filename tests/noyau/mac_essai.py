@@ -261,7 +261,7 @@ def suite(graine, n=60, v2=False, mots=None):
         elif o < 0.3 and vivantes:
             f = rnd.choice(vivantes)
             no.ordre(f'X {f}')
-            if glisse is ids[f]:
+            if glisse and glisse[0] is ids[f]:
                 glisse = None
             if menu and menu.f is ids[f]:          # son menu se ferme avec elle
                 menu = None
@@ -276,14 +276,20 @@ def suite(graine, n=60, v2=False, mots=None):
             f = rnd.choice(vivantes)
             no.ordre(f'R {f} {rnd.randint(-20, 300)} {rnd.randint(-20, 200)} {rnd.randint(1, 200)} {rnd.randint(1, 120)} {rnd.randint(0, 65535)}')
         elif o < 0.75:                             # le pointeur bouge (avec le bouton s'il est tenu)
-            dx, dy = rnd.randint(-127, 127), rnd.randint(-127, 127)
+            if rnd.random() < 0.3:                 # v0.9 : des petits pas, pour le seuil de 3 px du glisser
+                dx, dy = rnd.randint(-3, 3), rnd.randint(-3, 3)
+            else:
+                dx, dy = rnd.randint(-127, 127), rnd.randint(-127, 127)
             b = 1 if glisse else 0
             no.ordre(f'S {dx} {dy} {b} 0')
             bu.px = min(max(bu.px + dx, 0), 1279)
             bu.py = min(max(bu.py + dy, 0), 719)
-            if glisse:
-                glisse[0].x, glisse[0].y = bu.px - glisse[1], bu.py - glisse[2]
-                borne(glisse[0])
+            if glisse:                             # v0.9 : le cadre ne part qu'à 3 px de l'appui (en x ou en y), puis suit le pointeur
+                if not glisse[5] and (abs(bu.px - glisse[3]) >= 3 or abs(bu.py - glisse[4]) >= 3):
+                    glisse[5] = True
+                if glisse[5]:
+                    glisse[0].x, glisse[0].y = bu.px - glisse[1], bu.py - glisse[2]
+                    borne(glisse[0])
             if menu:
                 menu.choix = menu.ligne(bu.px, bu.py)
         elif glisse:                               # on lâche
@@ -310,7 +316,7 @@ def suite(graine, n=60, v2=False, mots=None):
                 dans_zone = BORD <= lx < BORD + dessous.w and BARRE <= ly < BARRE + dessous.h
                 bouton = 8 <= lx < 22 and 5 <= ly < 18
                 if not dans_zone and not bouton:
-                    glisse = (dessous, lx, ly)
+                    glisse = [dessous, lx, ly, x, y, False]   # fenêtre, point saisi, place de l'appui, parti
                 elif bouton:                       # v0.7 : le menu de la fenêtre s'ouvre ; lâché sans bouger, il reste ouvert
                     menu = Menu(dessous, x, y)
                     if rnd.random() < 0.4:         # appuyer, glisser, lâcher (sur une ligne, ou presque sans bouger)

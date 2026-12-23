@@ -3,6 +3,7 @@
    (menu de la fenêtre, v0.7), menu du fond. */
 
 enum { BOUGE_LIBRES = 17 };       /* un BOUGE qui ne remplace pas le dernier n'entre que s'il reste 17 places (§8) */
+enum { SEUIL_GLISSE = 3 };        /* un cadre ne suit le pointeur qu'après 3 px de glissement, bouton tenu (§8 v0.9, choix de Téo du 23/12) */
 
 /* ---- files d'événements : une par fenêtre, 32 places, la plus ancienne d'abord ; seq numérote dans l'ordre ---- */
 unsigned seqg;
@@ -66,6 +67,7 @@ int cherche(int p, int f) {
 int sx, sy, sb;                    /* derniers SOU_X, SOU_Y, boutons */
 int prise_f = -1;                  /* fenêtre qui a reçu un APPUI : BOUGE et LACHE vont à elle tant qu'un bouton est tenu */
 int glisse_f = -1, glisse_b, gox, goy;   /* fenêtre que l'on glisse par son cadre */
+int glisse_ok, gpx, gpy;           /* 1 : le glisser a commencé (seuil franchi) ; (gpx, gpy) : où était le pointeur à l'appui */
 int menu_appui, mpx, mpy;          /* le menu vient de s'ouvrir par un appui en (mpx, mpy) */
 
 void menu_ferme(void) {            /* ferme le menu ouvert, sans rien choisir */
@@ -165,6 +167,8 @@ void appui(int bit) {
     else if (glisse_f < 0) {
         glisse_f = f; glisse_b = bit;
         gox = x; goy = y;
+        gpx = px; gpy = py;
+        glisse_ok = 0;
     }
 }
 
@@ -190,7 +194,14 @@ void lache(int bit, int boutons) {
 void bouge(int boutons) {
     int f, i;
     struct fen *w;
-    if (glisse_f >= 0) deplace(glisse_f, px - gox, py - goy);
+    /* Seuil (v0.9) : le cadre ne part qu'une fois le pointeur à SEUIL_GLISSE px ou plus de l'appui, en x ou en y, bouton encore
+       tenu. Un déplacement lu dans le même relevé que le lâcher ne le fait pas partir : on ne sait pas s'il est venu avant ou
+       après (un clic suivi tout de suite d'un geste ne décale plus la fenêtre). Une fois parti, le cadre suit le pointeur au
+       pixel près : le point saisi reste sous le pointeur. */
+    if (glisse_f >= 0) {
+        if (!glisse_ok && boutons & glisse_b && (abs(px - gpx) >= SEUIL_GLISSE || abs(py - gpy) >= SEUIL_GLISSE)) glisse_ok = 1;
+        if (glisse_ok) deplace(glisse_f, px - gox, py - goy);
+    }
     if (menu_ouvert) {
         i = menu_ligne(px, py);
         if (i != mchoix) { mchoix = i; abime(mx, my, ml, mh); }
