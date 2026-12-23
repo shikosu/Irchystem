@@ -1,5 +1,5 @@
-/* fichiers.c : les commandes de fichiers du Terminal (contrat 08 §4.1, lot 2B) : ls, cat, rm. Les autres (cp, mv, wc, head, tail, grep,
-   hexdump, df) sont des programmes texte à part : apps/bin/cp.c, mv.c, wc.c, head.c, tail.c, grep.c, hexdump.c, df.c, avec apps/term/texte.h
+/* fichiers.c : les commandes de fichiers du Terminal (contrat 08 §4.1, lot 2B) : ls, cat. Les autres (rm, cp, mv, wc, head, tail, grep,
+   hexdump, df) sont des programmes texte à part : apps/bin/rm.c, cp.c, mv.c, wc.c, head.c, tail.c, grep.c, hexdump.c, df.c, avec apps/term/texte.h
    (décision du coordinateur, 22/12 : le Terminal dépassait 8 192 mots) ; ils sont dans /BIN (choix T21, lot 4B). Inclus par terminal.c APRÈS les primitives du §4.6 (ecrit, ecrit_n, ecrit_32, faute, faute_txt, interrompu,
    option, erreur_arg, cede) : ce fichier ne parle jamais à la fenêtre, seulement à elles.
 
@@ -22,6 +22,7 @@ int fx_stop(char *c) {
 }
 
 int fx_maj(int c) { return c >= 'a' && c <= 'z' ? c - 32 : c; }
+#include "term/joker.c"
 
 /* « CMD : il manque... / trop d'arguments » (k : voir erreur_arg) ; rend 2 */
 int fx_arg(char *c, int k) {
@@ -129,11 +130,24 @@ void fx_ent(char *nom, int *t, int lg, int k) {
 
 int c_ls(int n, char **a) {
     int dr, i, k, r, t[3];
-    char nom[16], *p, *b;
+    char nom[16], d[80], *p, *b;
     i = option(a, n, "l", &dr);
     if (i < 0) return 2;
     if (n - i > 1) return fx_arg(a[0], 1);
     p = i < n ? a[i] : "";
+    if (joker(p)) {
+        jk_debut(p, 0);
+        for (k = 0; (r = jk_suivant(d)) > 0; k++) {
+            fx_ent(d + strlen(jk_p), jk_t, dr & 1, k);
+            if (interrompu()) return fx_stop(a[0]);
+        }
+        if (r < 0 || !k) {
+            faute(p, r == -1 ? -12 : r ? r : -1);
+            return 1;
+        }
+        if (k & 1 && !(dr & 1)) ecrit("\n");
+        return 0;
+    }
     if (*p) {
         r = fichier_op(4, p, t);
         if (r) {
@@ -161,37 +175,25 @@ int c_ls(int n, char **a) {
     return 0;
 }
 
-/* ---- cat, rm ---- */
-int c_cat(int n, char **a) {
-    int i, r;
-    if (n < 2) return fx_arg(a[0], 3);
-    r = 0;
-    for (i = 1; i < n; i++) {
-        if (fx_ouvre(a[i])) {
-            r = 1;
-            continue;
-        }
-        while (fx_ligne(0)) {
-            ecrit(fx_l);
-            if (!fx_cont) ecrit("\n");
-            if (interrompu()) return fx_stop(a[0]);
-        }
-        if (fx_fin(a[i])) r = 1;
+/* ---- cat ---- */
+int cat_un(char *nom) {
+    if (fx_ouvre(nom)) return 1;
+    while (fx_ligne(0)) {
+        ecrit(fx_l);
+        if (!fx_cont) ecrit("\n");
+        if (interrompu()) return 130;
     }
-    return r;
+    return fx_fin(nom);
 }
 
-int c_rm(int n, char **a) {
-    int i, e, r;
+int c_cat(int n, char **a) {
+    int i, r, k;
     if (n < 2) return fx_arg(a[0], 3);
     r = 0;
     for (i = 1; i < n; i++) {
-        if (interrompu()) return fx_stop(a[0]);
-        e = fichier_op(3, a[i], 0);
-        if (e) {
-            faute(a[i], e == -6 ? -1 : e);
-            r = 1;
-        }
+        k = pour_tous(a[i], cat_un);
+        if (k == 130) return fx_stop(a[0]);
+        r |= k;
     }
     return r;
 }

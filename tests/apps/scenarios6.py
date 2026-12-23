@@ -492,6 +492,11 @@ def commande(e, cmd, attente=12):
     return lignes, cur, ident, derniere_sortie(lignes, cur, cmd)
 
 
+def programmes_bin(*noms):
+    """Les commandes devenues des programmes (rapports 08 et 10), prises dans build/os/BIN et mises à la racine de la carte du banc (le Terminal y cherche aussi)."""
+    return [(n, open(os.path.join(IRCH, 'build', 'os', 'BIN', n), 'rb').read()) for n in noms]
+
+
 def S64_terminal_commandes(noyau):
     """Terminal §3 v0.2 : ls (deux colonnes 12 + 6), cat (ligne longue), aide, heure, erreurs, lancement de NOM et NOM &."""
     texte = b'Premiere ligne\r\nDeuxieme ligne\r\n' + b'L' * 100 + b'\r\nTroisieme\r\n'
@@ -502,6 +507,7 @@ def S64_terminal_commandes(noyau):
         heure = os.path.join(IRCH, 'build', 'os', 'BIN', 'HEURE.IRX')
     if os.path.exists(heure):
         extra.append(('HEURE.IRX', open(heure, 'rb').read()))
+    extra += programmes_bin('RM.IRX', 'AIDE.IRX')
     e = terminal_seul('S64', noyau, extra=extra)
     attendu = e.banc.attendu_dossier
     attendre_invite(e)
@@ -556,7 +562,7 @@ def S64_terminal_commandes(noyau):
 
 def S64b_terminal_rm(noyau):
     """Terminal : rm NOM supprime le fichier (la carte est relue avec fat_img), nom en minuscules."""
-    extra = [('NOTES.TXT', b'abc\r\n'), ('AUTRE.TXT', b'xyz\r\n')]
+    extra = [('NOTES.TXT', b'abc\r\n'), ('AUTRE.TXT', b'xyz\r\n')] + programmes_bin('RM.IRX')
     e = terminal_seul('S64b', noyau, extra=extra)
     attendre_invite(e)
     lignes, cur, ident, sortie = commande(e, 'rm notes.txt', attente=20)

@@ -1,5 +1,5 @@
 /* aide.c : AIDE.IRX, « aide CMD » du Terminal (rapport 08 §4.5) sorti en programme texte (§7) : les lignes de AIDE.TXT qui suivent @CMD
-   jusqu'au prochain @. « aide » seul (la liste courte) reste dans le Terminal. Pas de section : « aide : pas d'aide pour CMD », code 1.
+   jusqu'au prochain @. « aide » seul : la liste courte (dans le Terminal jusqu'au rapport 10 : elle y prenait 450 mots). Pas de section : « aide : pas d'aide pour CMD », code 1.
    Pas de fichier : « AIDE.TXT : fichier introuvable », code 1. AIDE.TXT est à la racine : le programme le lit par « /AIDE.TXT », car il prend le
    dossier courant du Terminal qui l'a lancé (lot 4B). */
 #include "irx.h"
@@ -17,9 +17,16 @@ int lit(void) {                  /* une ligne de AIDE.TXT dans l ; 0 à la fin *
 
 int main(void) {
     int ok, i, j;
-    if (!lire_arguments(a, 64)) {
-        puts("aide : il manque un argument");
-        return 2;
+    if (!lire_arguments(a, 64)) {  /* « aide » seul : la liste courte ; elle marche sans AIDE.TXT */
+        puts("fichiers   : ls cat rm cp mv wc head tail grep hexdump df");
+        puts("dossiers   : cd pwd mkdir rmdir");
+        puts("programmes : ps kill mem uptime version carte bureau heure");
+        puts("             cc as edit ; NOM [ARG...] [&] lance NOM.IRX");
+        puts("m\xE9dias     : gif play ; run PROG.IMX [ARG...]");
+        puts("shell      : echo set unset sh exit efface aide ; NOM=valeur ; > >>");
+        puts("noms       : * et ? (aide jokers) ; Tab, Page haut (aide touches)");
+        puts("aide CMD   : la syntaxe d'une commande");
+        return 0;
     }
     for (i = 0; a[i]; i++) if (a[i] >= 'a' && a[i] <= 'z') a[i] -= 32;
     if (!ouvrir("/AIDE.TXT")) {

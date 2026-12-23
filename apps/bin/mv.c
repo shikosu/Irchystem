@@ -1,26 +1,43 @@
 /* mv.c : MV.IRX, la commande mv du Terminal (rapport 08 §4.1) sortie en programme texte (décision du coordinateur, 22/12).
    mv SOURCE DEST : renommer() (n° 51) : fichiers et dossiers, sans rien recopier. DEST est un dossier qui existe (SOURCE y va, sous son nom) ou
-   le nouveau nom. Un fichier DEST qui existe est remplacé (choix T13) : on le supprime, puis on recommence. Rien n'est écrit si tout va bien. */
+   le nouveau nom. Un fichier DEST qui existe est remplacé (choix T13) : on le supprime, puis on recommence. Rien n'est écrit si tout va bien.
+   SOURCE avec un joker (rapport 10 §3) : DEST doit être un dossier ; les dossiers ne bougent pas. */
 #include "term/texte.h"
+
+char *mv_d;                        /* DEST */
+
+int mv_un(char *src) {
+    int r, t[3];
+    char *p;
+    if (interrompu()) return 130;
+    r = renommer(src, mv_d);
+    if (r == -4 && !fichier_op(4, src, t) && !(t[2] & 0x10)) {    /* DEST existe : un fichier prend sa place (choix T13) */
+        p = mv_d;
+        if (!fichier_op(4, p, t) && t[2] & 0x10) {                 /* DEST est un dossier : c'est DEST/NOM qui gêne */
+            fx_dans(p, src);
+            p = fx_p;
+        }
+        if (!fichier_op(4, p, t) && !(t[2] & 0x10) && !fichier_op(3, p, 0)) r = renommer(src, mv_d);
+    }
+    if (r) {
+        faute(r == -1 && !fichier_op(4, src, t) ? mv_d : r == -4 ? mv_d : src, r);
+        return 1;
+    }
+    if (!fichier_op(4, src, t)) return 0;      /* encore là (DEST est son propre dossier) : son numéro n'a pas changé */
+    jk_k--;                        /* parti du dossier : le suivant a pris son numéro */
+    return 0;
+}
 
 int c_mv(int n, char **a) {
     int r, t[3];
-    char *p;
     if (n != 3) return fx_arg(a[0], n < 3 ? 0 : 1);
-    r = renommer(a[1], a[2]);
-    if (r == -4 && !fichier_op(4, a[1], t) && !(t[2] & 0x10)) {    /* DEST existe : un fichier prend sa place (choix T13) */
-        p = a[2];
-        if (!fichier_op(4, p, t) && t[2] & 0x10) {                 /* DEST est un dossier : c'est DEST/NOM qui gêne */
-            fx_dans(p, a[1]);
-            p = fx_p;
-        }
-        if (!fichier_op(4, p, t) && !(t[2] & 0x10) && !fichier_op(3, p, 0)) r = renommer(a[1], a[2]);
-    }
-    if (r) {
-        faute(r == -1 && !fichier_op(4, a[1], t) ? a[2] : r == -4 ? a[2] : a[1], r);
+    mv_d = a[2];
+    if (joker(a[1]) && ((r = fichier_op(4, mv_d, t)) || !(t[2] & 0x10))) {     /* plusieurs fichiers : DEST doit être un dossier */
+        faute(mv_d, r == -1 ? -12 : r ? r : -3);
         return 1;
     }
-    return 0;
+    r = pour_tous(a[1], mv_un);
+    return r == 130 ? fx_stop(a[0]) : r;
 }
 
 int main(void) {

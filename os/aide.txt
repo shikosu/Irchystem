@@ -8,22 +8,27 @@ ls [-l] [CHEMIN]
   (65535 au plus). Un dossier : NOM/ et <DOS>.
   -l : un par ligne, avec la taille exacte et <dossier> pour un dossier.
   CHEMIN : un dossier (son contenu) ou un fichier (sa seule ligne).
+  Avec un joker (ls *.C) : tous les noms qui répondent.
 @cat
 cat FICHIER...
   Écrit les fichiers l'un après l'autre. Un fichier introuvable : un
   message, puis le suivant, et le code 1 à la fin.
 @rm
-rm FICHIER...
+rm [-f] FICHIER...
   Supprime les fichiers. Un dossier se supprime avec rmdir.
+  Avec un joker (rm *.S), rm compte les fichiers et demande avant : o pour
+  effacer, toute autre réponse n'efface rien (code 1).
+  -f : sans demander (dans un script, par exemple).
 @cp
 cp SOURCE DEST
   Copie un fichier, octet pour octet. DEST est un dossier (la copie y
   garde son nom) ou le nom de la copie. Si DEST existe, il est remplacé.
+  Avec un joker (cp *.C SAUVE) : DEST est un dossier.
 @mv
 mv SOURCE DEST
   Déplace ou renomme un fichier ou un dossier, sans le recopier. DEST est
   un dossier (SOURCE y va) ou le nouveau nom. Un fichier DEST est
-  remplacé.
+  remplacé. Avec un joker (mv *.C SAUVE) : DEST est un dossier.
 @wc
 wc FICHIER...
   Pour chaque fichier : lignes, mots et octets, puis son nom. Avec plus
@@ -76,6 +81,18 @@ CHEMIN : JEUX/PONG.IRX (depuis le dossier courant), /JEUX/PONG.IRX
   comptent pas. Toutes les commandes qui prennent un nom prennent un
   chemin ; cp et mv : DEST peut être un dossier. cc JEUX/PONG.C compile
   dans JEUX : PONG.S et PONG.IRX y sont rangés.
+@jokers
+*.C   A*.TXT   JEUX/P?.S
+  * : zéro caractère ou plus ; ? : un seul. Dans le dernier nom d'un
+  chemin seulement. Majuscules et minuscules ne comptent pas.
+  Pour ls, cat, rm, cp, mv, wc et grep (ses fichiers, pas son MOTIF).
+  Les dossiers ne répondent pas, sauf à ls.
+@touches
+Tab : finit le nom commencé ; s'il y a plusieurs réponses, les montre.
+Haut, Bas : les huit lignes tapées avant.
+Page haut, Page bas : le texte passé (448 lignes) ; taper une touche, ou
+une sortie qui arrive, ramène en bas.
+Échap : arrête la commande. Ctrl+D : fin de ce que l'on tape.
 @bin
 /BIN : les programmes texte (cp mv wc head tail grep hexdump df heure
   aide mkdir rmdir ps kill mem uptime version carte bureau). Pour NOM, le

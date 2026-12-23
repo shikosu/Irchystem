@@ -140,6 +140,7 @@ Codes rendus par les fonctions 49 à 56 :
 
 ### 2.5 Mémoire du noyau
 
+- Depuis le rapport 10, `tdem` occupe la place de la police, copiée en SDRAM au départ.
 - Le tampon de `DEMARRE.TXT` (`tdem`, 2 048 mots) ne sert qu'au départ. Le lot 1B peut y prendre son tampon de secteur de FAT (256 mots), à condition de le dire dans le code.
 - **Les fonctions `n_…` tournent sur la pile du programme** (rapport 05, en-tête de `noyau.c`). Les tampons de secteur sont donc des variables globales, jamais des variables locales.
 - Les chaînes passées par un programme peuvent être dans sa banque de code : le noyau les recopie avant de changer `BANK1` (comme `lancer()` aujourd'hui).
@@ -152,7 +153,8 @@ Codes rendus par les fonctions 49 à 56 :
 | 41 | place *p* : arguments en `128 p` (64 mots), chemin du dossier courant en `128 p + 64` (64 mots) |
 | 42 | place *p* : sortie, 512 caractères en `512 p` |
 | 43 | place *p* : entrée, 256 caractères en `256 p` |
-| 44-63 | libres |
+| 44 | la police (2 048 mots), depuis le rapport 10 |
+| 45-63 | libres |
 
 Le noyau y accède par `BANK1`, le temps d'une copie, comme `lancer()`. Les index de lecture et d'écriture des sorties et des entrées restent en RAM (4 mots par place).
 
@@ -278,7 +280,7 @@ T = `TERMINAL.IRX`. Les nombres sont écrits sans espace entre les milliers, com
 
 | Commande | Syntaxe | Où | Lot |
 |---|---|---|---|
-| `aide` | `aide [CMD]` | T (sans argument) ; **`AIDE.IRX`** + `AIDE.TXT` (`aide CMD`) | 2A |
+| `aide` | `aide [CMD]` | **`AIDE.IRX`** (+ `AIDE.TXT` pour `aide CMD`), depuis le rapport 10 | 2A |
 | `efface` | comme aujourd'hui | T | 2A |
 | `heure` | comme aujourd'hui | **`HEURE.IRX`** | 2A |
 | `echo` | `echo [MOT…]` | T | 2A |
@@ -288,7 +290,7 @@ T = `TERMINAL.IRX`. Les nombres sont écrits sans espace entre les milliers, com
 | `NOM [ARG…] [&]` | §3.6 | T + `NOM.IRX` | 2A |
 | `ls` | `ls [-l] [CHEMIN]` | T | 2B |
 | `cat` | `cat FICHIER…` | T | 2B |
-| `rm` | `rm FICHIER…` | T | 2B |
+| `rm` | `rm [-f] FICHIER…` | **`RM.IRX`**, depuis le rapport 10 | 2B |
 | `cp` | `cp SOURCE DEST` | **`CP.IRX`** | 2B |
 | `mv` | `mv SOURCE DEST` | **`MV.IRX`** | 2B |
 | `wc` | `wc FICHIER…` | **`WC.IRX`** | 2B |
@@ -389,7 +391,7 @@ Les places et fenêtres prises (16 − `t[0]`, 20 − `t[1]`), les blocs × 64.
 
 ### 4.5 `aide` et `AIDE.TXT`
 
-`aide` seul écrit une liste courte, faite dans le Terminal (choix T14) :
+`aide` seul écrit une liste courte, faite dans `AIDE.IRX` (choix T14 ; dans le Terminal jusqu'au rapport 10) :
 ```
 fichiers   : ls cat rm cp mv wc head tail grep hexdump df
 dossiers   : cd pwd mkdir rmdir
@@ -397,6 +399,7 @@ programmes : ps kill mem uptime version carte bureau heure
              cc as edit ; NOM [ARG...] [&] lance NOM.IRX
 médias     : gif play ; run PROG.IMX [ARG...]
 shell      : echo set unset sh exit efface aide ; NOM=valeur ; > >>
+noms       : * et ? (aide jokers) ; Tab, Page haut (aide touches)
 aide CMD   : la syntaxe d'une commande
 ```
 `aide CMD` lit `/AIDE.TXT` : les lignes qui suivent `@CMD` jusqu'au prochain `@`. Pas de section : `aide : pas d'aide pour CMD`, code 1. Pas de fichier : `AIDE.TXT : fichier introuvable`, code 1. `os/aide.txt` est mis sur la carte par `os/faire.sh`, en Latin-1, comme `DEMARRE.TXT`.
@@ -684,9 +687,9 @@ Trois agents qui codent, en parallèle dans chaque phase. Un fichier n'a qu'un s
 ## 10. Pas dans ce contrat (plus tard)
 
 - Les tubes `|` (il faudrait des fichiers de passage), `;` et `&&`, `if` et les boucles.
-- Les jokers `*` et `?` (choix T20).
+- Les jokers `*` et `?` (choix T20) : **faits le 23/12**, [rapport 10](10_terminal_confortable.md).
 - Lever la règle « pas d'`evenement()` avec un fichier ouvert » : le noyau garderait l'état des flux du moniteur (0x7E80-0x7E9B et les `W_*`) pour chaque place, à chaque changement de tâche. Environ 1 000 cycles par changement (calcul) ; il faut d'abord savoir exactement quelles variables appartiennent à chaque flux.
-- Revenir en arrière dans le Terminal (PgHaut), `more`, complétion par Tab, historique gardé sur la carte.
+- `more`, historique gardé sur la carte. (Page haut et Tab : faits, [rapport 10](10_terminal_confortable.md).)
 - Un Terminal plus grand (la maquette fixe 600 × 340 ; C1 du rapport 05).
 - Annulation et sélection à la souris dans l'éditeur ; couleurs du C.
 - Noms longs, dates justes (pas d'horloge, A3 du rapport 06), droits.
@@ -721,7 +724,7 @@ Les arguments sont courts ; je les détaillerai dans `choix_pour_contre.md` si t
 | T17 | Texte de l'éditeur dans les banques : **416 lignes de 255** caractères | 832 lignes de 127 ; ou 6 000 caractères sans banques (plus simple, mais `terminal.c` et `lune.c` ne s'ouvrent pas) | tous les `.c` et `.h` d'aujourd'hui s'ouvrent | un fichier de plus de 416 lignes est refusé | 416 × 255 | ok, conseil gardé (22/12) |
 | T18 | Ce qu'on voit dans l'éditeur : 80 × 30, ligne d'état, décalage de 40 colonnes, tabulation d'une case, Tab = 4 espaces, retrait automatique, enregistré en LF (§5.1, §5.3) | numéros de ligne à gauche ; Tab = tabulation ; garder les CRLF | simple ; `cc` lit LF et CRLF | les tabulations d'un fichier du Mac paraissent étroites | celui du §5 | ok, conseil gardé (22/12) |
 | T19 | F5 compile depuis l'éditeur (curseur sur la 1re erreur), F6 lance | compiler seulement au Terminal | écrire, compiler, corriger sans changer de fenêtre | ≈ 150 mots ; l'écran figé pendant `cc` | F5 et F6 | ok, conseil gardé (22/12) |
-| T20 | Jokers `*` et `?` | pas de jokers dans ce contrat | `rm *.S`, `grep x *.C` | ≈ 200 mots ; `cp` et `mv` devraient accepter plusieurs sources vers un dossier | plus tard, après la phase 4 | ok, conseil gardé (22/12) |
+| T20 | Jokers `*` et `?` | pas de jokers dans ce contrat | `rm *.S`, `grep x *.C` | ≈ 200 mots ; `cp` et `mv` devraient accepter plusieurs sources vers un dossier | plus tard, après la phase 4 | ok, conseil gardé (22/12) ; fait le 23/12 (rapport 10) |
 | T21 | Les commandes sorties du Terminal en programmes texte (`GREP.IRX`, `WC.IRX`, `CP.IRX`…, phase 2, faute de place) vont dans **`/BIN`** à la phase 4 : le shell les y cherche, le menu du fond ne les montre plus | extension `.CMD` ; les laisser dans le menu | comme Unix ; pas de nouvelle extension | visibles dans le menu jusqu'à la phase 4 | `/BIN` | **`/BIN`, décidé par Téo le 22/12** |
 | T22 | Une écriture ratée (carte pleine) ne remplace plus le fichier : `fermer()` n'appelle pas l'op 10 du moniteur après une erreur, mais une nouvelle opération du noyau, « abandonner », qui libère dans la FAT les clusters déjà écrits (chaîne de `W_FC`) et remet `X_WON` à 0 ; l'ancienne entrée du dossier n'est pas touchée (phase 4, lot 4A, version 0x0802) | B : l'éditeur seul écrit `EDIT.TMP`, puis supprime et renomme ; C : le laisser et le documenter | corrige d'un coup l'éditeur, `>`, `cp` et tout programme ; l'ancien fichier reste intact | ≈ 80 à 120 mots de noyau | A, au noyau | **A, décidé par Téo le 22/12** |
 

@@ -14,41 +14,45 @@ void fx_aff(unsigned *c, char *nom) {
     ecrit("\n");
 }
 
-int c_wc(int n, char **a) {
-    unsigned c[6], tot[6];
-    int i, o, k, m, r, nb;
-    if (n < 2) return fx_arg(a[0], 3);
-    r = 0;
-    for (i = 0; i < 6; i++) tot[i] = 0;
-    for (i = 1; i < n; i++) {
-        if (fx_ouvre(a[i])) {
-            r = 1;
-            continue;
-        }
-        for (k = 0; k < 6; k++) c[k] = 0;
-        c[4] = fx_rh;
-        c[5] = fx_rl;
-        m = 0;                     /* 1 : on est dans un mot */
-        while ((nb = fx_bloc())) {
-            for (o = 0; o < nb; o++) {
-                k = fx_o(o);
-                if (k == '\n') fx_inc(c);
-                if (k == ' ' || k == '\t' || k == '\r' || k == '\n') m = 0;
-                else if (!m) {
-                    m = 1;
-                    fx_inc(c + 2);
-                }
+unsigned tot[6];
+int nf;                            /* fichiers demandés */
+
+int wc_un(char *nom) {
+    unsigned c[6];
+    int o, k, m, nb;
+    nf++;
+    if (fx_ouvre(nom)) return 1;
+    for (k = 0; k < 6; k++) c[k] = 0;
+    c[4] = fx_rh;
+    c[5] = fx_rl;
+    m = 0;                     /* 1 : on est dans un mot */
+    while ((nb = fx_bloc())) {
+        for (o = 0; o < nb; o++) {
+            k = fx_o(o);
+            if (k == '\n') fx_inc(c);
+            if (k == ' ' || k == '\t' || k == '\r' || k == '\n') m = 0;
+            else if (!m) {
+                m = 1;
+                fx_inc(c + 2);
             }
         }
-        if (fx_arret) return fx_stop(a[0]);
-        if (fx_fin(a[i])) {
-            r = 1;
-            continue;
-        }
-        fx_aff(c, a[i]);
-        for (k = 0; k < 6; k += 2) fx_add(tot + k, c[k], c[k + 1]);
     }
-    if (n > 2) fx_aff(tot, "total");
+    if (fx_arret) return 130;
+    if (fx_fin(nom)) return 1;
+    fx_aff(c, nom);
+    for (k = 0; k < 6; k += 2) fx_add(tot + k, c[k], c[k + 1]);
+    return 0;
+}
+
+int c_wc(int n, char **a) {
+    int i, k, r;
+    if (n < 2) return fx_arg(a[0], 3);
+    for (r = 0, i = 1; i < n; i++) {
+        k = pour_tous(a[i], wc_un);
+        if (k == 130) return fx_stop(a[0]);
+        r |= k;
+    }
+    if (nf > 1) fx_aff(tot, "total");
     return r;
 }
 

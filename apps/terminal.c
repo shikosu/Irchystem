@@ -6,7 +6,9 @@
 
    Ce fichier : l'écran, la sortie des commandes (rapport 08 §4.6), la ligne tapée et la boucle d'événements.
    Les morceaux sont dans apps/term/ et inclus ici (os/faire.sh ne fait un .IRX que des .c de apps/ et de apps/bin/, pas de ceux de apps/term/) :
-       fichiers.c              les commandes de fichiers qui restent dedans (lot 2B) : c_ls, c_cat, c_rm
+       fichiers.c              les commandes de fichiers qui restent dedans (lot 2B) : c_ls, c_cat
+       joker.c                 les jokers * et ? (rapport 10 §3), inclus par fichiers.c et par texte.h
+       tab.c                   la touche Tab (rapport 10 §2)
        dossiers.c              cd et pwd (lot 4B)
        shell.c                 le shell : variables, mots, redirections, scripts, programmes attachés, la table des commandes (lot 2A)
    Chaque commande est une fonction  int c_NOM(int n, char **a)  : a[0] est le mot tapé, n le nombre de mots ; elle rend son code (§3.5).
@@ -48,17 +50,61 @@ char tmp[2 * MAXC + 48];
 int mode_ecr;                      /* ECRAN, FICHIER (le flux d'écriture de libc) ou TAMPON (sortie) */
 int prog = -1;                     /* la place du programme attaché, -1 s'il n'y en a pas (shell.c) */
 int script_on;                     /* un script tourne (shell.c) */
+/* Le texte passé (rapport 10 §1) : un anneau de NR lignes de NC caractères, RB par banque, dans les banques en plus 1 à 4. */
+enum { RB = 112, NR = 448 };
+char ici[NC + 1];                  /* la ligne en cours, de 0 à col - 1 ; rangée quand elle finit */
+int rt, rn;                        /* la place de la prochaine ligne ; le nombre de lignes rangées */
+int vue;                           /* de combien de lignes on est remonté ; 0 : on voit la fin */
 
 void fond(void) {
     effacer(f, BLANC);
     rect(f, 0, 0, 10, H, GRIS);
     rect(f, 10, 0, 1, H, NOIR);
     rect(f, 2, 4, 6, H - 40, SOMBRE);
+    vue = 0;
 }
 
-void curseur(int oui) { rect(f, X0 + 8 * col, 2 + 16 * lig, 8, 15, oui ? NOIR : BLANC); }
+void bk_ecrire(char *src, int dst, int n);     /* n mots de src (banque de données) vers la banque bk, à partir de 0xA000 + dst */
+void bk_lire(char *dst, int src, int n);       /* l'inverse */
+
+void anneau(char *p, int r, int range) {       /* range la ligne p à la place r, ou la relit */
+    int b;
+    b = bk;
+    bk = banque(1 + r / RB);
+    r = r % RB * NC;
+    if (range) bk_ecrire(p, r, NC); else bk_lire(p, r, NC);
+    bk = b;
+}
+
+void curseur(int oui) { if (!vue) rect(f, X0 + 8 * col, 2 + 16 * lig, 8, 15, oui ? NOIR : BLANC); }
+
+/* Redessine les 21 lignes, remontées de v lignes ; v = 0 : l'écran tel qu'il était. */
+void voir(int v) {
+    char b[NC + 1];
+    int i, k, d;
+    if (v > rn - lig) v = rn - lig;
+    if (v < 0) v = 0;
+    if (v == vue) return;
+    vue = v;
+    for (i = 0; i < NL; i++) {
+        d = lig + v - i;           /* la ligne à dessiner est d lignes avant celle en cours */
+        k = 0;
+        if (d > 0) {
+            if (d <= rn) { anneau(b, (rt + NR - d) % NR, 0); k = NC; }
+        } else if (!d) for (; k < col; k++) b[k] = ici[k];
+        while (k < NC) b[k++] = ' ';
+        b[NC] = 0;
+        texte(f, X0, 2 + 16 * i, b, NOIR, BLANC);
+    }
+    curseur(1);
+}
 
 void a_la_ligne(void) {
+    voir(0);
+    while (col < NC) ici[col++] = ' ';
+    anneau(ici, rt, 1);
+    if (++rt == NR) rt = 0;
+    if (rn < NR) rn++;
     col = 0;
     if (lig < NL - 1) { lig++; return; }
     copie(f, XM, 18, L - XM, 16 * (NL - 1), XM, 2);  /* tout remonte d'une ligne, la marge ne bouge pas */
@@ -70,6 +116,7 @@ void a_la_ligne(void) {
 void ecran_ecrit(char *s) {
     char b[NC + 1];
     int k, c;
+    if (*s) voir(0);
     while (*s) {
         c = *s & 255;
         if (c == '\n') { s++; a_la_ligne(); continue; }
@@ -77,7 +124,8 @@ void ecran_ecrit(char *s) {
         if (col == NC) a_la_ligne();
         k = 0;
         while ((c = *s & 255) && c != '\n' && c != '\r' && col + k < NC) {
-            b[k++] = c == '\t' ? ' ' : c;
+            ici[col + k] = b[k] = c == '\t' ? ' ' : c;
+            k++;
             s++;
         }
         b[k] = 0;
@@ -89,8 +137,6 @@ void ecran_ecrit(char *s) {
 void ligne_finie(void) { if (col) a_la_ligne(); }
 
 /* ---- la sortie des commandes (§4.6) ---- */
-void bk_ecrire(char *src, int dst, int n);     /* n mots de src (banque de données) vers la banque bk, à partir de 0xA000 + dst */
-void bk_lire(char *dst, int src, int n);       /* l'inverse */
 
 void vide_stg(void) {
     bk_ecrire(stg, nsortie, nstg);
@@ -258,6 +304,7 @@ void recule(void) {                /* Retour arrière */
 #include "term/fichiers.c"
 #include "term/dossiers.c"
 #include "term/shell.c"
+#include "term/tab.c"
 
 /* ---- les touches ---- */
 void entree(void) {
@@ -277,6 +324,7 @@ void entree(void) {
 
 void touche(int t) {
     if (t == T_ENTREE) entree();
+    else if (t == T_TAB) tabulation();
     else if (t == T_ARRIERE) { if (ncmd) recule(); }
     else if (t == T_HAUT) {
         if (hpos < nhist) hpos++;
@@ -292,12 +340,15 @@ int main(void) {
     f = fenetre("Terminal", L, H);
     if (f < 0) return 1;
     bk = banque(0);
+    mab = bk - 1;                  /* mes variables sont dans la banque d'avant (irx.h) */
     fond();
     invite();
     montrer(f);
     while (evenement(f, &e) != FERMER) {
         if (e.type == TOUCHE) {
-            if (prog >= 0) touche_prog(&e);
+            if (e.touche == T_PGHAUT) voir(vue + NL - 1);
+            else if (e.touche == T_PGBAS) voir(vue - NL + 1);
+            else if (voir(0), prog >= 0) touche_prog(&e);
             else if (!script_on) touche(e.touche);
         } else if (e.type == IMAGE) {
             if (prog >= 0) suivi();

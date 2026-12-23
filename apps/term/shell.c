@@ -403,20 +403,6 @@ int c_exit(int n, char **a) {
     return c;
 }
 
-int lance_prog(void);
-/* « aide » seul : la liste courte (§4.5). « aide CMD » : AIDE.IRX, qui lit AIDE.TXT. */
-int c_aide(int n, char **a) {
-    if (n > 1) return lance_prog();
-    ecrit("fichiers   : ls cat rm cp mv wc head tail grep hexdump df\n");
-    ecrit("dossiers   : cd pwd mkdir rmdir\n");
-    ecrit("programmes : ps kill mem uptime version carte bureau heure\n");
-    ecrit("             cc as edit ; NOM [ARG...] [&] lance NOM.IRX\n");
-    ecrit("m\xE9dias     : gif play ; run PROG.IMX [ARG...]\n");
-    ecrit("shell      : echo set unset sh exit efface aide ; NOM=valeur ; > >>\n");
-    ecrit("aide CMD   : la syntaxe d'une commande\n");
-    return 0;
-}
-
 /* ---- sh (§3.7) ---- */
 void fin_script(int code) {
     int i;
@@ -624,11 +610,11 @@ void touche_prog(struct evt *e) {      /* une touche pendant qu'un programme est
 enum { FLUX = 0, MEMOIRE = 1, SANS = 2 };
 struct commande { char *nom; int (*fn)(int, char **); int mode; };
 struct commande table[] = {
-    { "efface", c_efface, FLUX }, { "aide", c_aide, FLUX }, { "echo", c_echo, FLUX },
+    { "efface", c_efface, FLUX }, { "echo", c_echo, FLUX },
     { "set", c_set, FLUX }, { "unset", c_unset, FLUX }, { "sh", c_sh, SANS }, { "exit", c_exit, FLUX },
     { "cc", c_cc, MEMOIRE }, { "as", c_as, MEMOIRE },
     { "gif", c_gif, MEMOIRE }, { "play", c_play, MEMOIRE }, { "run", c_run, MEMOIRE },
-    { "ls", c_ls, FLUX }, { "cat", c_cat, FLUX }, { "rm", c_rm, MEMOIRE }, { "cd", c_cd, MEMOIRE }, { "pwd", c_pwd, FLUX },
+    { "ls", c_ls, FLUX }, { "cat", c_cat, FLUX }, { "cd", c_cd, MEMOIRE }, { "pwd", c_pwd, FLUX },
     { 0, 0, 0 }
 };
 
@@ -652,18 +638,19 @@ int lance_ligne(char *src) {
     return fini(c);
 }
 
-/* Les deux routines qui copient entre ma banque de données (BANK0) et ma première banque en plus (bk = banque(0) = 1 + ma banque
-   de données). Pendant qu'une banque en plus est dans BANK0, aucun accès à la pile ni aux variables : tout est dans les registres
-   (R4 : le numéro de ma banque de données, en plus ou moins 1 ; R5 : l'adresse de BANK0 ; R7 : le mot). */
+/* Les deux routines qui copient entre ma banque de données (mab) et la banque en plus bk. Pendant que bk est dans BANK0, aucun accès à
+   la pile ni aux variables : tout est dans les registres (R4 : mab ; R6 : bk ; R5 : l'adresse de BANK0 ; R7 : le mot). Il en faut un de
+   plus que ce qui reste : R6, la pile, est gardé dans bk_sp le temps de la copie (l'IM-1 n'a pas d'interruption). */
+int mab, bk_sp;
 asm(".func _bk_ecrire\n"
-    "  ADDI R6,R6,-3\n  SW R4,0(R6)\n  SW R5,1(R6)\n  SW R7,2(R6)\n"
-    "  LI R4,_bk\n  LW R4,0(R4)\n  DEC R4\n  LI R5,0xF060\n  LI R7,0xA000\n  ADD R2,R2,R7\n  TST R3\n  BEQ bkef\n"
-    "bkew: LW R7,0(R1)\n  INC R4\n  SW R4,0(R5)\n  SW R7,0(R2)\n  DEC R4\n  SW R4,0(R5)\n"
+    "  ADDI R6,R6,-3\n  SW R4,0(R6)\n  SW R5,1(R6)\n  SW R7,2(R6)\n  LI R4,_bk_sp\n  SW R6,0(R4)\n"
+    "  LI R4,_mab\n  LW R4,0(R4)\n  LI R6,_bk\n  LW R6,0(R6)\n  LI R5,0xF060\n  LI R7,0xA000\n  ADD R2,R2,R7\n  TST R3\n  BEQ bkef\n"
+    "bkew: LW R7,0(R1)\n  SW R6,0(R5)\n  SW R7,0(R2)\n  SW R4,0(R5)\n"
     "  INC R1\n  INC R2\n  DEC R3\n  BNE bkew\n"
-    "bkef: LW R4,0(R6)\n  LW R5,1(R6)\n  LW R7,2(R6)\n  ADDI R6,R6,3\n  RET\n"
+    "bkef: LI R6,_bk_sp\n  LW R6,0(R6)\n  LW R4,0(R6)\n  LW R5,1(R6)\n  LW R7,2(R6)\n  ADDI R6,R6,3\n  RET\n"
     ".func _bk_lire\n"
-    "  ADDI R6,R6,-3\n  SW R4,0(R6)\n  SW R5,1(R6)\n  SW R7,2(R6)\n"
-    "  LI R4,_bk\n  LW R4,0(R4)\n  DEC R4\n  LI R5,0xF060\n  LI R7,0xA000\n  ADD R2,R2,R7\n  TST R3\n  BEQ bklf\n"
-    "bklw: INC R4\n  SW R4,0(R5)\n  LW R7,0(R2)\n  DEC R4\n  SW R4,0(R5)\n  SW R7,0(R1)\n"
+    "  ADDI R6,R6,-3\n  SW R4,0(R6)\n  SW R5,1(R6)\n  SW R7,2(R6)\n  LI R4,_bk_sp\n  SW R6,0(R4)\n"
+    "  LI R4,_mab\n  LW R4,0(R4)\n  LI R6,_bk\n  LW R6,0(R6)\n  LI R5,0xF060\n  LI R7,0xA000\n  ADD R2,R2,R7\n  TST R3\n  BEQ bklf\n"
+    "bklw: SW R6,0(R5)\n  LW R7,0(R2)\n  SW R4,0(R5)\n  SW R7,0(R1)\n"
     "  INC R1\n  INC R2\n  DEC R3\n  BNE bklw\n"
-    "bklf: LW R4,0(R6)\n  LW R5,1(R6)\n  LW R7,2(R6)\n  ADDI R6,R6,3\n  RET\n");
+    "bklf: LI R6,_bk_sp\n  LW R6,0(R6)\n  LW R4,0(R6)\n  LW R5,1(R6)\n  LW R7,2(R6)\n  ADDI R6,R6,3\n  RET\n");

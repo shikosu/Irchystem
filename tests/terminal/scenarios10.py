@@ -1,0 +1,371 @@
+#!/usr/bin/env python3
+"""scenarios10.py : les bancs S95 (Page haut), S96 (Tab), S97 (jokers : ls, cat, cp, mv, wc, grep) et S98 (rm qui demande) du rapport 10 (rapports/10_terminal_confortable.md).
+
+    python3 scenarios10.py [--noyau IRCHYS.IMX] [--apps DIR] [S95 | S98a ...]
+
+L'écran est lu par reconnaissance des caractères et comparé, ligne pour ligne, à ce qui doit y être ; les fichiers sont relus sur la carte par mtools."""
+import argparse
+import os
+import sys
+import traceback
+
+import numpy as np
+
+import scenarios8t as T
+import scenarios8 as S8
+import banc as BA
+
+TAB, PGHAUT, PGBAS = 0x2B, 0x4B, 0x4E
+INV = T.INVITE
+
+
+class E10(T.EssaiT):
+    def t(self, hid, images=6):
+        self.banc.touche(hid)
+        self.banc.images(images)
+
+    def ecran(self):
+        return self.lt()[0]
+
+    def px(self):
+        return np.asarray(self.banc.ecran()).copy()
+
+    def ligne(self):
+        """la ligne où est le curseur, sans l'invite, avec ses espaces de fin (d'après la colonne du curseur)"""
+        l, c, a = self.lt()
+        if not c:
+            return None
+        s = l[c[0]].ljust(c[1])[:c[1]]
+        return s[len(INV) + 1:] if s.startswith(INV + ' ') else s
+
+    def tab(self, texte):
+        """tape texte puis Tab ; rend la ligne ; la ligne est ensuite effacée par Retour arrière"""
+        self.taper_t(texte)
+        self.t(TAB, 40)
+        r = self.ligne()
+        return r
+
+    def vide(self):
+        for _ in range(len(self.ligne() or '')):
+            self.banc.touche(T.HID_RETOUR)
+        self.banc.images(2)
+
+
+def S95a_page_haut(noyau):
+    """S95 : 60 lignes, puis Page haut jusqu'en haut et Page bas jusqu'en bas : chaque page exacte, l'écran revient au pixel près."""
+    n60 = ['ligne %03d %s' % (i, 'abcdefghij' * 6 if i % 7 == 0 else 'fin') for i in range(60)]
+    e = E10('S95a', noyau, fichiers=[('f', 'N.TXT', ('\n'.join(n60) + '\n').encode())])
+    e.boot_t()
+    e.cmd('cat n.txt')
+    tout = [INV + ' cat n.txt'] + n60 + [INV]
+    e.egal('avant : les 21 dernières lignes', e.ecran(), tout[-21:])
+    p0 = e.px()
+    haut = len(tout) - 21
+    v = 0
+    for k in range(4):
+        e.t(PGHAUT)
+        v = min(v + 20, haut)
+        l, c, a = e.lt()
+        e.egal('Page haut n° %d : remonté de %d lignes' % (k + 1, v), l, tout[haut - v:haut - v + 21])
+        if k == 0:
+            e.ok('le curseur n\'est pas dessiné dans le texte passé', c is None, str(c))
+    while v:
+        e.t(PGBAS)
+        v = max(v - 20, 0)
+        e.egal('Page bas : remonté de %d lignes' % v, e.ecran(), tout[haut - v:haut - v + 21])
+    e.ok('en bas, l\'écran est le même qu\'avant, au pixel près', np.array_equal(p0, e.px()))
+    e.t(PGBAS)
+    e.ok('Page bas en bas ne fait rien', np.array_equal(p0, e.px()))
+    e.t(PGHAUT)
+    e.taper_t('echo oui')
+    e.banc.images(4)
+    e.egal('taper une touche ramène en bas, et le caractère est pris', e.ecran(), (tout[:-1] + [INV + ' echo oui'])[-21:])
+    e.t(PGHAUT)
+    e.entree_t()
+    r = e.attendre_invite(120)
+    e.egal('Entrée depuis le texte passé : la commande marche', r.lignes, (tout[:-1] + [INV + ' echo oui', 'oui', INV])[-21:])
+    e.efface()
+    e.t(PGHAUT)
+    fin = tout[:-1] + [INV + ' echo oui', 'oui', INV + ' efface']
+    e.egal('après efface, le texte d\'avant est encore au-dessus', e.ecran(), (fin + [INV])[-21:])
+    return e
+
+
+def S95b_anneau(noyau):
+    """S95 : plus de 448 lignes : l'anneau tourne, on remonte à la 448e et pas plus loin ; les accents et les lignes pleines ; un programme attaché ; un script."""
+    n = ['n%04d' % i + ('x' * 68 if i % 50 == 0 else ' \xe9t\xe9') for i in range(500)]
+    e = E10('S95b', noyau, fichiers=[('f', 'G.TXT', ('\n'.join(n) + '\n').encode('latin-1')),
+                                     ('f', 'LONG.TXT', b'\n'.join([b'echo a'] * 60) + b'\n')])
+    e.boot_t()
+    e.cmd('cat g.txt', max_images=3000)
+    tout = ([INV + ' cat g.txt'] + n)[-448:] + [INV]
+    e.egal('500 lignes : la fin', e.ecran(), tout[-21:])
+    for k in range(25):
+        e.t(PGHAUT)
+    e.egal('Page haut 25 fois : les 448 lignes gardées, pas plus', e.ecran(), tout[:21])
+    for k in range(11):
+        e.t(PGBAS)
+    e.egal('Page bas 11 fois', e.ecran(), tout[220:241])
+    for k in range(12):
+        e.t(PGBAS)
+    e.egal('en bas', e.ecran(), tout[-21:])
+    e.efface()
+    e.taper_t('lit')
+    e.entree_t()
+    e.banc.images(15)
+    a = e.ecran()
+    e.taper_t('ab')
+    e.t(PGHAUT, 20)
+    b = e.ecran()
+    e.ok('un programme attend une ligne : Page haut marche et la page reste (rien ne la redessine)', b != a and n[499] in b, str(b[-4:]))
+    e.taper_t('c')
+    e.entree_t()
+    e.banc.images(15)
+    e.ok('la ligne tapée est entière : ABC', 'ABC' in e.ecran(), str(e.ecran()[:5]))
+    e.t(PGHAUT)
+    e.ctrl_d()
+    r = e.attendre_invite(120)
+    e.ok('Ctrl+D depuis le texte passé finit le programme', r.ok, str(r.lignes[:5]))
+    e.taper_t('sh long.txt')
+    e.entree_t()
+    e.banc.images(12)
+    e.t(PGHAUT, 2)
+    r = e.attendre_invite(400)
+    e.ok('une sortie qui arrive ramène en bas : le script finit sur l\'invite', r.ok and r.lignes[-2] == 'a', str(r.lignes[-3:]))
+    return e
+
+
+FIC = [('f', 'ALPHA.TXT', b'un\ndeux\n'), ('f', 'ALPHB.TXT', b'trois\n'), ('f', 'BETA.C', b'int x;\n'), ('f', 'BETA.CC', b'y'), ('d', 'JEUX'), ('f', 'JEUX/PONG.C', b'pong\n'),
+       ('f', 'JEUX/PONG.S', b'nop\n'), ('d', 'JEUX/SOUS'), ('f', 'SEUL.DAT', b'1')]
+
+
+def S96a_tab(noyau):
+    """S96 : Tab : fichier seul, dossier, partie commune, liste, commande, programme de /BIN, chemin, rien, redirection, casse."""
+    e = E10('S96a', noyau, fichiers=FIC)
+    e.boot_t()
+    for quoi, tape, veut in [
+            ('un seul fichier : fini, avec une espace', 'cat se', 'cat seul.dat '),
+            ('une majuscule tapée : en majuscules', 'cat SE', 'cat SEUL.DAT '),
+            ('un dossier : fini, avec « / »', 'ls j', 'ls jeux/'),
+            ('la partie commune seulement', 'cat al', 'cat alph'),
+            ('dans un dossier', 'cat jeux/s', 'cat jeux/sous/'),
+            ('un chemin depuis la racine', 'cat /jeux/p', 'cat /jeux/pong.'),
+            ('après une redirection', 'ls >se', 'ls >seul.dat '),
+            ('une commande du Terminal', 'effa', 'efface '),
+            ('un programme de /BIN, sans .IRX', 'hexd', 'hexdump '),
+            ('un programme de la racine', 'horl', 'horloge '),
+            ('un programme par son chemin', '/bin/upt', '/bin/uptime.irx '),
+            ('rien ne répond : rien ne change', 'cat zz', 'cat zz'),
+            ('un joker dans le mot : rien ne change', 'cat *', 'cat *'),
+            ('un nom fini qui en commence un autre : pas d\'espace', 'cat beta.c', None)]:
+        r = e.tab(tape)
+        if veut is None:
+            l = e.ecran()
+            e.ok(quoi + ', la liste s\'affiche', r == tape and any('BETA.C ' in x and 'BETA.CC' in x for x in l), '%r %s' % (r, l))
+        else:
+            e.egal('Tab : ' + quoi, r, veut)
+        e.vide()
+    e.efface()
+    r = e.tab('cat alph')
+    l, c, a = e.lt()
+    e.egal('rien à ajouter : les réponses, puis la même ligne', ([' '.join(x.split()) for x in l[:3]], r), ([INV + ' cat alph', 'ALPHA.TXT ALPHB.TXT', INV + ' cat alph'], 'cat alph'))
+    e.taper_t('a')
+    e.t(TAB, 40)
+    e.entree_t()
+    r = e.attendre_invite(200)
+    e.egal('on finit le nom et la commande marche', r.lignes[r.cur[0] - 2:r.cur[0]], ['un', 'deux'])
+    e.efface()
+    e.taper_t('cd jeux')
+    e.entree_t()
+    e.banc.images(20)
+    e.taper_t('uptim')
+    e.t(TAB, 40)
+    l, c, a = e.lt()
+    e.egal('dans un dossier : les programmes de /BIN sont trouvés', l[c[0]], 'irchystem /JEUX> uptime')
+    for _ in range(7):
+        e.banc.touche(T.HID_RETOUR)
+    e.taper_t('horlo')
+    e.t(TAB, 40)
+    l, c, a = e.lt()
+    e.egal('et ceux de la racine', l[c[0]], 'irchystem /JEUX> horloge')
+    return e
+
+
+def S96b_tab_bord(noyau):
+    """S96 : Tab : ligne vide, ligne pleine (60 caractères), pendant un programme."""
+    e = E10('S96b', noyau, fichiers=[('d', 'ABCDEFGH'), ('d', 'ABCDEFGH/ABCDEFGH'), ('d', 'ABCDEFGH/ABCDEFGH/ABCDEFGH'), ('f', 'ABCDEFGH/ABCDEFGH/ABCDEFGH/LONGNOM.TXT', b'ok\n')])
+    e.boot_t()
+    r = e.tab('')
+    l = ' '.join(e.ecran())
+    e.ok('ligne vide : les commandes et les programmes', r == '' and all(m in l for m in ('efface', 'WC', 'HORLOGE')), l[:300])
+    e.efface()
+    ligne = 'echo ' + 'x' * 22 + ' abcdefgh/abcdefgh/abcdefgh/l'          # 56 caractères : il en reste 4
+    r = e.tab(ligne)
+    e.egal('ligne pleine : coupée à 60 caractères, rien ne déborde', r, (ligne + 'ongnom.txt')[:60])
+    e.vide()
+    e.efface()
+    e.taper_t('lit')
+    e.entree_t()
+    e.banc.images(15)
+    a = e.ecran()
+    e.t(TAB, 10)
+    e.egal('un programme attend une ligne : Tab ne fait rien', e.ecran(), a)
+    e.ctrl_d()
+    e.ok('l\'invite revient', e.attendre_invite(120).ok)
+    return e
+
+
+def S97a_ls_cat(noyau):
+    """S97 : ls et cat avec des jokers ; echo ne les touche pas."""
+    e = E10('S97a', noyau, fichiers=FIC)
+    e.boot_t()
+
+    def noms(c):
+        return [x.split()[0] for x in e.cmd(c).sortie]
+    e.egal('ls -l alph*', noms('ls -l alph*'), ['ALPHA.TXT', 'ALPHB.TXT'])
+    e.egal('ls -l ALPH?.TXT', noms('ls -l ALPH?.TXT'), ['ALPHA.TXT', 'ALPHB.TXT'])
+    e.egal('ls -l *.c : pas BETA.CC', noms('ls -l *.c'), ['BETA.C'])
+    e.egal('ls -l *.c?', noms('ls -l *.c?'), ['BETA.CC'])
+    e.egal('ls -l jeux/* : les dossiers aussi', noms('ls -l jeux/*'), ['PONG.C', 'PONG.S', 'SOUS'])
+    e.egal('ls -l /jeux/*o*s*', noms('ls -l /jeux/*o*s*'), ['PONG.S', 'SOUS'])
+    r = e.cmd('ls b*.c*')
+    e.egal('ls sans -l : deux par ligne', [x.split() for x in r.sortie], [['BETA.C', '7', 'BETA.CC', '1']])
+    e.essai('ls z* : rien', 'ls z*', ['Z* : fichier introuvable'], code=1)
+    e.essai('ls absent/* : le dossier manque', 'ls absent/*', ['ABSENT/* : dossier introuvable'], code=1)
+    e.essai('cat alph* : les deux', 'cat alph*', ['un', 'deux', 'trois'], code=0)
+    e.essai('cat jeux/* : sans le dossier', 'cat jeux/*', ['pong', 'nop'], code=0)
+    e.essai('cat z*', 'cat z*', ['Z* : fichier introuvable'], code=1)
+    e.essai('echo * : tel quel', 'echo *.c ?', ['*.c ?'], code=0)
+    e.cmd('cat alph* > tout.txt')
+    e.egal('cat alph* > tout.txt', e.fichier('TOUT.TXT'), b'un\ndeux\ntrois\n')
+    return e
+
+
+def S97b_cp_mv_wc_grep(noyau):
+    """S97 : cp, mv, wc et grep avec des jokers."""
+    beaucoup = [('f', 'M%02d.S' % i, b'mot %d\n' % i) for i in range(30)]
+    e = E10('S97b', noyau, fichiers=FIC + beaucoup + [('d', 'SAUVE')])
+    e.boot_t()
+    e.essai('cp alph* jeux', 'cp alph* jeux', [], code=0)
+    e.egal('les deux copies sont exactes', (e.fichier('JEUX/ALPHA.TXT'), e.fichier('JEUX/ALPHB.TXT')), (b'un\ndeux\n', b'trois\n'))
+    e.essai('cp alph* seul.dat : DEST n\'est pas un dossier', 'cp alph* seul.dat', ['SEUL.DAT : ce n\'est pas un dossier'], code=1)
+    e.essai('cp alph* absent', 'cp alph* absent', ['ABSENT : dossier introuvable'], code=1)
+    e.egal('rien n\'a changé', e.fichier('SEUL.DAT'), b'1')
+    e.essai('mv m*.s sauve : 30 fichiers', 'mv m*.s sauve', [], code=0, max_images=900)
+    e.egal('les 30 sont partis, aucun oublié', ([n for n in e.noms() if n.endswith('.S')], sorted(e.noms('SAUVE'))), ([], ['M%02d.S' % i for i in range(30)]))
+    e.egal('leur contenu a suivi', [e.fichier('SAUVE/M%02d.S' % i) for i in (0, 17, 29)], [b'mot 0\n', b'mot 17\n', b'mot 29\n'])
+    r = e.cmd('mv alph* .')
+    e.ok('mv alph* . (déjà là) finit et ne perd rien', r.ok and e.fichier('ALPHA.TXT') == b'un\ndeux\n' and e.fichier('ALPHB.TXT') == b'trois\n', str(r.sortie))
+    r = e.cmd('wc alph*')
+    e.egal('wc alph* : deux lignes et un total', [x.split() for x in r.sortie], [['2', '2', '8', 'ALPHA.TXT'], ['1', '1', '6', 'ALPHB.TXT'], ['3', '3', '14', 'total']])
+    r = e.cmd('wc seul*')
+    e.egal('wc seul* : un fichier, pas de total', [x.split() for x in r.sortie], [['0', '1', '1', 'SEUL.DAT']])
+    e.essai('grep o alph* : NOM: devant', 'grep o alph*', ['ALPHB.TXT:trois'], code=0)
+    e.essai('grep : le motif n\'est pas un joker', 'grep * alph*', [], code=1)
+    e.essai('grep -c mot sauve/m0?.s', 'grep -c mot sauve/m0?.s', ['sauve/M%02d.S:1' % i for i in range(10)], code=0, lignes=12)
+    return e
+
+
+def S98a_rm(noyau):
+    """S98 : rm avec un joker : la question, o, n, Entrée, Ctrl+D ; aucun fichier oublié ; les dossiers restent."""
+    e = E10('S98a', noyau, fichiers=FIC + [('f', 'T%02d.S' % i, b'x') for i in range(40)])
+    e.boot_t()
+
+    def demande(cmd, rep):
+        e.efface()
+        e.taper_t(cmd)
+        e.entree_t()
+        e.banc.images(60)
+        l = [x for x in e.ecran() if x]
+        q = l[-1]
+        if rep is None:
+            e.ctrl_d()
+        else:
+            e.taper_t(rep)
+            e.entree_t()
+        r = e.attendre_invite(900, cmd)
+        return q, r.sortie, e.code()
+    avant = e.noms()
+    for rep in ('n', '', None, 'non'):
+        q, s, c = demande('rm t*.s', rep)
+        e.egal('rm t*.s, réponse %r : la question, rien n\'est effacé, code 1' % rep, (q, s[-1:], c, e.noms()), ('effacer 40 fichiers ? o/n', ['rien n\'est effac\xe9'], 1, avant))
+    q, s, c = demande('rm t*.s', 'o')
+    e.egal('réponse « o » : les 40 sont effacés, eux seulement', (q, c, e.noms()), ('effacer 40 fichiers ? o/n', 0, [n for n in avant if not (n.startswith('T') and n.endswith('.S'))]))
+    q, s, c = demande('rm seul.dat beta.c*', 'O')
+    e.egal('deux mots, un seul joker : trois fichiers, « O » aussi', (q, c, [n for n in ('SEUL.DAT', 'BETA.C', 'BETA.CC') if n in e.noms()]), ('effacer 3 fichiers ? o/n', 0, []))
+    q, s, c = demande('rm jeux/*.s', 'o')
+    e.egal('un seul fichier : au singulier', (q, c, e.noms('JEUX')), ('effacer 1 fichier ? o/n', 0, ['PONG.C', 'SOUS']))
+    q, s, c = demande('rm jeux/*', 'n')
+    e.egal('un dossier répond aussi (SOUS) : il n\'est pas compté', (q, c, e.noms('JEUX')), ('effacer 1 fichier ? o/n', 1, ['PONG.C', 'SOUS']))
+    e.essai('rm z* : rien à effacer, pas de question', 'rm z*', ['Z* : fichier introuvable'], code=1)
+    e.essai('rm alpha.txt : pas de joker, pas de question', 'rm alpha.txt', [], code=0)
+    e.ok('ALPHA.TXT est effacé', 'ALPHA.TXT' not in e.noms())
+    e.essai('rm -f jeux/* : sans question ; le dossier SOUS reste', 'rm -f jeux/*', [], code=0)
+    e.egal('JEUX n\'a plus que SOUS', e.noms('JEUX'), ['SOUS'])
+    e.essai('rm -x : option inconnue', 'rm -x a', ['rm : option inconnue -x'], code=2)
+    e.essai('rm -f sans nom', 'rm -f', ['rm : il manque le nom du fichier'], code=2)
+    return e
+
+
+def S98b_rm_script(noyau):
+    """S98 : dans un script : rm -f ne demande rien ; rm avec un joker demande, « n » arrête le script ; avec & : rien n'est effacé."""
+    e = E10('S98b', noyau, fichiers=[('f', '%s%d.S' % (c, i), b'x') for c in 'ABC' for i in range(3)] +
+            [('f', 'UN.TXT', b'rm -f a*.s\necho fini\n'), ('f', 'DEUX.TXT', b'rm b*.s\necho fini\n')])
+    e.boot_t()
+    r = e.cmd('sh un.txt')
+    e.egal('rm -f dans un script', (r.sortie, [n for n in e.noms() if n[0] == 'A' and n.endswith('.S')]), (['fini'], []))
+    e.efface()
+    e.taper_t('sh deux.txt')
+    e.entree_t()
+    e.banc.images(80)
+    e.taper_t('n')
+    e.entree_t()
+    r = e.attendre_invite(200, 'sh deux.txt')
+    e.egal('rm sans -f dans un script : « n » l\'arrête', (r.sortie[1:], [n for n in e.noms() if n.endswith('.S') and n[0] == 'B']),
+           (['rien n\'est effac\xe9', 'sh : DEUX.TXT ligne 1 : arr\xeat (code 1)'], ['B0.S', 'B1.S', 'B2.S']))
+    e.cmd('rm c*.s &')
+    e.banc.images(60)
+    e.egal('rm c*.s & : personne ne peut répondre, rien n\'est effacé', [n for n in e.noms() if n.endswith('.S') and n[0] == 'C'], ['C0.S', 'C1.S', 'C2.S'])
+    return e
+
+
+SCENARIOS = [S95a_page_haut, S95b_anneau, S96a_tab, S96b_tab_bord, S97a_ls_cat, S97b_cp_mv_wc_grep, S98a_rm, S98b_rm_script]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--noyau', default=os.path.join(T.IRCH, 'build', 'os', 'IRCHYS.IMX'))
+    ap.add_argument('--apps', default=T.CFG['apps'])
+    ap.add_argument('noms', nargs='*')
+    a = ap.parse_args()
+    T.CFG['apps'] = os.path.abspath(a.apps)
+    if not BA.CA.principal_verifie():
+        return 2
+    os.makedirs(T.SORTIE, exist_ok=True)
+    T.compiler_essais()
+    ok = tot = 0
+    echecs = []
+    for f in SCENARIOS:
+        if a.noms and not any(f.__name__.startswith(x) for x in a.noms):
+            continue
+        print('== %s : %s' % (f.__name__, f.__doc__.split('\n')[0]), flush=True)
+        try:
+            e = f(os.path.abspath(a.noyau))
+            e.fin()
+            res = e.res
+        except S8.Bloque as ex:
+            res = [(False, 'scénario bloqué', str(ex))]
+        except Exception as ex:      # noqa: BLE001
+            traceback.print_exc()
+            res = [(False, 'exception', str(ex))]
+        tot += len(res)
+        ok += sum(1 for r in res if r[0])
+        echecs += ['[%s] %s : %s' % (f.__name__, r[1], str(r[2])[:700]) for r in res if not r[0]]
+    for t in echecs:
+        print('   ECHEC %s' % t)
+    print('== bilan : %d / %d cas OK' % (ok, tot))
+    return 1 if echecs else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

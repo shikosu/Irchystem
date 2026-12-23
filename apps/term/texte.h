@@ -108,6 +108,8 @@ void faute(char *nom, int code) {
     faute_txt(b, code < 0 && code >= -12 ? tx_msg[-code - 1] : "erreur");
 }
 
+#include "term/joker.c"
+
 /* k : 0 « il manque un argument », 1 « trop d'arguments », 2 « nombre invalide », 3 « il manque le nom du fichier » */
 void erreur_arg(char *cmd, int k) {
     faute_txt(cmd, k == 0 ? "il manque un argument" : k == 1 ? "trop d'arguments" : k == 2 ? "nombre invalide" : "il manque le nom du fichier");
