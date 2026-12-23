@@ -1,6 +1,6 @@
 # Irchystem — Rapport 08 : un Terminal complet (commandes, shell, éditeur, sous-dossiers)
 
-> Contrat de l'étape 8. Statut : **v0.1 — 22/12/2026, proposition. Rien n'est codé. Les 20 choix du §11 attendent Téo.**
+> Contrat de l'étape 8. Statut : **23/12/2026 — choix T1 à T22 tranchés par Téo (§0, §11) ; phases 1 à 4 codées et essayées dans l'émulateur sur les quatre cartes (§12). Sur la carte : `cc suivre.c` passe en `vid1` (23/12, livraison 3 du CPU) ; la fiche de la phase 4 reste à passer.** (v0.1 du 22/12 : la proposition, avant tout code.)
 > Fini quand : sur l'IM-1, on range ses fichiers dans des dossiers, on écrit un programme C avec `edit`, on le compile (`cc`, ou F5 dans l'éditeur), on le lance depuis le Terminal et il y écrit avec `printf`. Un script `sh` refait tout cela. D'abord dans l'émulateur, puis sur la carte quand le processeur est réparé.
 > S'appuie sur les rapports 05, 06 et 07 : même table du noyau, numéros à la suite (36 et plus), rien n'est renuméroté.
 
