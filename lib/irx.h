@@ -103,6 +103,7 @@ struct noyau {
     int (*creer_dossier)(char *chemin);                            /* 55 */
     int (*enlever_dossier)(char *chemin);                          /* 56 */
     int (*plein)(char *ligne, char *sortie, int max);              /* 57 : rapport 09, version 0x0901 */
+    int (*cacher)(int f, int n, unsigned *adr);                    /* 58 : version 0x0902 */
 };
 #define NOYAU ((struct noyau *)0x1040)
 
@@ -180,6 +181,11 @@ int enlever_dossier(char *chemin);          /* vide ; -9 si c'est le dossier cou
 /* rapport 09 (version 0x0901) */
 int plein(char *ligne, char *sortie, int max);   /* comme outil(), mais le programme du moniteur prend l'écran, le clavier et le son
                                    (« play.imx jami.imv ») ; tout le reste attend ; le bureau revient à la fin */
+int cacher(int f, int n, unsigned *adr);   /* (0x0902) n images cachées sous la zone utile de f, de la même taille : la k-ième (de 0 à n - 1)
+                                   se montre par copie(f, 0, haut * (k + 1), large, haut, 0, 0) puis montrer(f). adr[0], adr[1] :
+                                   l'adresse de la surface dans la carte (fort, faible), pour y écrire des pixels par GWIN_BANK (im1.h).
+                                   La zone utile devient blanche ; effacer(f) efface aussi les images cachées ; rend 0 si la place
+                                   manque (il n'y en a alors plus) ; n = 0 les rend ; elles partent avec la fenêtre */
 int rvb(int r, int v, int b);      /* composantes de 0 à 255 -> RGB565 */
 
 #include "libirx.c"

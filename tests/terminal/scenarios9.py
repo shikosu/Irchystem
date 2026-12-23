@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scenarios9.py : les bancs S90 (gif), S91 (play : PLAY.IMX et FILM.IMX), S92 (run, erreurs) et S93 (le bureau revient tel qu'il était) du contrat 09 (rapports/09_medias.md §6).
+"""scenarios9.py : les bancs S90 (gif), S91 (play : PLAY.IMX et FILM.IMX), S92 (run, erreurs), S93 (le bureau revient tel qu'il était) et S94 (Médias, le GIF en fenêtre) du contrat 09 (rapports/09_medias.md §6 et §9).
 
     python3 scenarios9.py [--noyau IRCHYS.IMX] [--apps DIR] [--medias DIR] [S90 | S93 ...]
 
@@ -28,6 +28,7 @@ sys.path.append(os.path.join(DOCS, 'IM-1-irchystem', 'outils'))
 import mkgif     # noqa: E402
 import mkimv     # noqa: E402
 import mkfilm    # noqa: E402
+import gfx_model as GM    # noqa: E402
 
 FEMME = os.path.join(FILMS, 'FEMME.IMA')
 PYRA = os.path.join(FILMS, 'convertis', 'PYRA-FLI.IMV')
@@ -271,7 +272,266 @@ def S93_bureau_intact(noyau):
     return e
 
 
-SCENARIOS = [S90a_gif_court, S90b_gif_long, S91a_play, S91b_film, S91c_play_son, S92_run_erreurs, S93_bureau_intact]
+# ---- partie B : Médias et le GIF en fenêtre (rapport 09 §9) ----
+MX, MY = 64 + 5, 64 + 22                                   # la zone utile de « Médias » : 2e fenêtre ouverte, en cascade
+GX, GY = 64 + 330 + 8 + 5, 64 + 22                         # celle du GIF, à droite
+
+
+def f16(rgb):
+    """Une image de quartets (0 à 15) vue par la carte : rvb(17 r, 17 v, 17 b) de libirx, puis RGB565 -> RGB 8 bits par répétition des bits."""
+    r, v, b = [rgb[..., k].astype(np.int32) * 17 for k in range(3)]
+    r, v, b = r >> 3, v >> 2, b >> 3
+    return np.stack([r << 3 | r >> 2, v << 2 | v >> 4, b << 3 | b >> 2], -1).astype(np.uint8)
+
+
+class EssaiM(Essai9):
+    def ouvre_medias(self, cmd='medias &'):
+        self.deplacer_terminal(560, 300)
+        self.taper_t(cmd)
+        self.entree_t()
+        self.banc.images(40)
+
+    def zone(self, x, y, l, h):
+        return self.rgb()[y:y + h, x:x + l]
+
+    def lignes(self):
+        """Les lignes de la liste, lues à l'écran (la police du noyau), sans les espaces du bout."""
+        g = (self.zone(MX + 15, MY + 21, 37 * 8, 256).astype(int).sum(2) < 200)
+        s = (self.zone(MX + 15, MY + 21, 37 * 8, 256).astype(int).sum(2) > 700)
+        out = []
+        for i in range(16):
+            m = g[16 * i:16 * i + 16]
+            if not m.any():
+                m = s[16 * i:16 * i + 16] if not s[16 * i:16 * i + 16].all() else m       # la ligne choisie : blanc sur sombre
+            out.append(''.join(self.car(m[:, 8 * k:8 * k + 8]) for k in range(37)).rstrip())
+        while out and not out[-1]:
+            out.pop()
+        return out
+
+    def car(self, m):
+        t = [int(''.join('1' if b else '0' for b in l), 2) for l in m]
+        if not any(t):
+            return ' '
+        p = GM.load_font(os.path.join(FILMS, 'font_ref.hex'))
+        return next((chr(c) for c in list(range(33, 127)) + [0xE9] if list(p[16 * c:16 * c + 16]) == t), '?')
+
+    def clic_ligne(self, i, video=False):
+        self.vers(MX + 130, MY + 21 + 16 * i + 8)
+        self.banc.clic(1)
+        if not video:                                      # en plein écran, les mouvements de la souris sont perdus (§4)
+            self.vers(1270, 712)
+
+    def gif(self):
+        return self.zone(GX, GY, 256, 144)
+
+    def suivre_g(self, refs, n, pas):
+        """n captures de la fenêtre du GIF, espacées de `pas` balayages : le numéro de la première image du fichier égale au pixel près (-1 : aucune)."""
+        out = []
+        for _ in range(n):
+            e = self.gif()
+            out.append(next((k for k, r in enumerate(refs) if np.array_equal(r, e)), -1))
+            self.banc.images(pas)
+        return out
+
+    def mem(self):
+        self.activer_terminal()
+        self.efface()
+        return [int(x.group(0)) for x in (re.search(r'\d+', l) for l in self.cmd('mem').sortie) if x]
+
+
+def refs16(chemin):
+    ima = mkgif.lire_ima(chemin)
+    q = np.asarray(ima['palette'], np.uint8)
+    return ima, [f16(q[x]) for x in ima['frames']]
+
+
+def S94a_medias_gif(noyau):
+    """S94 : la fenêtre « Médias » : la liste, un clic sur un GIF, chaque image égale au fichier et à l'heure, le bureau vivant, la mémoire rendue."""
+    e = EssaiM('S94a', noyau, [('f', 'FEMME.IMA', octets(FEMME)), ('f', 'JAMI44.IMV', octets(JAMI)), ('f', 'LISEZ.TXT', b'non'), ('d', 'FILMS')])
+    e.boot_t()
+    ima, refs = refs16(FEMME)
+    m0 = e.mem()
+    e.ouvre_medias()
+    L = [' '.join(l.split()) for l in e.lignes()]
+    e.egal('la liste : dossiers, puis médias, rien d\'autre', L, ['BIN dossier', 'FILMS dossier', 'FEMME.IMA GIF 432 Ko', 'JAMI44.IMV vid\xe9o 2651 Ko'])
+    e.clic_ligne(2)
+    vu, k = set(), 0
+    for k in range(400):                                   # le chargement montre les images une à une
+        e.banc.images(1)
+        im = e.gif()
+        vu.add(next((j for j, r in enumerate(refs) if np.array_equal(r, im)), -1))
+        if np.array_equal(refs[23], im) and k > 24:
+            break
+    e.note('chargement de 24 images : %d balayages' % k)
+    e.ok('le chargement finit en moins de 5 s (%d balayages)' % k, k < 300)
+    e.banc.images(30)
+    v = e.suivre_g(refs, 60, 1)
+    n = sum(ima['scans'])
+    e.ok('60 balayages de suite : toujours une image du fichier, au pixel près', -1 not in v, str(v))
+    v = e.suivre_g(refs, 2 * n, 1)
+    e.ok('deux tours : la même image revient après exactement %d balayages (la durée du GIF)' % n, v[:n] == v[n:], str(v))
+    e.ok('un tour montre toutes les images différentes du fichier', len(set(v)) == len({r.tobytes() for r in refs}), str(sorted(set(v))))
+    e.activer_terminal()
+    r = e.cmd('echo vivant')
+    e.ok('le Terminal répond pendant que le GIF joue', r.ok and r.sortie == ['vivant'], str(r.sortie))
+    v = e.suivre_g(refs, 20, 2)
+    e.ok('et le GIF joue toujours', -1 not in v and len(set(v)) > 3, str(v))
+    lent = [l for l in e.banc.uart().split('\n') if 'garde la main' in l]
+    e.ok('aucun programme n\'a gardé la main plus de 100 ms', not lent, str(lent))
+    m1 = e.mem()
+    p = next(int(l.split()[0]) for l in e.cmd('ps').sortie if 'MEDIAS' in l)
+    e.cmd('kill %d' % p)
+    e.banc.images(20)
+    m2 = e.mem()
+    e.ok('mem : la mémoire de la carte est rendue toute entière à la fin (%s, %s, %s)' % (m0, m1, m2), m0[:4] == m2[:4] and m1 != m0)
+    return e
+
+
+def S94b_gif_long_dossier(noyau):
+    """S94 : un GIF de 144 images : trop long pour une fenêtre, le plein écran au clic ; dossiers, « .. », clavier, fichiers abîmés."""
+    e = EssaiM('S94b', noyau, [('d', 'FILMS'), ('f', 'FILMS/PYRA.IMA', octets(PYRAGIF)), ('f', 'FILMS/FEMME.IMA', octets(FEMME)), ('f', 'FAUX.IMA', b'rien du tout' * 100),
+                               ('f', 'COURT.IMA', octets(FEMME)[:512 + 18432 * 10])])
+    e.boot_t()
+    ima, refs = refs16(FEMME)
+    refsp = [mkgif.rendre_rgb(x, mkgif.lire_ima(PYRAGIF)['palette']) for x in mkgif.lire_ima(PYRAGIF)['frames']]
+    e.ouvre_medias()
+    for i, nom in ((2, 'COURT'), (3, 'FAUX')):
+        e.clic_ligne(i)
+        e.banc.images(10)
+        e.ok('%s.IMA : pas de fenêtre de GIF' % nom, bool((e.gif() == e.gif()[0, 0]).all()))
+    e.clic_ligne(1)
+    e.banc.images(10)
+    e.egal('dans FILMS', [' '.join(l.split()) for l in e.lignes()], ['.. dossier', 'FEMME.IMA GIF 432 Ko', 'PYRA.IMA GIF 2592 Ko'])
+    e.clic_ligne(2)
+    e.banc.images(20)
+    im = e.gif()
+    e.ok('PYRA.IMA : la fenêtre s\'ouvre et explique (texte sur fond blanc)', bool((im == 255).all(2).mean() > 0.8) and not (im == 255).all())
+    e.clic_ligne(0)                                        # on remonte : le GIF doit retrouver son dossier
+    e.banc.images(10)
+    e.vers(GX + 60, GY + 88)
+    e.banc.clic(1)
+    ok = False
+    for k in range(600):
+        e.banc.images(1)
+        if e.disp() == 0 and len(np.unique(e.rgb()[::16, ::16].reshape(-1, 3), axis=0)) > 3:
+            ok = True
+            break
+    v = e.suivre(refsp, 6, 7)
+    e.ok('un clic dans la fenêtre : plein écran, images du fichier', ok and -1 not in v, str(v))
+    e.banc.touche(ESPACE)
+    for k in range(200):
+        e.banc.images(1)
+        if e.disp() == 1:
+            break
+    e.banc.images(10)
+    e.egal('le bureau revient, la liste est toujours celle de la racine', [l.split()[0] for l in e.lignes()], ['BIN', 'FILMS', 'COURT.IMA', 'FAUX.IMA'])
+    e.vers(MX + 200, MY - 10)
+    e.banc.clic(1)
+    e.vers(1270, 712)
+    e.banc.touche(0x51)                                    # bas, Entrée : FILMS ; bas, Entrée : FEMME.IMA
+    e.banc.images(4)
+    e.banc.touche(0x28)
+    e.banc.images(10)
+    e.banc.touche(0x51)
+    e.banc.images(4)
+    e.banc.touche(0x28)
+    e.banc.images(260)
+    v = e.suivre_g(refs, 10, 3)
+    e.ok('au clavier : FILMS/FEMME.IMA remplace l\'autre GIF dans la même fenêtre', -1 not in v and len(set(v)) > 2, str(v))
+    m = e.mem()
+    e.ok('la pile du noyau garde au moins 100 mots jamais touchés (%s)' % m, len(m) == 4 and m[-1] >= 100)
+    return e
+
+
+def S94c_video_terminal(noyau):
+    """S94 : une vidéo lancée d'un clic pendant qu'un GIF joue ; « medias NOM » depuis le Terminal."""
+    e = EssaiM('S94c', noyau, [('f', 'FEMME.IMA', octets(FEMME)), ('f', 'JAMI44.IMV', octets(JAMI))])
+    e.boot_t()
+    ima, refs = refs16(FEMME)
+    e.ouvre_medias()
+    e.clic_ligne(1)
+    e.banc.images(200)
+    e.clic_ligne(2, True)
+    ok = False
+    for k in range(300):
+        e.banc.images(1)
+        if e.banc.etat_affichage()['w'] == 640:
+            ok = True
+            break
+    e.banc.images(60)
+    e.ok('le film joue en plein écran, avec le son', ok and e.banc.cpu.aud_play == 1)
+    e.banc.touche(ESPACE)
+    for k in range(200):
+        e.banc.images(1)
+        if e.banc.etat_affichage()['w'] == 1280:
+            break
+    e.banc.images(20)
+    v = e.suivre_g(refs, 20, 2)
+    e.ok('au retour, le GIF continue, images du fichier', -1 not in v and len(set(v)) > 4, str(v))
+    e.ok('le son est coupé', e.banc.cpu.aud_play == 0)
+    e.activer_terminal()
+    e.efface()
+    p = next(int(l.split()[0]) for l in e.cmd('ps').sortie if 'MEDIAS' in l)
+    e.cmd('kill %d' % p)
+    e.efface()
+    e.essai('medias absent', 'medias rien.ima', ['RIEN.IMA : fichier introuvable'], 1)
+    e.efface()
+    e.taper_t('medias femme.ima &')
+    e.entree_t()
+    e.banc.images(260)
+    a, h = e.rgb(), {r.tobytes() for r in refs}
+    r0 = refs[0]
+    trouve = [(x, y) for y in range(40, 400) for x in range(20, 700) if (a[y, x:x + 256:51] == a[y, x:x + 256:51]).all() and a[y:y + 144, x:x + 256].tobytes() in h]
+    e.ok('medias femme.ima : le GIF seul dans sa fenêtre, sans la liste (%s)' % trouve[:2], len(trouve) == 1)
+    return e
+
+
+def S94d_longue_liste(noyau):
+    """S94 : 40 GIF : défilement au clavier et par la marge ; Échap ferme le GIF, « Fermer » la liste, et le programme finit."""
+    f = octets(FEMME)
+    petit = f[:10] + b'\0\2' + f[12:512 + 2 * 18432]       # deux images
+    e = EssaiM('S94d', noyau, [('f', 'G%02d.IMA' % k, petit) for k in range(40)])
+    e.boot_t()
+    ima, refs = refs16(FEMME)
+    e.ouvre_medias()
+
+    def noms():
+        return [l.split()[0] for l in e.lignes()]
+    tous = ['BIN'] + ['G%02d.IMA' % k for k in range(40)]
+    e.egal('les 16 premières lignes', noms(), tous[:16])
+    e.vers(MX + 5, MY + 21 + 250)
+    e.banc.clic(1)
+    e.banc.images(6)
+    e.egal('un clic dans la marge, sous l\'ascenseur : une page plus bas', noms(), tous[16:32])
+    e.banc.touche(0x4D)
+    e.banc.images(6)
+    e.egal('Fin : les 16 dernières', noms(), tous[-16:])
+    e.banc.touche(0x4B)
+    e.banc.touche(0x4A)
+    e.banc.images(6)
+    e.egal('Page haut puis Début : les premières', noms(), tous[:16])
+    e.clic_ligne(5)
+    e.banc.images(40)
+    v = e.suivre_g(refs, 6, 2)
+    e.ok('G04.IMA joue', -1 not in v, str(v))
+    e.banc.touche(0x29)
+    e.banc.images(10)
+    im = e.gif()
+    e.ok('Échap ferme la fenêtre du GIF, la liste reste', bool((im == im[0, 0]).all()) and noms() == tous[:16])
+    e.banc.touche(0x29)
+    e.vers(MX + 9, MY - 11)                                # le bouton du cadre, puis « Fermer »
+    e.banc.clic(1)
+    e.banc.images(6)
+    e.vers(MX + 40, MY + 22)
+    e.banc.clic(1)
+    e.banc.images(20)
+    e.activer_terminal()
+    r = e.cmd('ps')
+    e.ok('« Fermer » finit le programme', r.ok and any('TERMINAL' in l for l in r.sortie) and not any('MEDIAS' in l for l in r.sortie), str(r.sortie))
+    return e
+
+
+SCENARIOS = [S94a_medias_gif, S94b_gif_long_dossier, S94c_video_terminal, S94d_longue_liste, S90a_gif_court, S90b_gif_long, S91a_play, S91b_film, S91c_play_son, S92_run_erreurs, S93_bureau_intact]
 
 
 def main():

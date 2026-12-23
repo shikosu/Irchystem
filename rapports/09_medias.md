@@ -1,6 +1,6 @@
 # Irchystem — Rapport 09 : les GIF et les vidéos (`GIF`, `PLAY`, `FILM`), puis un GIF en fenêtre
 
-> Contrat de l'étape 9. Statut : **v1.0 — 23/12/2026. Choix M1 à M4 tranchés par Téo (§7). Partie A (plein écran) codée et essayée dans l'émulateur (§8) ; elle attend l'essai sur la carte (`fiche_essai_medias.md`). Partie B (fenêtre) : à faire.** (v0.1, le même jour : la proposition et le prototype du §3.)
+> Contrat de l'étape 9. Statut : **v1.1 — 23/12/2026. Choix M1 à M7 tranchés par Téo (§7). Partie A (plein écran, §8) et partie B (fenêtre « Médias » et GIF en fenêtre, §9) codées et essayées dans l'émulateur. Après la partie A, Téo a écrit que les tests ont l'air bons, sans détail par essai. La partie B attend son essai sur la carte (`fiche_essai_medias.md` §4).** (v0.1, le même jour : la proposition et le prototype du §3.)
 > Fini quand : sur l'IM-1, `gif femme.ima` et `play jami.imv` se lancent depuis le Terminal, jouent en plein écran avec le son, et le bureau revient tel qu'il était ; un GIF court se joue aussi dans une fenêtre.
 > S'appuie sur les rapports 05, 06 (§2, `outil()`) et 08.
 
@@ -78,6 +78,9 @@ Calculer chaque image à la volée ne va pas : 256 × 144 = 36 864 pixels, 24 fo
 | M2 | GIF trop long pour une fenêtre | (a) refuser et proposer le plein écran ; (b) ne garder qu'une image sur 2, 3… | (a) |
 | M3 | Une fenêtre « Médias » qui liste les `.IMA` et `.IMV` et les lance au clic | (a) oui, et c'est elle qui joue les GIF en fenêtre ; (b) non, tout au Terminal | (a) |
 | M4 | Vidéo en fenêtre | (a) pas maintenant ; (b) l'étudier dans ce contrat | (a) : le flux de la carte SD et le son demandent le CPU en continu, et les autres programmes ne pourraient plus lire de fichier |
+| M5 | Où joue un GIF choisi dans « Médias » | (a) dans une 2e fenêtre ; (b) à la place de la liste | (a) |
+| M6 | Ce que montre « Médias » | (a) les médias et les dossiers, un clic y entre ; (b) la racine seulement | (a) |
+| M7 | Un GIF en fenêtre depuis le Terminal | (a) `medias NOM.IMA` ; (b) `gif -f NOM.IMA` ; (c) rien | (a) ; `gif` reste en plein écran |
 
 ## 8. La partie A, telle qu'elle est faite (23/12)
 
@@ -108,3 +111,41 @@ Calculer chaque image à la volée ne va pas : 256 × 144 = 36 864 pixels, 24 fo
 **S89 complète** sur les cartes 9, 10, v2 et v2lv (23/12) : toutes les suites passent, dont S90 à S93 (76/76 sur chacune). Dans le dépôt IM-1 : `test_gif_emu` et `test_play_emu` 0 échec, `test_film_emu` 300 images, 0 en retard. Un test a dû être corrigé : `tests/noyau/repli3d.py` posait sa pile en 0x7A00, une adresse que les variables du noyau (jusqu'à 0x7A94) recouvrent maintenant ; il prend 0x7C00, comme le vrai noyau.
 
 **Pas prouvé par l'émulateur** : le son par la vraie carte E/S pendant l'OS, le miroir de l'image de `GIF` et `PLAY` avec le CPU en `vid0`, et une vidéo entière. C'est l'objet de la fiche.
+
+## 9. La partie B, telle qu'elle est faite (23/12)
+
+**Pour l'utilisateur** : « MEDIAS » dans le menu du fond, ou `medias &` au Terminal. La fenêtre montre les dossiers, puis les `.IMA` et `.IMV`, par ordre alphabétique, avec leur taille. Un clic (ou les flèches et Entrée) entre dans un dossier, joue un GIF dans une deuxième fenêtre, ou une vidéo en plein écran. `medias NOM.IMA &` ouvre ce GIF seul ; `medias DOSSIER &` ouvre la liste de ce dossier. Échap ferme la fenêtre du GIF. L'image fait 256 × 144 : la carte ne sait pas agrandir une copie (rapport 16 d'IM-1, §10.2).
+
+**La fonction 58**, `int cacher(int f, int n, unsigned *adr)` (`version()` = **0x0902**) agrandit vers le bas la surface de la fenêtre `f` : n images cachées, de la taille de la zone utile, à la suite.
+
+```
+        surface de la fenêtre dans la carte graphique (256 mots de large)
+adr ->  +-----------------+  ligne 0
+        | zone utile      |  ce que l'on voit
+        +-----------------+  ligne 144
+        | image 0         |  copie(f, 0, 144 * (k + 1), 256, 144, 0, 0) puis montrer(f)
+        +-----------------+  ligne 288
+        | image 1 ...     |
+```
+
+- Montrer une image est une commande `BLIT` : le CPU n'y passe presque plus de temps.
+- La fermeture de la fenêtre rend tout, sans code de plus dans le noyau.
+- Une demande plus grande que la mémoire de la carte est refusée avant de compter les blocs : le compte déborderait 16 bits (vu avec 144 images : la demande passait et écrasait les autres fenêtres).
+
+**Le programme** `apps/medias.c` : le moniteur n'a qu'un flux de lecture et `evenement()` est interdit pendant qu'il sert (rapport 05). Le programme ne lui demande donc que l'en-tête et le premier cluster, puis lit lui-même les secteurs, pendant 8 ms par image de l'écran, et les convertit directement dans la carte graphique. Le bureau reste vivant. Les images paraissent une à une pendant ce premier passage, puis le GIF joue à sa vitesse, réglée sur `GFX_VFRAME`.
+
+**Place** : 576 blocs de 64 mots par image. Avec le Terminal et « Médias » ouverts, `FEMME` (24 images) tient. Un GIF trop long : sa fenêtre dit combien d'images tiendraient, et un clic dedans le joue en plein écran (M2).
+
+**Mesures** (v2 avec `LINE_V`) : `FEMME.IMA` chargé en 117 balayages, soit 2 s ; noyau : `__end` = 0x7AEB, 276 mots de pile, dont **146 jamais touchés** après S94. `MEDIAS.IRX` : 3 176 mots et 3 633 de variables.
+
+| Banc | Ce qu'il vérifie |
+|---|---|
+| S94a | la liste ; chaque image vue est égale au fichier au pixel près ; un tour dure exactement la durée du GIF ; le Terminal répond pendant ce temps ; aucun tour de plus de 100 ms ; la mémoire de la carte est rendue |
+| S94b | fichiers abîmés, dossiers, clavier, GIF trop long et son plein écran depuis un autre dossier |
+| S94c | une vidéo pendant qu'un GIF joue ; `medias NOM` au Terminal |
+| S94d | 40 fichiers : défilement, Échap, « Fermer » |
+| Contrôles négatifs | sans la garde de `cacher()`, ou sans la retenue de l'adresse : les bancs échouent |
+
+**S89 complète** sur les cartes 9, 10, v2 et v2lv (23/12) : les 37 suites passent, dont S90 à S94 (110/110 sur chacune).
+
+**À savoir** : la pile du noyau n'a plus que 146 mots de marge. La prochaine fonction du noyau devra d'abord libérer de la place.

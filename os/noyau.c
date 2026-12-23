@@ -50,7 +50,7 @@ void changer(int *de, int *vers) { (void)de; (void)vers; }   /* sur le Mac : pas
 int mien(int f) { return f >= 0 && f < NFEN && fens[f].prise && fens[f].place == courante; }
 
 /* ---- les fonctions de la table (§6) ---- */
-int n_version(void) { return 0x0901; }   /* étape 9 : plein(), fonction 57 (rapport 09 §4) */
+int n_version(void) { return 0x0902; }   /* étape 9 : plein() et cacher(), fonctions 57 et 58 (rapport 09 §4 et §9) */
 
 int n_fenetre(char *t, int l, int h) {
     int f;
@@ -106,6 +106,28 @@ void n_copie(int f, int sx, int sy, int l, int h, int x, int y) {
     if (!(s = zone(f))) return;
     gsource(s);
     gblit(0, sx, sy, l, h, x, y);
+}
+
+/* n images cachées, de la taille de la zone utile, sous celle-ci dans la même surface (rapport 09 §9) : la k-ième commence
+   à la ligne haut * (k + 1) ; copie() la montre. adr reçoit l'adresse de la surface (bits 21-16, puis 15-0) : le programme
+   y écrit ses pixels par GWIN_BANK. La zone utile redevient blanche. Rend 0 si la place manque : il n'y a alors aucune
+   image cachée. Tout est rendu avec la fenêtre (grend : la surface entière). */
+int n_cacher(int f, int n, unsigned *adr) {
+    struct fen *w;
+    int r;
+    if (!mien(f)) return 0;
+    w = fens + f;
+    if (n < 0 || n >= 32767 / w->h) return 0;
+    grend(&w->s);
+    r = w->h * (n + 1);
+    r = mulhu(w->s.large, r) < 64 && gsurface(&w->s, w->w, r);     /* 64 x 65 536 mots : toute la carte ; au-delà, gblocs() déborderait */
+    if (!r) gsurface(&w->s, w->w, w->h);           /* elle tient : on vient de la rendre */
+    zone(f);
+    grect(0, 0, w->s.large, w->h, 0xFFFF);
+    abime_zone(w);
+    adr[0] = w->s.h;
+    adr[1] = w->s.l;
+    return r;
 }
 
 void n_cible(int f) {

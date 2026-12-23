@@ -1,6 +1,6 @@
 # Fiche d'essai : `gif` et `play` depuis Irchystem
 
-Cette fiche essaie la partie A du rapport 09 sur la vraie machine : jouer un GIF et une vidéo en plein écran depuis le Terminal, puis retrouver le bureau. Dans l'émulateur, tout passe. Trois choses ne se voient que sur les cartes : **le son**, **l'image de `GIF` et `PLAY` avec le CPU en `vid0`**, et une vidéo jusqu'au bout.
+Cette fiche essaie le rapport 09 sur la vraie machine : jouer un GIF et une vidéo en plein écran depuis le Terminal, puis retrouver le bureau (§1 à §3), et la fenêtre « Médias » (§4). Dans l'émulateur, tout passe. Trois choses ne se voient que sur les cartes : **le son**, **l'image de `GIF` et `PLAY` avec le CPU en `vid0`**, et une vidéo jusqu'au bout.
 
 C'est toi qui lances toutes les commandes. Claude n'en lance aucune.
 
@@ -34,7 +34,7 @@ Dans le Terminal :
 
 | Tape | Tu dois voir |
 |---|---|
-| `version` | `noyau 0901`. Sinon, c'est l'ancien `IRCHYS.IMX` : refais la §0 |
+| `version` | `noyau 0902`. Sinon, c'est l'ancien `IRCHYS.IMX` : refais la §0 |
 | `gif femme.ima` | le GIF en plein écran, en boucle, sans déchirure |
 | une touche (Espace) | le bureau revient avec ses fenêtres, et le Terminal écrit `FEMME.IMA : … 0 en retard (arrete)` |
 | `gif femme.ima` encore, puis une touche | pareil |
@@ -56,7 +56,23 @@ Quand tu as le temps, laisse une vidéo aller jusqu'au bout sans rien toucher : 
 2. Déplace une fenêtre à la souris, puis tape `ls`. Tout doit répondre.
 3. `play femme.ima` doit répondre que ce n'est pas une vidéo, sans quitter le bureau.
 
-## 4. Si quelque chose ne va pas
+## 4. La fenêtre « Médias » (partie B)
+
+Refais d'abord la §0 : il faut le nouvel `IRCHYS.IMX` et `MEDIAS.IRX`.
+
+| Fais | Tu dois voir |
+|---|---|
+| Clic sur le fond, puis `MEDIAS` dans le menu | une fenêtre avec tes dossiers, tes GIF et tes vidéos |
+| Clic sur `FEMME.IMA` | une 2e fenêtre à côté ; les images défilent pendant le chargement (2 s dans l'émulateur), puis le GIF joue à sa vitesse |
+| Déplace la fenêtre du GIF, tape `ls` dans le Terminal | tout répond pendant que le GIF joue |
+| Clic sur une vidéo | plein écran avec le son ; une touche, et le GIF reprend dans sa fenêtre |
+| Clic sur un GIF long (plus de 50 images) | la fenêtre dit qu'il est trop long ; un clic dedans le joue en plein écran |
+| Échap dans la fenêtre du GIF | elle se ferme, la liste reste |
+| `medias femme.ima &` dans le Terminal | le GIF seul, dans sa fenêtre |
+
+Note le temps de chargement de `FEMME.IMA` si tu peux : la vraie microSD peut être plus lente que celle de l'émulateur.
+
+## 5. Si quelque chose ne va pas
 
 | Ce que tu vois | À faire |
 |---|---|
@@ -67,5 +83,5 @@ Quand tu as le temps, laisse une vidéo aller jusqu'au bout sans rien toucher : 
 
 ## À renvoyer à Claude
 
-- §1, §2, §3 : OK ou non, et les lignes de bilan (`… en retard, … coupure(s) du son`).
+- §1, §2, §3, §4 : OK ou non, et les lignes de bilan (`… en retard, … coupure(s) du son`).
 - Le nom des fichiers essayés, et si une vidéo est allée jusqu'au bout.

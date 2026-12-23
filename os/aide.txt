@@ -129,6 +129,11 @@ gif FICHIER.IMA
 play FICHIER.IMV
   Joue une vidéo avec son son, en plein écran. Une touche arrête.
   PLAY.IMX ou FILM.IMX, selon le format du fichier.
+@medias
+medias [FICHIER | DOSSIER] &
+  Une fenêtre avec les GIF et les vidéos d'un dossier : un clic les joue.
+  Un GIF joue dans sa fenêtre, une vidéo en plein écran.
+  medias FICHIER.IMA & : ce GIF seul, dans une fenêtre.
 @run
 run PROG.IMX [ARG...]
   Lance un programme du moniteur en plein écran, puis revient au bureau.

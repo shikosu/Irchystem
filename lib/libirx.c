@@ -59,6 +59,7 @@ int dossier_courant(char *d, int max) { return NOYAU->dossier_courant(d, max); }
 int creer_dossier(char *chemin) { return NOYAU->creer_dossier(chemin); }
 int enlever_dossier(char *chemin) { return NOYAU->enlever_dossier(chemin); }
 int plein(char *ligne, char *sortie, int max) { return NOYAU->plein(ligne, sortie, max); }
+int cacher(int f, int n, unsigned *adr) { return NOYAU->cacher(f, n, adr); }
 /* putchar() et getchar() des .IRX (irx.h les renomme avant libc.h) : la sortie et l'entrée du programme texte (rapport 08 §2.3) */
 void putchar_irx(int c) {
     char ch;

@@ -10,7 +10,7 @@
 #     tests/terminal/lancer8t.sh      S82 à S86 (le Terminal et ses commandes)
 #     tests/terminal/lancer8e.sh      S87 (l'éditeur)
 #     tests/terminal/lancer8d.sh      S88 (les sous-dossiers, /BIN, la carte pleine)
-#     tests/terminal/scenarios9.py    S90 à S93 (gif, play, run ; il lui faut les médias de Téo et GIF, PLAY, FILM.IMX : voir son en-tête)
+#     tests/terminal/scenarios9.py    S90 à S94 (gif, play, run, Médias ; il lui faut les médias de Téo et GIF, PLAY, FILM.IMX : voir son en-tête)
 #   puis un tableau : « 0 » = la suite passe. Les journaux de chaque suite : $LOGS (défaut : tests/terminal/sortie/regression/<carte>/).
 #   Code de retour : 0 si toutes les suites passent.
 # À lancer dans une COPIE de l'arbre (jamais dans le dépôt lui-même), après « sh os/faire.sh » (et « sh outils/faire.sh » pour build/im1k) :
@@ -18,7 +18,7 @@
 #   CARTES="9 10 v2 v2lv" sh tests/terminal/lancer8r.sh build/os/IRCHYS.IMX     (ou : lancer8r.sh build/os/IRCHYS.IMX 9 10 v2 v2lv)
 #   SUITES="noyau os apps 3d s8 s8t s8e s8d s9" : ne lancer que certaines suites (défaut : toutes ; « mac » = mac_essai.py).
 # Variables : PYTHON (défaut : le Python d'IM-1), IM1_V2 (défaut : build/v2_lignev/im1k_v2 d'IM-1-irchystem), IM1_K (défaut : build/im1k de la copie : les outils des cartes 9 et 10 pour tests/noyau),
-#   IRCH_VERSION_ATTENDUE (défaut 0x0901), FAIRE=1 (refaire outils/faire.sh et os/faire.sh avant), LOGS.
+#   IRCH_VERSION_ATTENDUE (défaut 0x0902), FAIRE=1 (refaire outils/faire.sh et os/faire.sh avant), LOGS.
 NOYAU=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 shift
 RACINE=$(cd "$(dirname "$0")/../.." && pwd)
@@ -30,7 +30,7 @@ CARTES=${*:-${CARTES:-10 v2lv}}
 SUITES=${SUITES:-"mac noyau os apps 3d s8 s8t s8e s8d s9"}
 LOGS=${LOGS:-$RACINE/tests/terminal/sortie/regression}
 export PYTHONDONTWRITEBYTECODE=1
-export IRCH_VERSION_ATTENDUE=${IRCH_VERSION_ATTENDUE:-0x0901}
+export IRCH_VERSION_ATTENDUE=${IRCH_VERSION_ATTENDUE:-0x0902}
 rc=0
 RESUME=""
 PREMIERE=1
@@ -103,7 +103,7 @@ for c in $CARTES; do
     veut s8t && suite "S82 à S86 (scenarios8t.py)" $c "$L/s8t.log" r_s8t
     veut s8e && suite "S87 (scenarios8e.py)" $c "$L/s8e.log" r_s8e
     veut s8d && suite "S88 (scenarios8d.py)" $c "$L/s8d.log" r_s8d
-    veut s9 && suite "S90 à S93 (scenarios9.py)" $c "$L/s9.log" r_s9
+    veut s9 && suite "S90 à S94 (scenarios9.py)" $c "$L/s9.log" r_s9
 done
 echo
 echo "######## S89, résumé (0 = la suite passe) :$RESUME"

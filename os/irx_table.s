@@ -58,3 +58,4 @@
         .word _n_creer_dossier     ; 55
         .word _n_enlever_dossier   ; 56
         .word _n_plein             ; 57 : rapport 09, version 0x0901
+        .word _n_cacher            ; 58 : version 0x0902
