@@ -2,6 +2,7 @@
 # carte_mac.sh : prépare build/carte_sd/, les fichiers à copier sur la vraie microSD de l'IM-1 (fiches d'essai), et leurs empreintes
 # build/carte_sd.sha256. À lancer après « sh os/faire.sh ». Le contenu d'avant est gardé dans build/carte_sd.ancien.
 #   racine : IRCHYS.IMX, DEMARRE.TXT, AIDE.TXT, les .IRX de build/os (programmes à fenêtre, Terminal, éditeur), CC.IMX, AS.IMX,
+#            GIF.IMX, PLAY.IMX, FILM.IMX (plein écran, rapport 09 ; il faut CE GIF.IMX-là : un plus vieux écraserait le noyau),
 #            les fichiers de lib/ en majuscules (pour compiler sur la carte), SUIVRE.C (l'exemple des fiches) ;
 #   BIN/   : les programmes texte de build/os/BIN (rapport 08, choix T21).
 # Les noms sont en majuscules 8.3 : le Mac n'ajoute pas de nom long, que le moniteur ne lirait pas.
@@ -20,6 +21,7 @@ cp $B/*.IRX "$D/" || exit 1
 cp $B/BIN/*.IRX "$D/BIN/" || exit 1
 cp build/cc_im1.imx "$D/CC.IMX" || exit 1
 cp build/as_im1.imx "$D/AS.IMX" || exit 1
+for n in GIF PLAY FILM; do cp "${IM1_MEDIAS:-$HOME/Documents/IM-1-irchystem/exemples}/$n.IMX" "$D/" || exit 1; done   # rapport 09
 for f in lib/*.h lib/*.c lib/*.s; do cp "$f" "$D/$(basename "$f" | tr a-z A-Z)" || exit 1; done
 cp apps/exemples/suivre.c "$D/SUIVRE.C" || exit 1
 (cd "$D" && find . -type f | sed 's|^\./||' | sort | while read -r f; do shasum -a 256 "$f"; done) > build/carte_sd.sha256 || exit 1

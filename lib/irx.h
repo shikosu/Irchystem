@@ -102,6 +102,7 @@ struct noyau {
     int (*dossier_courant)(char *d, int max);                      /* 54 */
     int (*creer_dossier)(char *chemin);                            /* 55 */
     int (*enlever_dossier)(char *chemin);                          /* 56 */
+    int (*plein)(char *ligne, char *sortie, int max);              /* 57 : rapport 09, version 0x0901 */
 };
 #define NOYAU ((struct noyau *)0x1040)
 
@@ -176,6 +177,9 @@ int changer_dossier(char *chemin);          /* cd ; mon dossier courant, hérit�
 int dossier_courant(char *d, int max);      /* « / » ou « /A/B » ; rend la longueur écrite */
 int creer_dossier(char *chemin);
 int enlever_dossier(char *chemin);          /* vide ; -9 si c'est le dossier courant d'un programme (ou l'un de ses parents) */
+/* rapport 09 (version 0x0901) */
+int plein(char *ligne, char *sortie, int max);   /* comme outil(), mais le programme du moniteur prend l'écran, le clavier et le son
+                                   (« play.imx jami.imv ») ; tout le reste attend ; le bureau revient à la fin */
 int rvb(int r, int v, int b);      /* composantes de 0 à 255 -> RGB565 */
 
 #include "libirx.c"

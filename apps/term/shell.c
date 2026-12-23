@@ -228,10 +228,10 @@ int fini(int c) {
 }
 
 /* ---- cc et as (§3.5) ; efface, echo, set, unset, exit ---- */
-/* outil(l) ; sa sortie : à l'écran, ou ajoutée à la sortie gardée en mémoire ; rend son code */
-int lance_outil(char *l, char *prog) {
+/* outil(l), ou plein(l) si gd ; sa sortie : à l'écran, ou ajoutée à la sortie gardée en mémoire ; rend son code */
+int lance_outil(char *l, char *prog, int gd) {
     int r, n;
-    r = outil(l, sortie, NSORTIE);
+    r = gd ? plein(l, sortie, NSORTIE) : outil(l, sortie, NSORTIE);
     sortie[NSORTIE - 1] = 0;
     if (r == -1 && !sortie[0]) { faute_txt(prog, mess[1]); return -1; }
     ecrit(sortie);
@@ -254,7 +254,7 @@ int compile_ici(char *u, int tout) {
     if (tout) {
         p = cat(tmp, "cc.imx -t 0xC000 -d 0xA000 -s IRX0.S ");
         cat(p, u);
-        if ((r = lance_outil(tmp, "CC.IMX"))) return r;
+        if ((r = lance_outil(tmp, "CC.IMX", 0))) return r;
         p = cat(tmp, "as.imx ");
         p = cat(p, b);
         p = cat(p, ".S ");
@@ -265,7 +265,63 @@ int compile_ici(char *u, int tout) {
     }
     p = cat(p, b);
     cat(p, ".IRX");
-    return lance_outil(tmp, "AS.IMX");
+    return lance_outil(tmp, "AS.IMX", 0);
+}
+
+/* ---- gif, play et run (rapport 09) : les programmes du moniteur en plein écran ---- */
+/* Lance tmp ; le code que rendent ces programmes ne veut rien dire : 1 si leur bilan parle d'une erreur, sinon 0. */
+int lance_media(char *prog) {
+    char *p, *q, *e;
+    if (strlen(tmp) > 75) { faute_txt(prog, "ligne trop longue"); return 2; }
+    if (lance_outil(tmp, prog, 1) == -1 && !sortie[0]) return 127;
+    for (p = sortie; *p; p++) {
+        for (q = p, e = "erreur "; *e && *q == *e; q++) e++;
+        if (!*e) return 1;
+    }
+    return 0;
+}
+
+/* Ajoute à tmp la 1re banque de SDRAM après la dernière place prise : GIF.IMX y met ses images (§4). */
+void ajoute_banque(void) {
+    char b[14];
+    int p, t[5];
+    for (p = 15; p > 0 && !info_place(p, b, t); p--) ;
+    nombre(cat(tmp + strlen(tmp), " "), 80 + 16 * p, 0);
+}
+
+/* gif (quoi = 2) ou play (3) sur le fichier u du dossier courant ; sa marque dit le programme : .IMV est fait pour PLAY ou pour FILM */
+int media_ici(char *u, int quoi) {
+    char m[5], *prog;
+    int t[3], r, i;
+    if ((r = fichier_op(4, u, t)) || t[2] & 0x10) { faute(u, r ? r : -2); return 1; }
+    if (!ouvrir(u)) { faute(u, -8); return 1; }
+    for (i = 0; i < 4; i++) m[i] = lire();
+    m[4] = 0;
+    prog = 0;
+    if (quoi == 2) { if (!strcmp(m, "IMA1")) prog = "GIF.IMX"; }
+    else if (!strcmp(m, "IMV1")) prog = "PLAY.IMX";
+    else if (!strcmp(m, "IMV2")) prog = "FILM.IMX";
+    if (!prog) { faute_txt(u, quoi == 2 ? "ce n'est pas un GIF (.IMA)" : "ce n'est pas une vid\xE9o (.IMV)"); return 1; }
+    cat(cat(cat(tmp, prog), " "), u);
+    if (quoi == 2) ajoute_banque();
+    return lance_media(prog);
+}
+
+int c_run(int n, char **a) {           /* run PROG[.IMX] [ARG...] */
+    char *p;
+    int i, gif;
+    if (n < 2) { erreur_arg(a[0], 0); return 2; }
+    p = tmp;
+    majuscules(a[1]);
+    gif = !strcmp(a[1], "GIF") || !strcmp(a[1], "GIF.IMX");
+    if (gif && n > 3) n = 3;           /* sa banque, c'est ajoute_banque() qui la choisit : une autre écraserait des programmes */
+    for (i = 1; i < n; i++) {
+        if (p - tmp + strlen(a[i]) > 80) { faute_txt(a[0], "ligne trop longue"); return 2; }
+        if (i > 1) p = cat(p, " ");
+        p = cat(p, a[i]);
+    }
+    if (gif && n == 3) ajoute_banque();
+    return lance_media(a[1]);
 }
 
 /* cc et as (§3.5, §6.5). « cc CHEMIN/NOM.C » : le Terminal va dans CHEMIN le temps des outils (CC.IMX n'accepte que des noms 8.3), puis revient ;
@@ -277,19 +333,21 @@ int compile(int n, char **a, int tout) {
     strcpy(u, a[1]);
     majuscules(u);
     for (q = p = u; *p; p++) if (*p == '/') q = p + 1;
-    if (q == u) return compile_ici(u, tout);
+    if (q == u) return tout > 1 ? media_ici(u, tout) : compile_ici(u, tout);
     k = q - u;                             /* le dossier : u jusqu'au dernier « / » (gardé tout seul : la racine) */
     memcpy(d, u, k);
     d[k > 1 ? k - 1 : k] = 0;
     dossier_courant(v, NMOT + 1);
     if ((r = changer_dossier(d))) { faute(d, r == -1 ? -12 : r); return 1; }
-    r = compile_ici(q, tout);
+    r = tout > 1 ? media_ici(q, tout) : compile_ici(q, tout);
     changer_dossier(v);
     return r;
 }
 
 int c_cc(int n, char **a) { return compile(n, a, 1); }
 int c_as(int n, char **a) { return compile(n, a, 0); }
+int c_gif(int n, char **a) { return compile(n, a, 2); }      /* CHEMIN/NOM.IMA : comme cc, le Terminal va dans le dossier */
+int c_play(int n, char **a) { return compile(n, a, 3); }
 
 int c_efface(int n, char **a) {
     fond();
@@ -353,6 +411,7 @@ int c_aide(int n, char **a) {
     ecrit("dossiers   : cd pwd mkdir rmdir\n");
     ecrit("programmes : ps kill mem uptime version carte bureau heure\n");
     ecrit("             cc as edit ; NOM [ARG...] [&] lance NOM.IRX\n");
+    ecrit("m\xE9dias     : gif play ; run PROG.IMX [ARG...]\n");
     ecrit("shell      : echo set unset sh exit efface aide ; NOM=valeur ; > >>\n");
     ecrit("aide CMD   : la syntaxe d'une commande\n");
     return 0;
@@ -568,6 +627,7 @@ struct commande table[] = {
     { "efface", c_efface, FLUX }, { "aide", c_aide, FLUX }, { "echo", c_echo, FLUX },
     { "set", c_set, FLUX }, { "unset", c_unset, FLUX }, { "sh", c_sh, SANS }, { "exit", c_exit, FLUX },
     { "cc", c_cc, MEMOIRE }, { "as", c_as, MEMOIRE },
+    { "gif", c_gif, MEMOIRE }, { "play", c_play, MEMOIRE }, { "run", c_run, MEMOIRE },
     { "ls", c_ls, FLUX }, { "cat", c_cat, FLUX }, { "rm", c_rm, MEMOIRE }, { "cd", c_cd, MEMOIRE }, { "pwd", c_pwd, FLUX },
     { 0, 0, 0 }
 };

@@ -53,7 +53,9 @@ if [ -f os/aide.txt ]; then
     AIDE=$B/AIDE.TXT
 fi
 PY=${PYTHON:-/Users/shikosu/Documents/IM-1/.venv/bin/python}
+# les programmes du moniteur que le Terminal lance en plein écran (rapport 09) : GIF.IMX, PLAY.IMX, FILM.IMX d'IM-1 (branche irchystem)
+MEDIAS=$(for n in GIF PLAY FILM; do echo ${IM1_MEDIAS:-$HOME/Documents/IM-1-irchystem/exemples}/$n.IMX; done)
 LIB=$(for f in lib/*.h lib/*.c lib/*.s; do echo $f; done)
 BIN=$(for f in $B/BIN/*.IRX; do echo BIN/$(basename $f)=$f; done)
 PYTHONDONTWRITEBYTECODE=1 $PY os/carte_sd.py $B/irchys.img $B/IRCHYS.IMX $B/DEMARRE.TXT $AIDE $B/*.IRX \
-    CC.IMX=build/cc_im1.imx AS.IMX=build/as_im1.imx $LIB $BIN
+    CC.IMX=build/cc_im1.imx AS.IMX=build/as_im1.imx $MEDIAS $LIB $BIN

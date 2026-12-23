@@ -192,6 +192,7 @@ LISTE_AIDE = ['fichiers   : ls cat rm cp mv wc head tail grep hexdump df',
               'dossiers   : cd pwd mkdir rmdir',
               'programmes : ps kill mem uptime version carte bureau heure',
               '             cc as edit ; NOM [ARG...] [&] lance NOM.IRX',
+              'médias     : gif play ; run PROG.IMX [ARG...]',
               'shell      : echo set unset sh exit efface aide ; NOM=valeur ; > >>',
               "aide CMD   : la syntaxe d'une commande"]
 

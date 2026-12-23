@@ -158,7 +158,7 @@ Le noyau y accède par `BANK1`, le temps d'une copie, comme `lancer()`. Les inde
 
 ### 2.7 Version
 
-`version()` rend **0x0801** à la fin du lot 1 (fonctions 36 à 52), puis **0x0802** à la fin du lot 4 (53 à 56, et les chemins partout). Un programme qui veut `changer_dossier()` vérifie `version() >= 0x0802`.
+`version()` rend **0x0801** à la fin du lot 1 (fonctions 36 à 52), puis **0x0802** à la fin du lot 4 (53 à 56, et les chemins partout). Le rapport 09 ajoute la fonction 57 et passe à **0x0901**. Un programme qui veut `changer_dossier()` vérifie `version() >= 0x0802`.
 
 ---
 
@@ -395,6 +395,7 @@ fichiers   : ls cat rm cp mv wc head tail grep hexdump df
 dossiers   : cd pwd mkdir rmdir
 programmes : ps kill mem uptime version carte bureau heure
              cc as edit ; NOM [ARG...] [&] lance NOM.IRX
+médias     : gif play ; run PROG.IMX [ARG...]
 shell      : echo set unset sh exit efface aide ; NOM=valeur ; > >>
 aide CMD   : la syntaxe d'une commande
 ```

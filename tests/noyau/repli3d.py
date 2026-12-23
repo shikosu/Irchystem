@@ -24,7 +24,7 @@ import carte_sd
 import gfx_model as GM
 
 B = os.path.join(RACINE, 'build', 'os')
-PILE = 0x7A00
+PILE = 0x7C00                       # le haut de la RAM, comme le vrai noyau : une adresse fixe plus basse finit dans ses variables quand il grossit (vu le 23/12)
 
 
 def s16(v):

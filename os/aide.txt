@@ -121,6 +121,17 @@ cc FICHIER.C
 @as
 as FICHIER.S
   Assemble : FICHIER.IRX.
+@gif
+gif FICHIER.IMA
+  Joue un GIF en plein écran, en boucle. Une touche arrête.
+  Tout le reste attend pendant ce temps.
+@play
+play FICHIER.IMV
+  Joue une vidéo avec son son, en plein écran. Une touche arrête.
+  PLAY.IMX ou FILM.IMX, selon le format du fichier.
+@run
+run PROG.IMX [ARG...]
+  Lance un programme du moniteur en plein écran, puis revient au bureau.
 @edit
 edit FICHIER
   Ouvre l'éditeur de texte sur FICHIER. Ctrl+S enregistre, Ctrl+Q quitte,

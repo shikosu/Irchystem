@@ -14,12 +14,16 @@
    rien écrire (−9). Si l'appelant a lui-même un fichier en cours d'écriture (X_WON = 1 avant), outil() rend −1 sans
    rien lancer : l'op 8 de l'outil lui prendrait son flux. L'outil lui-même est cherché comme un programme (fa_ouvre) :
    dans le dossier courant, puis à la racine.
-   Pendant ce temps l'écran garde sa dernière image ; touches et clics sont perdus (on relit la souris
+   plein() (rapport 09 §4) : pareil, mais le programme prend l'écran (GIF.IMX, PLAY.IMX, FILM.IMX…) : le noyau rend
+   l'affichage au moniteur (GFX_DISP = 0) le temps qu'il tourne, puis remet son écran et le recompose en entier. Les surfaces
+   des fenêtres, dans la mémoire de la carte graphique, restent : ces programmes n'y touchent pas.
+   Pendant outil() l'écran garde sa dernière image ; touches et clics sont perdus (on relit la souris
    au retour). Le temps passé ne compte pas pour « a garde la main ». */
 
 enum { B_SAUVE = 32, B_RELAIS = 36, B_OUTIL = 37, LIGNE_MAX = 75 };
 int pause_ms;                      /* temps passé dans outil() pendant ce tour (tours() le retire) */
 int temps(void);
+int o_plein;                       /* 1 : plein() */
 
 #ifdef IM1
 extern unsigned relais_debut[], relais_fin[];
@@ -87,10 +91,22 @@ int n_outil(char *ligne, char *sortie, int max) {
     BANK1 = B_RELAIS;
     MRAM[FS_ROOT] = dl;            /* l'outil travaille dans le dossier courant (§6.5) */
     MRAM[FS_ROOT + 1] = dh;
+    if (o_plein) { gattend(); GFX_DISP = 0; }
     code = relais_saut();          /* ... et l'on revient ici, la RAM du noyau remise */
     MRAM[FS_ROOT] = racl;          /* FS_ROOT revient à la racine (relue par fa_dossier avant l'outil) */
     MRAM[FS_ROOT + 1] = rach;
     BANK1 = b1;
+    if (o_plein) {                 /* l'écran d'Irchystem ; la carte a oublié sa cible et sa source */
+        gattend();
+        DISP_BASE_H = gecran[gvisible].h;
+        DISP_BASE_L = gecran[gvisible].l;
+        DISP_W = ECRAN_L;
+        DISP_H = ECRAN_H;
+        GFX_DISP = 1;
+        glibre = 0;
+        ginvalide();
+        abime(0, 0, ECRAN_L, ECRAN_H);
+    }
     sdok = 0;                      /* la carte a pu changer (dossier()) */
     if (MRAM[X_WON]) fa_abandonne();   /* un fichier laissé ouvert par l'outil : son écriture est abandonnée (T22) */
     entrees_debut();               /* touches et clics de ce moment : perdus */
@@ -111,3 +127,11 @@ int n_outil(char *ligne, char *sortie, int max) {
 #else
 int n_outil(char *ligne, char *sortie, int max) { (void)ligne; (void)max; sortie[0] = 0; return -1; }
 #endif
+
+int n_plein(char *ligne, char *sortie, int max) {
+    int r;
+    o_plein = 1;
+    r = n_outil(ligne, sortie, max);
+    o_plein = 0;
+    return r;
+}

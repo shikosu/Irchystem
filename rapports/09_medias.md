@@ -1,6 +1,6 @@
 # Irchystem — Rapport 09 : les GIF et les vidéos (`GIF`, `PLAY`, `FILM`), puis un GIF en fenêtre
 
-> Contrat de l'étape 9. Statut : **v0.1 — 23/12/2026, proposition. Rien n'est codé dans le dépôt ; un prototype jetable a servi aux mesures du §3. Les choix du §7 attendent Téo.**
+> Contrat de l'étape 9. Statut : **v1.0 — 23/12/2026. Choix M1 à M4 tranchés par Téo (§7). Partie A (plein écran) codée et essayée dans l'émulateur (§8) ; elle attend l'essai sur la carte (`fiche_essai_medias.md`). Partie B (fenêtre) : à faire.** (v0.1, le même jour : la proposition et le prototype du §3.)
 > Fini quand : sur l'IM-1, `gif femme.ima` et `play jami.imv` se lancent depuis le Terminal, jouent en plein écran avec le son, et le bureau revient tel qu'il était ; un GIF court se joue aussi dans une fenêtre.
 > S'appuie sur les rapports 05, 06 (§2, `outil()`) et 08.
 
@@ -41,7 +41,7 @@ Dans une copie jetable, carte v2 avec `LINE_V`, émulateur `im1rapide` en timing
 | Essai | Résultat | Retour au bureau |
 |---|---|---|
 | `FEMME.IMA` (24 images), arrêté par une touche | 80 images montrées, 0 en retard | oui, le Terminal continue |
-| `PYRA-FLI.IMV` (`IMV1`, 144 images, son), jusqu'au bout | 0 en retard, 0 coupure du son | oui |
+| `PYRA-FLI.IMV` (`IMV1`, 144 images, **sans son** : la v0.1 disait le contraire, c'était faux), jusqu'au bout | 0 en retard | oui |
 | `JAMI44.IMV` (`IMV2`, 300 images, son), arrêté par une touche | 100 images montrées, 0 en retard, 0 coupure du son | oui |
 
 `fsck.fat -n` ne trouve rien après chaque essai. Coût dans le noyau : **73 mots** (`__end` = 0x7A78). La pile passe de 465 à 392 mots ; il en resterait environ 260 jamais touchés (calcul, à mesurer).
@@ -65,16 +65,46 @@ Calculer chaque image à la volée ne va pas : 256 × 144 = 36 864 pixels, 24 fo
 
 ## 6. Vérifications
 
-- Bancs S90 (GIF), S91 (PLAY), S92 (FILM) : images comparées au fichier, retards, son, arrêt par une touche, fichier absent ou faux, GIF trop long.
-- Le retour, avec plusieurs programmes ouverts : l'écran, les fenêtres et les banques des programmes sont les mêmes qu'avant.
+- Bancs S90 (`gif`), S91 (`play` : PLAY et FILM), S92 (`run` et les fautes) : images comparées au fichier, retards, son, arrêt par une touche, fichier absent ou faux, GIF trop long.
+- S93, le retour, avec plusieurs programmes ouverts : l'écran, les fenêtres et les banques des programmes sont les mêmes qu'avant.
 - Contrôles négatifs : `GIF` avec la banque 32, et le relais sans le code de retour, doivent faire échouer les bancs.
 - S89 complète sur les quatre cartes, puis une fiche d'essai sur la carte.
 
-## 7. Les choix ouverts pour Téo
+## 7. Les choix de Téo (23/12 : « ok pour tout », les quatre recommandés)
 
-| # | Choix | Options | Recommandé |
+| # | Choix | Options | Choisi |
 |---|---|---|---|
 | M1 | Comment lancer | (a) `gif NOM` et `play NOM`, où `play` lit la marque et prend `PLAY` ou `FILM` ; (b) seulement `run PROG.IMX NOM` ; (c) les deux | (c) |
 | M2 | GIF trop long pour une fenêtre | (a) refuser et proposer le plein écran ; (b) ne garder qu'une image sur 2, 3… | (a) |
 | M3 | Une fenêtre « Médias » qui liste les `.IMA` et `.IMV` et les lance au clic | (a) oui, et c'est elle qui joue les GIF en fenêtre ; (b) non, tout au Terminal | (a) |
 | M4 | Vidéo en fenêtre | (a) pas maintenant ; (b) l'étudier dans ce contrat | (a) : le flux de la carte SD et le son demandent le CPU en continu, et les autres programmes ne pourraient plus lire de fichier |
+
+## 8. La partie A, telle qu'elle est faite (23/12)
+
+**Pour l'utilisateur** (Terminal) : `gif NOM.IMA`, `play NOM.IMV`, `run PROG.IMX [ARG...]`. `gif` et `play` lisent la marque du fichier, pas son extension. `play` prend `PLAY.IMX` pour `IMV1` et `FILM.IMX` pour `IMV2`. Les trois programmes sont à la racine de la microSD.
+
+**Pour un programme** : fonction **57**, `int plein(char *ligne, char *sortie, int max)`, mêmes arguments et même résultat qu'`outil()`. `version()` rend **0x0901**. Le programme choisit lui-même la banque d'un GIF : `gif.imx NOM BANQUE`, où BANQUE = 80 + 16 × (la plus haute place prise).
+
+| Fichier | Ce qui change |
+|---|---|
+| `os/outil.c` | `n_plein()` ; l'affichage rendu au moniteur avant, remis et recomposé après (§4, points 1 et 3) |
+| `os/relais.s` | les 8 mots du retour, posés sur la pile du programme (§4, point 2) |
+| `apps/term/shell.c` | `gif`, `play`, `run` |
+| `exemples/gif.asm` (dépôt IM-1, branche `irchystem`) | un nombre après le nom = la première banque ; sans lui, 32 comme avant ; au-delà de la banque 503 : erreur `200A`, « trop d'images » |
+
+**Attention : l'ancien `GIF.IMX` ne lit pas ce nombre.** Lancé depuis Irchystem, il écrase la copie du noyau et la machine redémarre (vu dans l'émulateur). Il faut donc remplacer celui de la carte.
+
+**Mesures** (v2 avec `LINE_V`) : noyau 16 775 mots et 10 509 variables, `__end` = 0x7A94 ; 363 mots de pile, dont **233 jamais touchés** après S93. `TERMINAL.IRX` 6 941 mots (alerte à 7 200).
+
+| Essai (S90 à S93) | Résultat |
+|---|---|
+| `gif femme.ima`, deux fois de suite | 26 captures par tour, toutes égales au pixel près à une image du fichier ; 0 en retard |
+| `gif` de 144 images avec trois programmes ouverts | pareil ; 224 images : refusé, le bureau revient |
+| `play jami.imv` (`IMV1`, avec le son), 15 s | 30 captures sur 10 s, toutes égales au fichier, à 30 images/s ; 0 en retard, 0 coupure du son |
+| `play` d'un film `IMV2` | l'image la plus proche du fichier avance à la bonne vitesse ; 0 en retard, 0 coupure du son |
+| Retour après `gif`, `PLAY` et `FILM` | l'écran hors du Terminal est identique au pixel près, les banques des autres programmes aussi |
+| Contrôles négatifs : ancien `GIF.IMX` ; relais sans les 8 mots | les bancs échouent, comme prévu |
+
+**S89 complète** sur les cartes 9, 10, v2 et v2lv (23/12) : toutes les suites passent, dont S90 à S93 (76/76 sur chacune). Dans le dépôt IM-1 : `test_gif_emu` et `test_play_emu` 0 échec, `test_film_emu` 300 images, 0 en retard. Un test a dû être corrigé : `tests/noyau/repli3d.py` posait sa pile en 0x7A00, une adresse que les variables du noyau (jusqu'à 0x7A94) recouvrent maintenant ; il prend 0x7C00, comme le vrai noyau.
+
+**Pas prouvé par l'émulateur** : le son par la vraie carte E/S pendant l'OS, le miroir de l'image de `GIF` et `PLAY` avec le CPU en `vid0`, et une vidéo entière. C'est l'objet de la fiche.
