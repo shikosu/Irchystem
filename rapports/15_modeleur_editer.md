@@ -92,4 +92,4 @@ Il reste 355 mots. L'estimation faite avant l'étape 2 (1 100 mots) était fauss
 | B. Deux programmes, qui se passent l'objet par un fichier | aucun changement du noyau | on quitte la fenêtre pour changer d'outil ; code en double ; annulation perdue au passage |
 | C. Réduire : textes rangés à deux caractères par mot, options enlevées | aucun changement du noyau | gagne quelques centaines de mots, pas 3 000 |
 
-Vérifié dans les sources : `changer.s` range déjà `BANK1` pour chaque tâche, et les fonctions du noyau qui changent `BANK1` remettent sa valeur d'avant. `BANK1` ne se change que depuis du code en RAM ou en ROM (rapport 03) : d'où la petite fonction dans le noyau.
+**Choix de Téo (26/12) : A.** Le [rapport 16](16_deux_banques_de_code.md) montre qu'on peut le faire sans changer le noyau, `cc` ni `as` : les « contre » de A ci-dessus ne valent plus, si l'essai sur les cartes réussit.
