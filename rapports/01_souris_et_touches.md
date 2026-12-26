@@ -15,7 +15,7 @@ Nouveaux registres, tous en **lecture seule**, sur la carte E/S. Le groupe `0xF0
 | `0xF004` | `SOU_X` | compteur 16 bits qui **ajoute** chaque déplacement horizontal, vers la droite = + ; il déborde (modulo 65 536) et n'est jamais remis à 0 par une lecture |
 | `0xF005` | `SOU_Y` | pareil, vers le **bas** = + |
 | `0xF006` | `SOU_Z` | molette : compteur 16 bits qui **ajoute** l'octet 3 (signé) de chaque rapport de la souris, un cran vers l'avant (loin de soi) = +1 ; il déborde comme `SOU_X` |
-| `0xF007` | `SOU_RAP` | dernier rapport de la souris, pour le diagnostic : [3:0] sa longueur en octets (0 : aucun rapport), [15:8] son octet 3 tel quel (0 s'il manque) ; les autres bits à 0 |
+| `0xF007` | `SOU_RAP` | dernier rapport de la souris, pour le diagnostic : [3:0] sa longueur en octets (0 : aucun rapport accepté ; 15 : 15 octets ou plus ; un rapport de moins de 3 octets est ignoré ici aussi), [15:8] son octet 3 tel quel (0 s'il manque) ; les autres bits à 0 |
 | `0xF008`–`0xF00F` | `TOUCHES` | carte de 128 bits : la touche de code HID *c* (0 à 0x7F) est enfoncée si le bit `c & 15` du mot `0xF008 + (c >> 4)` vaut 1 |
 
 **Modificateurs** : le mot `0xF00F` (codes 0x70 à 0x7F, absents des claviers courants) donne dans ses bits [7:0] l'octet des modificateurs du rapport USB : Ctrl g., Maj g., Alt g., Cmd g., Ctrl d., Maj d., AltGr, Cmd d. Les codes HID 0x70 à 0x7F du clavier sont donc ignorés dans cette carte ; ses bits [15:8] valent 0. Les codes 0 à 3 (« pas de touche » et codes d'erreur) ne mettent jamais de bit à 1.
