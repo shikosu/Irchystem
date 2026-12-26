@@ -151,3 +151,54 @@ adr ->  +-----------------+  ligne 0
 **S89 complète** sur les cartes 9, 10, v2 et v2lv (23/12) : les 37 suites passent, dont S90 à S94 (110/110 sur chacune).
 
 **À savoir** : la pile du noyau n'a plus que 146 mots de marge. La prochaine fonction du noyau devra d'abord libérer de la place.
+
+## 10. Le `GIF.IMX` en 65 536 couleurs (contrat, 26/12 au soir)
+
+**Ce qui s'est passé.** IM-1 a un nouveau `GIF.IMX` (commit `660c63e`, son rapport 14 §7). Il lit deux formats : `IMA1` (256 × 144, 16 couleurs) et `IMA2` (65 536 couleurs, 1280 × 720, 640 × 360 ou 320 × 180, par la carte graphique). Il vient de la branche `main`, qui n'a jamais eu l'argument « banque » du §4. Sous Irchystem :
+
+1. il range images et listes dès la banque 32, même si on lui en donne une autre : la copie du noyau est écrasée et l'IM-1 redémarre ;
+2. un `IMA2` écrit dans la mémoire de la carte graphique, par-dessus les polices, le pointeur et les fenêtres ;
+3. le Terminal et « Médias » refusent la marque `IMA2`.
+
+### 10.1 L'accord entre le noyau et `GIF.IMX`
+
+Le début du programme, en RAM :
+
+| Adresse | Contenu dans le fichier | Rôle |
+|---|---|---|
+| `0x1000` | un saut vers le vrai début | |
+| `0x1001` | `0x4952` (« IR ») | marque : ce programme sait respecter Irchystem |
+| `0x1002` | 1 | version de l'accord |
+| `0x1003` | 32 | 1re banque du CPU permise |
+| `0x1004` | 0 | 1re page (4 096 mots) de la carte graphique au-dessus de laquelle rien n'est à garder ; 0 : rien à garder du tout |
+
+`outil()` et `plein()` lisent le programme dans les banques 37 à 40 avant de le lancer. Si la marque est là (**quel que soit le nom du fichier**), le noyau écrit `0x1003` = 80 + 16 × (plus haute place prise) et `0x1004` = la première page après la dernière surface de fenêtre. La ligne tapée n'est plus modifiée.
+
+Si le programme s'appelle `GIF.IMX` et n'a **pas** la marque, il n'est pas lancé : −1, et `sortie` contient `GIF.IMX : erreur, pas prevu pour Irchystem`. L'IM-1 ne redémarre plus à cause d'un mauvais `GIF.IMX` sur la carte.
+
+`version()` = **0x0C03**.
+
+### 10.2 `GIF.IMX`
+
+- Un seul programme pour le moniteur et pour Irchystem. Lancé par le moniteur, il fait exactement ce que fait celui de `660c63e`.
+- 1re banque = la plus grande de `0x1003` et du nombre écrit après le nom, pour les images `IMA1` comme pour les listes `IMA2`. Trop pour les banques jusqu'à 503 : erreur `200A`, rien n'est écrasé.
+- `IMA2`, si `0x1004` ≠ 0 : tout ce qui est entre la page `0x1C2` et la page `0x1004` est identique, mot pour mot, quand il rend la main : arrêt par une touche, ou erreur. Pour cela :
+  - la réserve de blocs est placée là où elle recouvre le moins (sous `0x1C2` si elle y tient, sinon tout en haut de la mémoire) ;
+  - ce qui est quand même recouvert, et cela seulement, est recopié dans les banques libres du CPU après les listes, puis remis à la fin ;
+  - s'il n'y a pas assez de banques : erreur `200A`, avant d'avoir touché à la carte graphique.
+- Coût attendu : vraie carte, 0,53 M mots/s en lecture et 1,2 M mots/s en écriture (rapport 16 d'IM-1). Avec le Terminal seul et `FEMME` en 1280 × 720 : environ 60 000 mots, soit moins de 0,3 s en tout.
+
+### 10.3 Le noyau et les programmes
+
+- Au retour, l'écran d'Irchystem est recomposé comme aujourd'hui, sans montrer d'image abîmée entre les deux. Les états de la carte que `IMA2` change sont remis.
+- `gif` au Terminal accepte `IMA1` et `IMA2`. « Médias » joue un `IMA2` **en plein écran** (sa fenêtre fait 256 × 144 en 16 couleurs) ; les `IMA1` restent en fenêtre.
+
+### 10.4 Vérifications
+
+Bancs à part de ceux du rapport 18 : fichier `scenarios14.py`, S120 et suivants, sur les quatre cartes.
+
+- `IMA2` dans les trois définitions, images égales au décodeur `mkanim.lire`, aucune en retard ; deux fois de suite ; depuis le Terminal, `run`, « Médias » et `plein()`.
+- Avec plusieurs fenêtres ouvertes, dont un GIF en fenêtre et une fenêtre 3D : mémoire graphique entre `0x1C2` et `0x1004`, banques des programmes et bureau identiques après.
+- Mémoire graphique presque pleine, mémoire du CPU trop pleine, fichiers coupés ou faux.
+- `GIF.IMX` de `660c63e` tel quel : refusé avec le message ; avec le noyau `0x0C02`, le même essai redémarre (contrôle négatif).
+- `IMA1` : S90, S92b et S93 passent encore. Hors d'Irchystem : `test_gif_emu.py` et `test_anim_emu.py` d'IM-1, 0 échec.
