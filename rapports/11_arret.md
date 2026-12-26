@@ -1,6 +1,6 @@
 # Rapport 11 : éteindre Irchystem sans rien perdre
 
-> Statut : **v1.0 — 26/12/2026, fait dans l'émulateur**, d'après les choix de Téo du même jour (§1). À essayer sur la carte : [fiche_essai_arret.md](fiche_essai_arret.md).
+> Statut : **v1.1 — 26/12/2026, fait et essayé sur la carte** (Téo : « tout marche, l'arrêt et les touches sont ok »), d'après ses choix du même jour (§1). Fiche : [fiche_essai_arret.md](fiche_essai_arret.md).
 
 ## 0. Ce qui est en danger, et ce qui ne l'est pas
 
@@ -78,4 +78,4 @@ Le même pour « Éteindre », `eteindre` et « Quitter Irchystem » ; seule la 
 - **Contrôles négatifs** (le banc échoue, comme voulu) : sans la remise à 0 de `SD_OK` et `FS_OK`, Irchystem ne repart pas avec une carte retirée puis remise (S100g) ; sans l'attente des programmes marqués (S101, S102, S103b) ; sans l'abandon d'une écriture ouverte, 9 clusters perdus (S103d à f) ; sans l'annulation à l'étape 2 (S103h).
 - S87e vérifiait l'ancienne règle (« Quitter » fermait l'éditeur modifié sans demander) : réécrit d'après E2.
 - `arret()` est dans `lib/arret.h`, à inclure après `irx.h` : le Terminal a déjà une variable de ce nom.
-- **Pas vérifié** : la vraie carte ; S1 ou une coupure de courant pendant une écriture.
+- **Pas vérifié** : S1 ou une coupure de courant pendant une écriture.

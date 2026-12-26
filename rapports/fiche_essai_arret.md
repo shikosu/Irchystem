@@ -40,3 +40,5 @@ Dans le Terminal, sans Entrée, tape `echo abcdef`.
 4) microSD remise, S1 :  cat essai.txt :
 5) quelque chose de lent ou de bizarre :
 ```
+
+**Résultat du 26/12/2026** (Téo) : « tout marche, l'arrêt et les touches sont ok ».
