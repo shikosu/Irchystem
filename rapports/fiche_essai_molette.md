@@ -44,3 +44,5 @@ Lance Irchystem. `version` doit donner `noyau 0c01`.
 3) vitesse (3 lignes par cran) : bien / trop lent / trop vite
 4) quelque chose de lent ou de bizarre :
 ```
+
+**Résultat du 26/12/2026** (Téo) : « la molette marche partout, la vitesse est bien ».

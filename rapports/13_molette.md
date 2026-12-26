@@ -1,6 +1,6 @@
 # Rapport 13 : la molette
 
-> Contrat. Fiche d'essai : [fiche_essai_molette.md](fiche_essai_molette.md). Statut : **v1.0 — 26/12/2026, fait dans l'émulateur**, d'après les choix de Téo du même jour (§1). v0.2 : zoom de Lune borné à 400, et trois précisions au §3. Le matériel est décrit au rapport 01 (v1.2).
+> Contrat. Fiche d'essai : [fiche_essai_molette.md](fiche_essai_molette.md). Statut : **v1.1 — 26/12/2026, fait et essayé sur la carte** (Téo : « la molette marche partout, la vitesse est bien »), d'après les choix de Téo du même jour (§1). v0.2 : zoom de Lune borné à 400, et trois précisions au §3. Le matériel est décrit au rapport 01 (v1.2).
 
 ## 1. Les choix de Téo (26/12)
 
@@ -53,4 +53,4 @@ Rien n'est redessiné si la vue est déjà au bord.
 
 **Résultats du 26/12** : S104 à S111 passent sur les quatre cartes émulées (281/281 sur 10 et v2lv, 271/271 sur 9 et v2, où `SET_VIEW` de Lune ne se vérifie que sur l'image). Ils ont trouvé un défaut, corrigé : au bord, la molette du Terminal n'arrêtait pas la répétition d'une touche tenue. Treize sabotages, tous détectés. Régression : 73 suites sur 73, puis les suites du Terminal refaites après la correction.
 
-**Pas vérifié** : le défilement sur la vraie carte. Vu en passant, sans rapport avec la molette et pas encore cherché : `plein()` appelé depuis un programme d'essai revient au moniteur au lieu du bureau (pareil avec le noyau d'avant).
+Vu en passant, sans rapport avec la molette et pas encore cherché : `plein()` appelé depuis un programme d'essai revient au moniteur au lieu du bureau (pareil avec le noyau d'avant).
