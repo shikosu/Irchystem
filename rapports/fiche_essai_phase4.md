@@ -12,6 +12,8 @@ cd ~/Documents/Irchystem
 
 **À ne pas oublier** : cette fiche écrit sur la microSD. La §0 en fait une **image complète** avant tout : si quelque chose tourne mal, on remet la carte comme elle était.
 
+> **Partie A (§2 à §4) passée le 26/12/2026** (Téo : « tout marche ») ; `cc suivre.c` dans `/EX` : 4,49 s. Il reste la **partie B** : va directement à la §5, la §0 et la §1 ne servent plus.
+
 ## 0. D'abord : une image complète de la microSD (avant de copier quoi que ce soit)
 
 *Si tu as déjà fait cette §0 et la §1 en suivant `fiche_essai_os.md` (§0), ne les refais pas : garde l'image et la valeur de **C**, et passe à la §2.*
@@ -167,95 +169,109 @@ Un programme du dossier courant passe avant celui de `/BIN` : `cd /p` ; `cp /ex/
 
 **Si ça rate** : note la commande et le message.
 
-## 5. La carte pleine : l'ancien fichier ne doit jamais être abîmé
+## 5. La carte pleine (partie B)
 
-C'est l'essai le plus important de la phase 4 : quand il manque de la place pour réécrire un fichier qui existe, il doit y avoir **un message d'erreur**, et l'**ancien fichier doit rester tel quel, octet pour octet**, sans cluster perdu.
+*Réécrite le 26/12/2026 : l'ancienne version remplissait la carte avec un seul fichier (impossible au-delà de 4 Go en FAT32) et ouvrait dans l'éditeur un fichier trop long pour lui. Le script `outils/carte_pleine.py` fait maintenant tout le travail du Mac, sans `sudo`, sans `dd` et sans numéro de disque. La sauvegarde de l'étape 5.1 remplace l'image de la §0.*
 
-Reprends la valeur de **C** de la §0 (par exemple `32768`). Ces commandes se tapent dans le Terminal du Mac, **carte dans le Mac, pas dans l'IM-1** :
-
-```
-C=32768                      # ← ta valeur
-cd /Volumes/IM1
-yes "ligne de OLD.TXT" | head -c $((2*C)) > OLD.TXT       # l'ancien fichier : 2 clusters
-yes "ligne de SRC.TXT" | head -c $((6*C)) > SRC.TXT       # la source : 6 clusters
-yes "petit" | head -c $((C/2)) > PETIT.TXT                # un petit fichier : 1 cluster
-sync
-shasum -a 256 OLD.TXT SRC.TXT PETIT.TXT > ~/Documents/empreintes_avant.txt
-cat ~/Documents/empreintes_avant.txt
-```
-
-Garde ces trois empreintes. Remplis la carte pour qu'il ne reste que **3 clusters libres** :
+**Ce qu'on vérifie.** Quand on remplace un fichier, le noyau écrit d'abord le nouveau à côté, puis change l'entrée du dossier. Si la place manque au milieu, il rend ce qu'il avait pris, et l'ancien fichier n'a pas bougé :
 
 ```
-LIBRE=$(df -k /Volumes/IM1 | awk 'NR==2{print $4}')       # Ko libres
-dd if=/dev/zero of=/Volumes/IM1/PLEIN.BIN bs=$C count=$(( LIBRE*1024/C - 3 ))
-sync
-df -k /Volumes/IM1
+avant        OLD.TXT ──► [ancien][ancien]        libres : ▢▢▢▢▢
+pendant      OLD.TXT ──► [ancien][ancien]        [neuf][neuf][neuf][neuf][neuf]  ← plus de place !
+après        OLD.TXT ──► [ancien][ancien]        libres : ▢▢▢▢▢   + « carte pleine »
 ```
 
-Sur une carte de plusieurs Go cette copie prend du temps (une dizaine de minutes pour 32 Go ; Ctrl+T pour voir où elle en est) : **une carte de 2 Go ou moins est bien plus rapide**. `df -k` doit afficher environ `3 × C / 1024` Ko libres.
+**⚠️ L'écran se fige, c'est normal.** Pour trouver de la place, le noyau lit toute la table des clusters (la FAT) : 7 680 secteurs sur une carte de 32 Go. Pendant ce temps rien ne bouge, pas même le pointeur. Dans l'émulateur : 21 s par parcours, et 43 à 47 s pour les essais qui en font deux. Sur la vraie carte, compte jusqu'à **une minute**, un peu plus peut-être. **N'appuie pas sur S1 et ne retire pas la microSD** : attends **3 minutes** avant de conclure que c'est bloqué. Une petite carte va beaucoup plus vite.
 
-Éjecte la carte, mets-la dans l'IM-1, S1, puis dans le Terminal (les essais qui échouent d'abord : les deux derniers changent le fichier) :
+### 5.1 Sur le Mac : sauvegarder
 
-| Tape | Ce que tu dois voir |
-|---|---|
-| `df` | environ 3 clusters libres |
-| `cat src.txt > old.txt` | un message qui dit « carte pleine » ; `echo $?` écrit `1` |
-| `wc old.txt` | **la même taille qu'avant** : `2 × C` octets (65 536 pour C = 32 768) |
-| `cat old.txt` | toujours « ligne de OLD.TXT » |
-| `cp src.txt old.txt` | un message « carte pleine » ; code 1 |
-| `wc old.txt` | toujours `2 × C` octets |
-| `cp src.txt neuf.txt` | « carte pleine » ; `ls` ne montre **pas** `NEUF.TXT` |
-| `echo xxx >> src.txt` | « carte pleine » (le fichier de 6 clusters est recopié en entier : pas assez de place) ; `wc src.txt` : toujours `6 × C` octets |
-| `cp petit.txt ok.txt` | **marche** : `ls` montre `OK.TXT` |
-| `cp petit.txt old.txt` | **marche** (le nouveau tient) : `old.txt` fait `C/2` octets |
-
-**L'éditeur** : `edit src.txt` (le fichier de 6 clusters), tape une lettre au début, puis **Ctrl+S**. La ligne d'état doit dire `erreur : carte pleine`, et le texte reste marqué modifié (`*` dans le titre). Quitte l'éditeur sans enregistrer, puis `wc src.txt` : toujours `6 × C` octets.
-
-**Carte entièrement pleine (zéro cluster libre)** : sur le Mac, carte remontée, efface `PLEIN.BIN` et recrée-le sans le `-3` :
+IM-1 : `eteindre`, attends l'écran d'arrêt, puis mets la microSD dans le Mac.
 
 ```
-rm /Volumes/IM1/PLEIN.BIN
-LIBRE=$(df -k /Volumes/IM1 | awk 'NR==2{print $4}')
-dd if=/dev/zero of=/Volumes/IM1/PLEIN.BIN bs=$C count=$(( LIBRE*1024/C ))
-sync
+cd ~/Documents/Irchystem
+python3 outils/carte_pleine.py sauve
 ```
 
-(`No space left on device` à la fin est normal.) Dans l'IM-1 : `cp src.txt old.txt`, `cat src.txt > old.txt`, puis `edit src.txt` + une lettre + Ctrl+S : même résultat (message « carte pleine », ancien fichier intact).
+Attendu : `OK : … fichiers copiés et identiques.` La copie va dans `~/Documents/IM1_sauvegarde_…`. Sinon, arrête-toi là.
 
-**Si ça rate** : note le message exact (photo), puis `wc old.txt`. Si le fichier a changé de taille, **ne touche plus à la carte** : éjecte-la, passe à la §6, garde l'image de la §0.
-
-## 6. Vérifier la carte depuis le Mac (`fsck.fat -n`)
-
-Éjecte la carte de l'IM-1, mets-la dans le Mac et **démonte-la sans l'éjecter** :
+### 5.2 Sur le Mac : remplir
 
 ```
-diskutil unmountDisk /dev/diskN
-sudo /opt/homebrew/sbin/fsck.fat -n -v /dev/rdiskNs1
+python3 outils/carte_pleine.py remplit
 ```
 
-(`-n` ne change rien sur la carte.) **Ce que tu dois voir** : pas de ligne d'erreur, pas de `Lost cluster`, pas de `Free cluster summary wrong`, et dans le résumé le nombre de clusters libres (3 après la §5 « presque pleine », 0 après la carte pleine). Les clusters d'un essai raté ont été rendus.
+Le script écrit quatre petits fichiers, puis `PLEIN1.BIN`, `PLEIN2.BIN`… jusqu'à ne laisser que 5 clusters. Il affiche le temps restant ; pour 32 Go, compte environ une demi-heure à une heure selon la carte. Empêche le Mac de se mettre en veille. Il ne remplace rien : si un de ses noms est déjà pris, il refuse de partir.
 
-Puis remonte la carte et compare les empreintes :
+Note les tailles qu'il donne à la fin, puis :
 
 ```
-diskutil mountDisk /dev/diskN
-cd /Volumes/IM1
-shasum -a 256 SRC.TXT     # celle de ~/Documents/empreintes_avant.txt
-shasum -a 256 OLD.TXT     # idem, tant que tu n'as pas fait « cp petit.txt old.txt » (ensuite : celle de PETIT.TXT)
+diskutil eject /Volumes/IM1
 ```
 
-`ls -lR /Volumes/IM1` montre les dossiers faits (`EX`, `P`, `ESSAI`…). `fsck.fat` vérifie aussi leurs `.` et `..`.
+### 5.3 Sur l'IM-1 : il reste un peu de place, mais pas assez
 
-Pour savoir **où** un problème apparaît, fais le `fsck.fat -n` aussi après les §2, §3 et §4 : sors la carte, `diskutil unmountDisk`, `sudo /opt/homebrew/sbin/fsck.fat -n /dev/rdiskNs1`, remets la carte.
+MicroSD dans l'IM-1, S1, ouvre un Terminal. Les nombres de `wc` sont ceux de clusters de 32 Ko (32 768 octets) ; sinon, compare avec les tailles données par le script.
 
-Quand tout est fini, **nettoie** : sur la carte, `rm PLEIN.BIN OLD.TXT SRC.TXT PETIT.TXT OK.TXT`, ou remets l'image de la §0.
+| # | Tape | Ce que tu dois voir | Attente |
+|---|---|---|---|
+| 1 | `df` | entre 2 et 6 clusters libres, donc 64 à 192 Ko | ≈ 7 s |
+| 2 | `cat src.txt > old.txt` | `OLD.TXT : carte pleine` | **jusqu'à 1 min** |
+| 3 | `echo $?` | `1` | |
+| 4 | `wc old.txt` | dernier nombre : `65536`, comme avant | |
+| 5 | `head -n 2 old.txt` | deux fois `ligne de OLD.TXT` | |
+| 6 | `cp src.txt old.txt` | `OLD.TXT : carte pleine` | **jusqu'à 1 min** |
+| 7 | `cp src.txt neuf.txt` | `NEUF.TXT : carte pleine` | **jusqu'à 1 min** |
+| 8 | `echo xxx >> src.txt` | `SRC.TXT : carte pleine` (`>>` recopie tout le fichier) | **jusqu'à 1 min** |
+| 9 | `wc src.txt` | dernier nombre : `327680` | ≈ 3 s |
+| 10 | `ls` | pas de `NEUF.TXT` | |
+
+`ls` affiche `65535` pour tout fichier plus gros : c'est sa limite, `wc` donne la vraie taille.
+
+### 5.4 Sur l'IM-1 : plus rien du tout
+
+| # | Tape | Ce que tu dois voir | Attente |
+|---|---|---|---|
+| 11 | `cp petit.txt ok1.txt` | rien : ça marche, un petit fichier tient encore | ≈ 20 s |
+| 12 | `cp petit.txt ok2.txt`, puis `ok3.txt`, `ok4.txt`… | continue jusqu'à `OKn.TXT : carte pleine` (7 au plus) | la dernière ≈ 20 s |
+| 13 | `df` | `0 Ko libres` | ≈ 7 s |
+| 14 | `cp src.txt old.txt` | `OLD.TXT : carte pleine` | ≈ 20 s |
+| 15 | `edit mot.txt`, tape `a`, puis **Ctrl+S** | en bas : `erreur : carte pleine` ; le titre garde son étoile, `MOT.TXT *` | ≈ 20 s |
+| 16 | **Ctrl+Q**, puis `n` | `Enregistrer ? o / n / Échap`, puis l'éditeur se ferme | |
+| 17 | `cat mot.txt` | cinq lignes `un mot`, sans ton `a` | |
+| 18 | `eteindre` | l'écran d'arrêt | |
+
+**N'efface rien sur l'IM-1** : le Mac doit pouvoir tout vérifier.
+
+**Si ça rate** : photo du message, `wc` du fichier, puis `eteindre` et passe à la §6 sans rien écrire d'autre.
+
+## 6. Vérifier depuis le Mac, puis nettoyer
+
+MicroSD dans le Mac :
+
+```
+cd ~/Documents/Irchystem
+python3 outils/carte_pleine.py verifie
+```
+
+Il compare chaque fichier octet pour octet, puis fait contrôler la carte par macOS. Attendu, à la fin : `TOUT EST BON.` Une ligne `Free space in FSInfo block is unset` ou `not correct` est normale : le noyau efface exprès ce compteur, que l'on peut recalculer.
+
+Si c'est bon, et seulement dans ce cas :
+
+```
+python3 outils/carte_pleine.py nettoie
+diskutil eject /Volumes/IM1
+```
+
+Il n'efface que les fichiers de l'essai.
 
 ## À renvoyer à Claude
 
-- Pour chaque section (§0 à §6) : OK, ou ce que tu as vu (photo de l'écran si possible).
-- La valeur de **C**, la taille de la carte, et la sortie de `fsck.fat -n -v` de la §0 et de la §6.
-- Le temps de `cc suivre.c` dans un dossier (§3).
-- Le texte exact des messages de la carte pleine (`cp`, `>`, `>>`, l'éditeur : §5).
-- Les empreintes `shasum` avant et après (§5, §6).
-- Tout `fsck.fat` qui n'est pas propre : la sortie complète.
+```
+taille de la carte, taille d'un cluster (données par « remplit ») :
+2)  message :                    temps d'attente :
+6)  message :                    7) message :
+8)  message :                    10) NEUF.TXT absent :
+12) n où ça s'arrête :           13) df :
+15) message de l'éditeur :
+verifie : TOUT EST BON ?  (sinon, tout le texte)
+```
