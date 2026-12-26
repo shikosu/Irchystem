@@ -12,7 +12,7 @@ cd ~/Documents/Irchystem
 
 **À ne pas oublier** : cette fiche écrit sur la microSD. La §0 en fait une **image complète** avant tout : si quelque chose tourne mal, on remet la carte comme elle était.
 
-> **Partie A (§2 à §4) passée le 26/12/2026** (Téo : « tout marche ») ; `cc suivre.c` dans `/EX` : 4,49 s. Il reste la **partie B** : va directement à la §5, la §0 et la §1 ne servent plus.
+> **Partie A (§2 à §4) passée le 26/12/2026** (Téo : « tout marche ») ; `cc suivre.c` dans `/EX` : 4,49 s. **Partie B (§5 et §6) passée le même jour** sur une carte de 7,9 Go à clusters de 4 Ko, remplie jusqu'à 0 cluster libre : fichiers intacts octet pour octet, aucun cluster perdu (`verifie` : « TOUT EST BON »). Temps d'attente non relevés.
 
 ## 0. D'abord : une image complète de la microSD (avant de copier quoi que ce soit)
 
@@ -181,7 +181,7 @@ pendant      OLD.TXT ──► [ancien][ancien]        [neuf][neuf][neuf][neuf][
 après        OLD.TXT ──► [ancien][ancien]        libres : ▢▢▢▢▢   + « carte pleine »
 ```
 
-**⚠️ L'écran se fige, c'est normal.** Pour trouver de la place, le noyau lit toute la table des clusters (la FAT) : 7 680 secteurs sur une carte de 32 Go. Pendant ce temps rien ne bouge, pas même le pointeur. Dans l'émulateur : 21 s par parcours, et 43 à 47 s pour les essais qui en font deux. Sur la vraie carte, compte jusqu'à **une minute**, un peu plus peut-être. **N'appuie pas sur S1 et ne retire pas la microSD** : attends **3 minutes** avant de conclure que c'est bloqué. Une petite carte va beaucoup plus vite.
+**⚠️ L'écran se fige, c'est normal.** Pour trouver de la place, le noyau lit toute la table des clusters (la FAT) : 7 680 secteurs sur une carte de 32 Go. Pendant ce temps rien ne bouge, pas même le pointeur. Dans l'émulateur : 21 s par parcours, et 43 à 47 s pour les essais qui en font deux. Sur la vraie carte, compte jusqu'à **une minute**, un peu plus peut-être. **N'appuie pas sur S1 et ne retire pas la microSD** : attends **3 minutes** avant de conclure que c'est bloqué. C'est le nombre de clusters qui compte, pas la taille de la carte : une carte de 7,9 Go à clusters de 4 Ko a une FAT deux fois plus longue (≈ 15 000 secteurs).
 
 ### 5.1 Sur le Mac : sauvegarder
 
