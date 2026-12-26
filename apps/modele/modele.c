@@ -5,40 +5,22 @@
 
    Gauche : choisir, ou tirer une flèche     A : tout     G : grille     Ctrl+Z, Ctrl+Y     Échap
 
-   edition.c : la sélection, les flèches, annuler ; objet.c : la lecture et la préparation (normales, triangles) ; calcul.c : l'arithmétique sur 32 bits.
+   Deux banques de code (rapport 16). Ici, la banque 1, ce qui tourne à chaque image : edition.c (la sélection, les flèches, annuler),
+   objet.c (normales, triangles), calcul.c (l'arithmétique sur 32 bits). Dans la banque 2 (banque2.c), ce qui tourne une fois par action :
+   lecture.c et liste.c. Les variables : vars.h.
    La carte graphique fait la rotation et la projection ; le tri des faces (peintre) se fait ici. */
 #include "irx.h"
 #include "im1.h"
 #include "banques.h"
+#define G
+#include "vars.h"
+int zone2[ZONE2];                  /* les variables propres à la banque 2 : elle seule s'en sert (banque1.s la cite) */
+#include "appels.h"
+#include "commun.c"
 #include "calcul.c"
 #include "objet.c"
 
-enum { L = 640, H = 480, YB = 444, CX = 320, CY = 222, MAXE = 60, OPAQUE = 1, VERRE, FIL, P100 = 800, PMAX = 3200 };
-enum { MAJ = 0x22, PANMAX = 900 };
-
-int f, m[9];
-int cap, site, dx, dy, p4, rendu, tourne;      /* la vue (§3) ; p4 : le rayon P en quarts de pixel */
-int foc, tz;                       /* P / R = foc / tz */
-int liste, ne, rang;                /* la liste est affichée ; ses noms sont dans tampon, 13 mots chacun */
-int sale;                          /* il faut redessiner */
-int ordre[256], prof[256], fond[256], ramp[192], ips;
-char nom[68], lig[120], mes[100];
-int zooms[17] = { 50, 59, 71, 84, 100, 119, 141, 168, 200, 238, 283, 336, 400, 476, 566, 673, 800 };
-int teintes[36] = {                /* rouge, vert, bleu de la face la plus sombre, puis ce qu'ajoute chacun des 31 pas */
-    30, 70, 40, 4, 5, 4,    60, 60, 64, 5, 5, 5,    80, 25, 25, 5, 3, 3,
-    30, 50, 90, 3, 4, 5,    90, 80, 20, 5, 5, 3,    90, 50, 20, 5, 4, 2
-};
-
-/* ---- texte ---- */
-char *cat(char *d, char *s) { while (*s) *d++ = *s++; *d = 0; return d; }
-char *nombre(char *d, unsigned n) {
-    if (n >= 10) d = nombre(d, n / 10);
-    *d++ = '0' + n % 10;
-    *d = 0;
-    return d;
-}
-void redessine(void) { sale = 1; images(f, 1); }
-
+const int zooms[17] = { 50, 59, 71, 84, 100, 119, 141, 168, 200, 238, 283, 336, 400, 476, 566, 673, 800 };
 /* ---- la vue ---- */
 void depart(void) { cap = 236; site = 12; dx = dy = 0; p4 = P100; }
 int borne(int v, int b) { return v > b ? b : v < -b ? -b : v; }
@@ -154,12 +136,6 @@ void scene(void) {
 }
 
 /* ---- la fenêtre ---- */
-void bandeau(char *a, char *b) {
-    rect(f, 0, YB, L, H - YB, GRIS);
-    rect(f, 0, YB, L, 1, NOIR);
-    texte(f, 8, YB + 2, a, NOIR, TRANSPARENT);
-    texte(f, 8, YB + 19, b, SOMBRE, TRANSPARENT);
-}
 void infos(void) {
     char *d;
     if (nsel) { infos_choix(); return; }
@@ -174,8 +150,6 @@ void infos(void) {
     lig[78] = 0;
 }
 void dessine(void) {
-    int i;
-    char *s;
     effacer(f, liste ? BLANC : 0xE73C);
     if (!liste) {
         scene();
@@ -184,77 +158,9 @@ void dessine(void) {
         bandeau(lig, refus ? "au-del\xE0 de 999,9 mm" : nsel ?
                 "tirer une fl\xE8che, ou clic et valeur  G grille  A tout  Ctrl+Z annuler  \xC9chap" : "droit tourner  milieu d\xE9placer  molette zoom  1 2 3 rendu  Espace  D  O ouvrir");
     } else {
-        s = cat(lig, "Objets de ");
-        dossier_courant(s, 64);
-        texte(f, 8, 8, lig, NOIR, TRANSPARENT);
-        for (i = 0; i < ne; i++) {
-            if (i == rang) rect(f, 208 * (i / 20), 30 + 20 * (i % 20), 208, 20, SOMBRE);
-            texte(f, 8 + 208 * (i / 20), 32 + 20 * (i % 20), (char *)tampon + i * 13, i == rang ? BLANC : NOIR, TRANSPARENT);
-        }
-        bandeau(mes, "clic, ou fl\xE8ches puis Entr\xE9e : ouvrir     \xC9chap : retour");
+        dessine_liste();
     }
     montrer(f);
-}
-
-/* ---- la liste ---- */
-void montre_liste(void) {          /* les 60 premiers .OBJ du dossier courant, triés */
-    char n[14], *p;
-    int t[3], i, k, r;
-    p = tampon;
-    ne = rang = tourne = 0;
-    liste = 1;
-    for (k = 0; (r = lister(".", k, n, t)) > 0; k++) {
-        i = strlen(n) - 4;
-        if (t[2] & 0x10 || i < 1 || strcmp(n + i, ".OBJ")) continue;
-        i = ne;
-        if (ne == MAXE) {
-            if (strcmp(n, p + 13 * (MAXE - 1)) > 0) continue;
-            i--;
-        } else ne++;
-        for (; i > 0 && strcmp(n, p + 13 * (i - 1)) < 0; i--) strcpy(p + 13 * i, p + 13 * (i - 1));
-        strcpy(p + 13 * i, n);
-    }
-    if (!mes[0]) {
-        if (r < 0) strcpy(mes, "la carte ne se lit pas");
-        else if (!ne) strcpy(mes, "aucun .OBJ ici");
-    }
-    redessine();
-}
-void ouvre(void) {                 /* nom -> l'objet ; un refus montre la liste */
-    char *d;
-    int i;
-    mes[0] = 0;
-    if (lit_objet(nom)) {
-        for (i = 0; i < nf; i++) ordre[i] = i;
-        cat(cat(lig, "Modele - "), nom);
-        titre(f, lig);
-        liste = tourne = nsel = pos = bas = haut = refus = 0;
-        axe = -1;
-        for (i = 0; i < 256; i++) sel[i] = 0;
-        depart();
-        redessine();
-        return;
-    }
-    d = cat(mes, nom);
-    if (nolig) d = nombre(cat(d, " ligne "), nolig);
-    cat(cat(d, " : "), erreur);
-    titre(f, "Modele");
-    montre_liste();
-}
-void choisit(int i) {
-    if (i < 0 || i >= ne) return;
-    strcpy(nom, (char *)tampon + i * 13);
-    ouvre();
-}
-void touche_liste(int t) {
-    int s;
-    if (t == T_ENTREE) { choisit(rang); return; }
-    if (t == T_ECHAP || t == 'o' || t == 'O') {
-        if (nf) { liste = 0; redessine(); }
-        return;
-    }
-    s = rang + (t == T_BAS ? 1 : t == T_HAUT ? -1 : t == T_DROITE ? 20 : t == T_GAUCHE ? -20 : 0);
-    if (s >= 0 && s < ne && s != rang) { rang = s; redessine(); }
 }
 
 /* ---- les gestes ---- */
@@ -274,39 +180,40 @@ void touche(int t) {
     else if (t == 'o' || t == 'O') { mes[0] = 0; montre_liste(); }
 }
 
+extern int _ldata[];               /* __ldata : la fin de mon code et de mes constantes */
+int banque2(void) {                /* MODELE.BK2 -> banque(0) ; 0 : bon, 1 : absent, 2 : fabriqué pour un autre MODELE.IRX (rapport 16 §2) */
+    int k, n, *p;
+    if (fichier_op(1, "MODELE.BK2", 0) && fichier_op(1, "/MODELE.BK2", 0)) return 1;
+    if (apific(7, &n, 0, 1) || !nbfic) return 1;
+    for (k = 0; !apific(7, tampon, 0, 1024) && nbfic; k += n) {
+        n = nbfic;
+        if (n > 8192 - k) return 2;
+        ecrire_banque(banque(0), k, tampon, n);
+    }
+    lire_banque(banque(0), 0, &n, 1);              /* son premier mot : la somme des miens */
+    for (p = (int *)0xC000; p != _ldata; p++) n -= *p;
+    return k && !n ? 0 : 2;
+}
+
 int main(void) {
     struct evt e;
-    char *p;
-    int i, j, *q, bouton, bx, by, a0, b0, t, n, pt;
+    int i, bouton, bx, by, a0, b0, t, n;
     if (version() < 0x0C01) { puts("MODELE : noyau 0x0C01 attendu"); return 1; }
     f = fenetre("Modele", L, H);
     if (f < 0) return 1;
-    if ((carte() & 1) == 0) {
+    if ((carte() & 1) == 0 || (i = banque2())) {
         effacer(f, BLANC);
-        texte(f, 8, 8, "La carte graphique ne conna\xEEt pas LINE_V.", NOIR, TRANSPARENT);
+        texte(f, 8, 8, (carte() & 1) == 0 ? "La carte graphique ne conna\xEEt pas LINE_V." : i == 1 ? "MODELE.BK2 introuvable." :
+              "MODELE.BK2 ne va pas avec ce MODELE.IRX : copier les deux.", NOIR, TRANSPARENT);
         montrer(f);
         while (evenement(f, &e) != FERMER) ;
         return 2;
     }
-    q = teintes;
-    for (i = 0; i < 6; i++, q += 6)
-        for (j = 0; j < 32; j++) ramp[i * 32 + j] = rvb(q[0] + j * q[3], q[1] + j * q[4], q[2] + j * q[5]);
     rendu = OPAQUE;
     grille = 2;
     axe = -1;
     depart();
-    /* le nom, en majuscules ; .OBJ s'il n'a pas de point */
-    lig[0] = 0;
-    lire_arguments(lig, 64);
-    for (p = lig; *p == ' '; p++) ;
-    for (i = pt = 0; *p && *p != ' '; p++) {
-        if (*p == '.') pt = 1;
-        if (*p == '/') pt = 0;
-        nom[i++] = *p >= 'a' && *p <= 'z' ? *p - 32 : *p;
-    }
-    nom[i] = 0;
-    if (i) { if (!pt) strcpy(nom + i, ".OBJ"); ouvre(); }
-    else montre_liste();
+    debut();
     geste = bouton = bx = by = a0 = b0 = n = 0;
     t = ms();
     while (evenement(f, &e) != FERMER) {

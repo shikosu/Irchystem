@@ -58,7 +58,7 @@ Bandeau, ligne 1, quand il y a une sélection : `4 sommets choisis   centre 0,0 
 
 ## 4. Annuler
 
-`Ctrl+Z` annule le dernier déplacement (un tirage entier, ou une valeur), `Ctrl+Y` le refait. Au moins **40** niveaux, gardés dans les banques de SDRAM du programme. La sélection et l'angle de la vue ne changent pas. Un nouveau déplacement efface ce qui pouvait être refait. Un tirage revenu à zéro ne compte pas.
+`Ctrl+Z` annule le dernier déplacement (un tirage entier, ou une valeur), `Ctrl+Y` le refait. Au moins **38** niveaux (40 avant le [rapport 16](16_deux_banques_de_code.md)), gardés dans les banques de SDRAM du programme. La sélection et l'angle de la vue ne changent pas. Un nouveau déplacement efface ce qui pouvait être refait. Un tirage revenu à zéro ne compte pas.
 
 Quand l'objet diffère du fichier par au moins un déplacement, une étoile suit son nom dans le bandeau : `CUBE.OBJ *`.
 
@@ -78,7 +78,7 @@ Quand l'objet diffère du fichier par au moins un déplacement, une étoile suit
 | Sphère (226 sommets, 240 faces) | 26 | 20 |
 
 - Seules les faces dont une partie des coins bouge sont recalculées (direction, triangles).
-- Annuler : 42 états en rond, trois par banque de SDRAM, 2 308 mots chacun.
+- (Chiffres d'avant le découpage en deux banques, rapport 16.) Annuler : 42 états en rond, trois par banque de SDRAM, 2 308 mots chacun.
 - Bancs : `tests/modele/banc_editer.py`, écrit d'après ce contrat sans lire le code (287 cas, dont une suite au hasard de 50 opérations) ; `banc_modele.py` (208) et `banc_piece.py`. ECHECS : 0, avec le noyau `0x0C01`.
 - Limite : au-delà de 256 triangles de faces concaves de plus de 4 coins, une face qui **devient** concave est mal remplie ; ses arêtes restent justes.
 
@@ -92,4 +92,4 @@ Il reste 355 mots. L'estimation faite avant l'étape 2 (1 100 mots) était fauss
 | B. Deux programmes, qui se passent l'objet par un fichier | aucun changement du noyau | on quitte la fenêtre pour changer d'outil ; code en double ; annulation perdue au passage |
 | C. Réduire : textes rangés à deux caractères par mot, options enlevées | aucun changement du noyau | gagne quelques centaines de mots, pas 3 000 |
 
-**Choix de Téo (26/12) : A.** Le [rapport 16](16_deux_banques_de_code.md) montre qu'on peut le faire sans changer le noyau, `cc` ni `as` : les « contre » de A ci-dessus ne valent plus, si l'essai sur les cartes réussit.
+**Choix de Téo (26/12) : A.** Le [rapport 16](16_deux_banques_de_code.md) montre qu'on peut le faire sans changer le noyau, `cc` ni `as` : les « contre » de A ci-dessus ne valent plus. Essayé sur les cartes, puis le modeleur a été découpé.

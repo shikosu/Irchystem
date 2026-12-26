@@ -77,7 +77,7 @@ Pendant qu'une instruction s'exécute, la mémoire lit déjà la suivante.
 | Trouvé | aucun cycle de plus |
 | Absent | la ligne entière est lue, puis le programme repart. La puce rend 32 bits par lecture : en lisant 4 fois de suite dans la même page, viser 12 cycles au plus pour 8 mots |
 | Écriture en SDRAM | la ligne concernée est oubliée : charger un programme ne demande aucune précaution |
-| `BANK1` | à changer seulement depuis du code en RAM ou en ROM |
+| `BANK1` | à changer seulement depuis du code en RAM ou en ROM ; exception : `passage.s`, le même à la même adresse dans les deux banques ([rapport 16](16_deux_banques_de_code.md), essayé sur les cartes) |
 
 **BSRAM** : la carte CPU en utilise 44 sur 46. Avec `CPU_VIDEO = 0`, elle en utilise 40 : l'image ne sort alors que par la carte graphique, comme aujourd'hui sur ton bureau. C'est ce réglage qu'Irchystem prendra.
 

@@ -42,7 +42,7 @@ int racine(void) {                 /* racine carrée de l'accumulateur (positif)
 }
 
 /* ---- les angles : 256 pas par tour, Q14 (16 384 = 1), comme trois_d.c mais avec un quart de table : 191 mots de moins ---- */
-int quart[65] = {                  /* arrondi de 16384 · sin(2π·a/256) */
+const int quart[65] = {                  /* arrondi de 16384 · sin(2π·a/256) */
     0, 402, 804, 1205, 1606, 2006, 2404, 2801, 3196, 3590, 3981, 4370, 4756,
     5139, 5520, 5897, 6270, 6639, 7005, 7366, 7723, 8076, 8423, 8765, 9102, 9434,
     9760, 10080, 10394, 10702, 11003, 11297, 11585, 11866, 12140, 12406, 12665, 12916, 13160,

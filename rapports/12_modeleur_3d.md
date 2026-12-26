@@ -49,7 +49,7 @@ La pièce, relevée sur la capture : un contour de 16 points, répété sur 4 ni
 
 | Limite | Valeur | Conséquence |
 |---|---|---|
-| Code d'un programme | 8 192 mots | **la plus gênante.** `EDIT` fait 4 197 mots pour 666 lignes, soit 6,3 mots par ligne : environ 1 300 lignes de C au plus. Si ça déborde : sortir l'export dans un programme à part, ou ajouter au noyau une 2e banque de code. **Atteinte à l'étape 2** : 7 837 mots, il en reste 355 ([rapport 15](15_modeleur_editer.md) §7) |
+| Code d'un programme | 8 192 mots | **la plus gênante.** `EDIT` fait 4 197 mots pour 666 lignes, soit 6,3 mots par ligne : environ 1 300 lignes de C au plus. Si ça déborde : sortir l'export dans un programme à part, ou ajouter au noyau une 2e banque de code. **Atteinte à l'étape 2** (7 837 mots), puis réglée par une 2e banque sans changer le noyau : il reste 1 970 mots dans la première et 6 012 dans la seconde ([rapport 16](16_deux_banques_de_code.md)) |
 | Variables et pile | 8 192 mots | assez pour un objet ; `banque()` en donne 14 × 8 192 de plus (autres objets, annulations) |
 | Sommets dans la carte | 256 à la fois | un objet plus gros part en paquets. Une couleur par face oblige à répéter des sommets : la pièce en prend 160, arêtes noires comprises (méthode du peintre) |
 | Mémoire d'images | 2,02 M mots pour toutes les fenêtres | 640 × 480 avec 3 images cachées passe (1,23 M) ; **1000 × 620 avec 3 images cachées ne passe pas** (2,48 M, essayé) |

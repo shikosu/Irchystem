@@ -1,17 +1,6 @@
 /* edition.c : choisir et déplacer (rapport 15). La sélection est un ensemble de sommets ; arêtes et faces choisies s'en déduisent. */
 
-enum { CHOISI = 0xFA00, TIRER = 3, NIVEAUX = 41, ETAT = 2730 };
-
-int sel[256], nsel;                /* 1 : sommet choisi ; leur nombre */
-int smin[3], smax[3];              /* la boîte de la sélection, 1/10 de mm */
-int axe, grille, geste;            /* axe actif (-1 : aucun) ; rang dans grilles ; geste en cours : 1 tourne, 2 déplace la vue, 3 TIRER */
-int gx, gy, fx[3], fy[3], fl[3];   /* départ des flèches à l'écran ; chacune : vecteur et longueur */
-int fait, pousse;                  /* déplacement déjà appliqué par le tirage ; il a son niveau d'annulation */
-int refus, nsais;
-char sais[8];
-int pos, bas, haut, haut0;         /* annuler : l'état présent, le plus ancien, le plus récent */
-int abm[3], adec, arayon, ap, adx, ady, atz, afoc;     /* la vue au début du geste */
-int grilles[5] = { 1, 5, 10, 50, 100 }, couls[3] = { 0xF800, 0x0560, 0x001F };
+const int grilles[5] = { 1, 5, 10, 50, 100 }, couls[3] = { 0xF800, 0x0560, 0x001F };
 
 /* ---- à l'écran ---- */
 int ecran(int *v, int l, int f) {  /* v en unités de la vue ; l = 0 : décalage en x, 3 : en y (vers le haut) ; fois f / tz */
@@ -147,11 +136,11 @@ void marques(void) {               /* les sommets choisis, puis les flèches */
     }
 }
 
-/* ---- annuler : NIVEAUX + 1 états en rond dans les banques, trois par banque ---- */
+/* ---- annuler : NIVEAUX + 1 états en rond dans banque(1) à banque(13), trois par banque ; banque(0) est la banque 2 du code ---- */
 void etat_banque(int n, int ecrit) {
     int b, a;
     n %= NIVEAUX + 1;
-    b = banque(n / 3);
+    b = banque(n / 3 + 1);
     a = n % 3 * ETAT;
     if (ecrit) {
         ecrire_banque(b, a, S, 768);

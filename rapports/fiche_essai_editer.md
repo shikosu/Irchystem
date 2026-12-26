@@ -6,13 +6,13 @@ Compte dix minutes. Il faut le noyau de la molette (`0x0C01`), déjà sur ta car
 
 ```
 cd ~/Documents/Irchystem/build/modele
-cp -X MODELE.IRX PIECE.OBJ CUBE.OBJ /Volumes/IM1/
+cp -X MODELE.IRX MODELE.BK2 PIECE.OBJ CUBE.OBJ /Volumes/IM1/
 cd /Volumes/IM1 && shasum -a 256 -c ~/Documents/Irchystem/build/modele/MODELE.sha256; cd ~
 dot_clean /Volumes/IM1
 diskutil eject /Volumes/IM1
 ```
 
-**Attendu** : trois fois `OK`.
+**Attendu** : quatre fois `OK`. `MODELE.IRX` et `MODELE.BK2` vont toujours ensemble : si l'un des deux est ancien ou absent, la fenêtre le dit.
 
 ## 1. Choisir (`modele cube` dans le Terminal)
 

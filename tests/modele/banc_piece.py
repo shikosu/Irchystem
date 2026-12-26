@@ -17,7 +17,7 @@ sys.path.insert(0, R + '/tests/modele')
 from banc_modele import lire
 B = R + '/build/modele'
 BA.BUILD = B + '/sortie'
-FI = {'MODELE.IRX': B + '/MODELE.IRX', 'PIECE.OBJ': B + '/PIECE.OBJ', 'CUBE.OBJ': B + '/CUBE.OBJ'}
+FI = {'MODELE.IRX': B + '/MODELE.IRX', 'MODELE.BK2': B + '/MODELE.BK2', 'PIECE.OBJ': B + '/PIECE.OBJ', 'CUBE.OBJ': B + '/CUBE.OBJ'}
 faux = 0
 
 

@@ -159,7 +159,7 @@ def rvb(v):
 class Session:
     def __init__(self, nom, fichiers, terminal=False):
         os.makedirs(SORTIE, exist_ok=True)
-        chemins = {'MODELE.IRX': PROG}
+        chemins = {'MODELE.IRX': PROG, 'MODELE.BK2': PROG[:-3] + 'BK2'}
         for n, t in fichiers.items():
             chemins[n] = '%s/%s_%s' % (SORTIE, nom, n)
             open(chemins[n], 'wb').write(t.encode('latin-1'))

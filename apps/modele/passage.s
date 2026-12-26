@@ -7,6 +7,8 @@
 ;             SW   R7,0(R6)
 ;             LI   R7,tab+n
 ;             B    va              (rev depuis la banque 2)
+; Le relais doit être à moins de 256 mots de « va » ou « rev » (en tête de banque) : plus loin, as allonge B en passant par R7, et le numéro de
+; la fonction est perdu.
 ; R1 à R3 (arguments) arrivent intacts, R1 et R2 reviennent intacts ; R4 et R5 sont gardés. Trois arguments au plus : le 4e est dans
 ; la pile, que le relais a décalée.
 va:     SW   R4,1(R6)

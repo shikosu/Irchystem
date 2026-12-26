@@ -1,8 +1,8 @@
 # 16. Deux banques de code dans un programme
 
-**v0.1, 26/12/2026.** Le modeleur ([rapport 15](15_modeleur_editer.md) §7) remplit sa banque de code : 7 837 mots sur 8 192. Téo a choisi une deuxième banque. Ce rapport dit comment, **sans changer ni le noyau, ni `cc`, ni `as`**.
+**v1.0, 26/12/2026.** Le modeleur ([rapport 15](15_modeleur_editer.md) §7) remplit sa banque de code : 7 837 mots sur 8 192. Téo a choisi une deuxième banque. Ce rapport dit comment, **sans changer ni le noyau, ni `cc`, ni `as`**.
 
-État : prouvé par un petit programme, dans l'émulateur et en simulation Verilog. **Pas encore essayé sur les vraies cartes. Le modeleur n'est pas encore découpé.**
+État : le passage marche **sur les vraies cartes** (`deuxb`, quatre lignes `OK`, 26/12). Le modeleur est découpé (§6), essayé dans l'émulateur seulement.
 
 ## 1. Pourquoi le noyau n'a pas à changer
 
@@ -21,7 +21,7 @@ adresse   banque 1 (64+16p)        banque 2 (66+16p)
 
 Dans `im1_ref.v`, le cache d'instructions compare l'étiquette à `{bank1, f_a[12:3]}` pendant le cycle où l'instruction sort : il ne peut pas rendre un mot de l'ancienne banque pour la nouvelle. Une ligne en cours de lecture garde l'étiquette de la banque pour laquelle elle a été demandée (`r_l`).
 
-**Exception à la règle du rapport 03**, acceptée par Téo le 26/12, à condition que l'essai sur les cartes (§5) réussisse : `BANK1` peut aussi être changé depuis la SDRAM, par `passage.s` seulement.
+**Exception à la règle du rapport 03**, acceptée par Téo le 26/12, l'essai sur les cartes (§5) ayant réussi : `BANK1` peut aussi être changé depuis la SDRAM, par `passage.s` seulement.
 
 ## 2. Contrat
 
@@ -31,10 +31,11 @@ Dans `im1_ref.v`, le cache d'instructions compare l'étiquette à `{bank1, f_a[1
 | Banques | banque 2 = `banque(0)` = `BANK1` + 2. Il reste 13 banques au programme |
 | Chargement | par le programme, au départ : lecture par mots, puis `ecrire_banque()`. Fichier absent : message clair |
 | Tête des banques | `0xC000` : un mot ; `0xC001` : `passage.s` (38 mots) ; puis `tab`, les adresses des fonctions que l'autre banque peut appeler |
-| Appel | un relais de quelques mots par fonction, dans la banque qui appelle |
+| Appel | un relais de 5 mots par fonction, dans la banque qui appelle, **en tête de banque** : à plus de 256 mots du passage, `as` allongerait son saut en détruisant R7, qui porte le numéro de la fonction |
 | Arguments | **trois au plus**, un résultat ; R4 et R5 gardés |
 | Appels imbriqués | permis, dans les deux sens : 3 mots de pile par passage |
-| Variables | toutes déclarées dans la banque 1. La banque 2 les voit par `extern`, avec leurs adresses tirées de `b1.sym` ; elle n'en a **aucune à elle** (vérifié à la fabrication) |
+| Variables | les communes sont déclarées dans la banque 1. La banque 2 les voit par `extern`, avec leurs adresses tirées de `b1.sym` ; celles qui lui sont propres vont dans un tableau réservé de la banque 1 (`zone2`), **sans valeur de départ** : `const`, ou rien |
+| Accord des deux fichiers | le premier mot de la banque 2 est la somme du code de la banque 1. Le programme la refait au départ : un fichier d'une autre fabrication est refusé avec un message, au lieu de planter |
 | Chaînes, tableaux constants, adresses de fonctions | restent dans leur banque : **ne jamais les passer à l'autre banque** |
 | Appels au noyau | permis depuis les deux. `changer.s` range `BANK1` par tâche, et le noyau recopie les chaînes avant de changer `BANK1` |
 | Coût | environ 100 cycles par aller-retour (4 µs) : pas dans une boucle sur les sommets |
@@ -50,15 +51,15 @@ Dans `im1_ref.v`, le cache d'instructions compare l'étiquette à `{bank1, f_a[1
 
 La simulation ne montre pas les délais électriques. Le chemin est celui d'un changement de banque suivi d'une lecture dans le cache, mais **seul l'essai sur les cartes le confirme** (§5).
 
-## 4. Découpage prévu du modeleur
+## 4. Découpage du modeleur
 
 | Banque 1 | Banque 2 |
 |---|---|
-| boucle, affichage, sélection, tirage : ce qui tourne à chaque image | outils de l'étape 3, lecture et écriture des `.OBJ`, liste des fichiers : ce qui tourne une fois par action |
+| boucle, affichage, sélection, tirage, annuler, préparation des faces : ce qui tourne à chaque image | lecture des `.OBJ`, liste des fichiers, départ ; plus tard, les outils de l'étape 3 et l'écriture : ce qui tourne une fois par action |
 
-- `calcul.c` est en partie dans les deux banques, pour ne pas passer de l'une à l'autre dans les boucles.
+- Les petites fonctions de texte (`commun.c`) sont dans les deux banques.
 - **Annuler** perd une banque sur 14 : 39 états au lieu de 42, donc **38 niveaux** au lieu de 41.
-- Limite à surveiller ensuite : les variables (6 728 mots sur 8 192, la pile dans le reste).
+- Limite à surveiller ensuite : les variables, 6 779 mots sur 8 192. Les 1 413 qui restent servent aussi à la pile.
 
 ## 5. Essai sur les cartes (deux minutes)
 
@@ -71,3 +72,26 @@ diskutil eject /Volumes/IM1
 ```
 
 Dans le Terminal de l'IM-1 : `deuxb`. **Attendu**, après une dizaine de secondes : quatre lignes `OK`. Relance-le deux ou trois fois, une fois avec Vague ouverte. Un blocage ou un `ECHEC` : on revient à la fonction dans le noyau.
+
+**Résultat (Téo, 26/12)** : quatre lignes `OK`.
+
+## 6. Réalisé dans le modeleur
+
+`sh apps/modele/faire.sh` fait `MODELE.IRX` et `MODELE.BK2`.
+
+| | Avant | Après |
+|---|---|---|
+| Banque 1 | 7 837 mots, 355 libres | 6 222 mots, **1 970 libres** |
+| Banque 2 | | 2 180 mots, **6 012 libres** |
+| Variables | 6 728 | 6 779, `zone2` (288) comprise |
+
+| Fichier de `apps/modele/` | Contenu | Banque |
+|---|---|---|
+| `modele.c`, `edition.c`, `objet.c`, `calcul.c` | la boucle, l'affichage, choisir et déplacer, préparer les faces | 1 |
+| `banque2.c`, `lecture.c`, `liste.c` | lire un `.OBJ`, la liste, le départ | 2 |
+| `commun.c`, `vars.h`, `appels.h`, `passage.s` | petites fonctions, variables, liste des appels d'une banque à l'autre, passage | les deux |
+| `relie.py` | écrit les têtes de banque et les adresses ; refuse une fabrication dangereuse ; signe `MODELE.BK2` | |
+
+Essais, noyau `0x0C01`, dans l'émulateur : `banc_modele.py` 208 cas, `banc_editer.py` 287, `banc_piece.py`, et `banc_banques.py` (5 : `MODELE.BK2` bon, absent, vide, d'une autre fabrication, trop long). ECHECS : 0.
+
+Tirage, images par seconde : pièce 60 et 60 (un clic, tout), comme avant ; sphère de 240 faces 32 et 26, contre 26 et 20. Bureau complet avec cinq autres programmes : 30, comme avant.

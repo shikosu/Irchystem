@@ -852,23 +852,23 @@ def g_annuler():
     e.valeur(2, '-4')
     e.annuler(True)
     e.verif('nouveau déplacement : Ctrl+Y n\'a plus rien à refaire')
-    # 40 niveaux : 42 déplacements de 0,1
+    # 38 niveaux (rapport 16 §4) : 41 déplacements de 0,1
     e.vider()
     e.depart()
     e.clic_sommet(0)
     e.activer(0)
-    for n in range(42):
+    for n in range(41):
         e.frapper('-0,1')
         e.s.touche(ENTREE)
         e.noter(0, -1)
         e.deplacer(0, -1)
-    e.verif('42 déplacements de -0,1 mm')
-    for n in range(40):
+    e.verif('41 déplacements de -0,1 mm')
+    for n in range(38):
         e.annuler()
-    e.verif('40 Ctrl+Z : 40 niveaux au moins')
-    for n in range(40):
+    e.verif('38 Ctrl+Z : 38 niveaux au moins')
+    for n in range(38):
         e.annuler(True)
-    e.verif('40 Ctrl+Y')
+    e.verif('38 Ctrl+Y')
     e.voir_depart('image après les annulations')
 
 
