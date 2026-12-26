@@ -621,7 +621,7 @@ int n_fichier_op(int op, char *chemin, int *t) {
    si le flux est ouvert. FS_ROOT revient à la racine. */
 int fa_ouvre(char *nom, char *c) {
     int e;
-    if (fa_chemin(nom, 0) || !fa_nb || fa_dos || fa_prepare(1)) return 0;
+    if (sortie || fa_chemin(nom, 0) || !fa_nb || fa_dos || fa_prepare(1)) return 0;   /* étape 2 de l'arrêt : on ne lance plus rien (rapport 11 §3) */
     e = fa_descend(0);
     if (!e) e = fa_moniteur(6);
     if (e && !fa_sl) {             /* un nom seul : puis à la racine */

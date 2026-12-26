@@ -14,6 +14,7 @@
    Règle d'irx.h : pas d'evenement() avec un fichier ouvert. Le fichier est lu en entier avant la boucle et écrit en entier d'un coup. */
 #include "irx.h"
 #include "banques.h"
+#include "arret.h"
 
 enum {
     LC = 80, HL = 30,              /* colonnes et lignes visibles */
@@ -186,11 +187,16 @@ int defile(void) {                 /* la vue suit le curseur ; 1 si elle a boug�
     return a != x0 || b != y0;
 }
 
+/* L'arrêt d'Irchystem attend un texte modifié (rapport 11 §5) : la marque suit modif, au même moment que l'étoile du titre, donc
+   avant de rendre la main. Un noyau d'avant 0x0B01 n'a pas la fonction 59. */
+void marque(int quoi) { if (version() >= 0x0B01) arret(quoi); }
+
 void titre_fenetre(void) {
     char t[72];
     cat(cat(t, nom[0] ? nom : "EDIT"), modif ? " *" : "");
     titre(f, t);
     tmod = modif;
+    marque(modif ? ARRET_RETIENS : ARRET_LAISSE);
 }
 
 void affiche(void) {
@@ -543,9 +549,10 @@ void quitte(void) {                /* Ctrl+Q, F10, FERMER */
 void reponse(int t) {              /* la réponse à « Enregistrer ? » */
     if (t == 'o' || t == 'O') {
         if (enregistre()) quitter(0);
-        mode = M_NORM;
+        mode = M_NORM;             /* pas enregistré (carte pleine...) : il reste ouvert, l'arrêt demandé est annulé */
+        marque(ARRET_ANNULE);
     } else if (t == 'n' || t == 'N') quitter(0);
-    else if (t == T_ECHAP) { mode = M_NORM; mes[0] = 0; }
+    else if (t == T_ECHAP) { mode = M_NORM; mes[0] = 0; marque(ARRET_ANNULE); }
 }
 
 /* ---- le clavier ---- */

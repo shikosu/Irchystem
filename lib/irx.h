@@ -104,6 +104,7 @@ struct noyau {
     int (*enlever_dossier)(char *chemin);                          /* 56 */
     int (*plein)(char *ligne, char *sortie, int max);              /* 57 : rapport 09, version 0x0901 */
     int (*cacher)(int f, int n, unsigned *adr);                    /* 58 : version 0x0902 */
+    int (*arret)(int quoi);                                        /* 59 : rapport 11, version 0x0B01 ; arret() est dans arret.h */
 };
 #define NOYAU ((struct noyau *)0x1040)
 

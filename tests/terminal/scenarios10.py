@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scenarios10.py : les bancs S95 (Page haut), S96 (Tab), S97 (jokers : ls, cat, cp, mv, wc, grep) S98 (rm, cp et mv qui demandent) et S99 (flèches gauche et droite ; S99b : un programme écrit pendant la saisie ; S99c : Tab et la marge) du rapport 10 (rapports/10_terminal_confortable.md).
+"""scenarios10.py : les bancs S95 (Page haut), S96 (Tab), S97 (jokers : ls, cat, cp, mv, wc, grep) S98 (rm, cp et mv qui demandent) et S99 (flèches gauche et droite ; S99b : un programme écrit pendant la saisie ; S99c : Tab et la marge ; S99d : Suppr, Début, Fin, Retour arrière tenu) du rapport 10 (rapports/10_terminal_confortable.md).
 
     python3 scenarios10.py [--noyau IRCHYS.IMX] [--apps DIR] [S95 | S98a ...]
 
@@ -53,6 +53,14 @@ class E10(T.EssaiT):
         ch = ' ' if not cell.any() else chr(int(g[0])) if len(g) else '?'
         s = l[r].ljust(k + 1)
         return (s[:k] + ch + s[k + 1:]).rstrip(), k
+
+    def autour(self):
+        """la zone du Terminal, la ligne du curseur masquée"""
+        _, c, a = self.lt()
+        r = c[0] if c else a[0][0]             # curseur sur un caractère : l'OCR le voit en « anomalie »
+        z = self.px()[self.y0:self.y0 + 340, self.x0:self.x0 + 600]
+        z[2 + 16 * r:18 + 16 * r] = 0
+        return z
 
     def tab(self, texte):
         """tape texte puis Tab ; rend la ligne ; la ligne est ensuite effacée par Retour arrière"""
@@ -574,13 +582,7 @@ def S99b_melange(noyau):
             e.banc.images(4)
         e.banc.images(4)
 
-    def autour():
-        """la zone du Terminal, la ligne du curseur masquée"""
-        _, c, a = e.lt()
-        r = c[0] if c else a[0][0]             # curseur sur un caractère : l'OCR le voit en « anomalie »
-        z = e.px()[e.y0:e.y0 + 340, e.x0:e.x0 + 600]
-        z[2 + 16 * r:18 + 16 * r] = 0
-        return z
+    autour = e.autour
 
     def tenir(hid, images=80):
         e.banc.cpu.touche(hid, True)
@@ -719,7 +721,189 @@ def _tab_marge(e, n):
     e.egal('%d fois ← : la ligne et le curseur reviennent' % n, e.saisie(), (ligne, col))
 
 
-SCENARIOS = [S95a_page_haut, S95b_anneau, S96a_tab, S96b_tab_bord, S97a_ls_cat, S97b_cp_mv_wc_grep, S98a_rm, S98b_rm_script, S98c_cp_mv, S99_fleches, S99b_melange, S99c_tab_marge]
+SUPPR, DEBUT, FINL = 0x4C, 0x4A, 0x4D
+
+
+def S99d_touches(noyau):
+    """S99d : Suppr, Début, Fin, Retour arrière et Suppr tenus ; dans la ligne du shell et dans celle d'un programme ; ligne et curseur comparés à un modèle."""
+    e = E10('S99d', noyau, fichiers=[('f', 'MELE.IRX', open(T.P8.compiler('MELE', open(os.path.join(T.P8.SRC, 'MELE.c')).read()), 'rb').read())])
+    e.boot_t()
+    RETOUR = T.HID_RETOUR
+    s, p = '', 0                        # le modèle : ce qui est tapé, et le curseur dedans
+    avant = INV + ' '                   # ce qui précède sur la ligne (l'invite, ou le texte d'un programme)
+
+    def voit():
+        return ((avant + s).rstrip(), len(avant) + p)
+
+    def joue(quoi, *touches):
+        """touches : textes à taper et codes HID ; le modèle suit"""
+        nonlocal s, p
+        for t in touches:
+            if isinstance(t, str):
+                e.taper_t(t)
+                s, p = s[:p] + t + s[p:], p + len(t)
+                continue
+            e.banc.touche(t)
+            if t == GAUCHE:
+                p = max(p - 1, 0)
+            elif t == DROITE:
+                p = min(p + 1, len(s))
+            elif t == DEBUT:
+                p = 0
+            elif t == FINL:
+                p = len(s)
+            elif t == SUPPR:
+                s = s[:p] + s[p + 1:]
+            elif t == RETOUR and p:
+                s, p = s[:p - 1] + s[p:], p - 1
+        e.banc.images(4)
+        e.egal(quoi, e.saisie(), voit())
+
+    def tenir(hid, images):
+        e.banc.cpu.touche(hid, True)
+        e.banc.images(images)
+        e.banc.cpu.touche(hid, False)
+        e.banc.images(3)
+
+    def repetition(nom, hid):
+        """tient hid : un pas en 15 images, puis elle se répète, puis s'arrête au relâchement ; le modèle suit"""
+        nonlocal s, p
+        n0 = len(s)
+        pas = []
+        e.banc.cpu.touche(hid, True)
+        for n in (15, 45, 30):
+            e.banc.images(n)
+            pas.append(n0 - (len(e.saisie()[0]) - len(avant)))
+        e.banc.cpu.touche(hid, False)
+        e.banc.images(3)
+        k = n0 - (len(e.saisie()[0]) - len(avant))
+        if hid == RETOUR:
+            s, p = s[:p - k] + s[p:], p - k
+        else:
+            s = s[:p] + s[p + k:]
+        e.banc.images(40)
+        e.ok('%s tenu : un seul pas en 15 images, puis répétition (après 15, 60 et 90 images : %s)' % (nom, pas),
+             pas[0] == 1 and 8 <= pas[1] <= 18 and pas[2] - pas[1] >= 8 and pas[2] <= k <= pas[2] + 1, '%s puis %d' % (pas, k))
+        e.egal('%s relâché : arrêt, la ligne est celle du modèle' % nom, e.saisie(), voit())
+
+    # ---- la ligne du shell
+    e.efface()
+    joue('Suppr, Début, Fin sur une ligne vide : rien', SUPPR, DEBUT, FINL, SUPPR, RETOUR)
+    joue('Suppr au bout : rien', 'echo abcdef', SUPPR)
+    joue('Début', DEBUT)
+    joue('Début une seconde fois : rien', DEBUT)
+    joue('insertion au début', 'xy')
+    joue('Suppr au début de la suite', SUPPR)
+    joue('Fin', FINL)
+    joue('insertion après Fin', 'z')
+    joue('Suppr au milieu', GAUCHE, GAUCHE, GAUCHE, GAUCHE, SUPPR)
+    joue('Suppr deux fois de plus', SUPPR, SUPPR)
+    joue('Début puis on retape la commande', DEBUT, SUPPR, SUPPR, 'e')
+    e.entree_t()
+    r = e.attendre_invite(200)
+    e.ok('la ligne corrigée part entière', r.ok and r.lignes[r.cur[0] - 1] == s[5:], '%s attendu %r' % (r.lignes[:6], s[5:]))
+
+    long = 'abcdefghij' * 5
+    s, p = '', 0
+    e.efface()
+    joue('une longue ligne', 'echo ' + long)
+    fixe = e.autour()
+    repetition('Retour arrière', RETOUR)
+    tenir(RETOUR, 240)
+    s, p = '', 0
+    e.egal('Retour arrière tenu longtemps : arrêt à l\'invite', e.saisie(), voit())
+    e.ok('l\'invite et le reste de l\'écran sont intacts', np.array_equal(fixe, e.autour()))
+    joue('au milieu : cinq caractères après le curseur', 'echo ' + long, *[GAUCHE] * 5)
+    repetition('Retour arrière au milieu', RETOUR)
+    tenir(RETOUR, 240)
+    s, p = s[p:], 0
+    e.egal('Retour arrière tenu au milieu : la fin de la ligne reste', e.saisie(), voit())
+    e.vide()
+    joue('rien sous le curseur au début après tout ça', FINL, *[RETOUR] * 5)
+    joue('encore la longue ligne, au début', 'echo ' + long, DEBUT)
+    repetition('Suppr', SUPPR)
+    joue('au milieu', DROITE, DROITE, DROITE)
+    tenir(SUPPR, 240)
+    s = s[:p]
+    e.egal('Suppr tenu longtemps : tout ce qui suit est parti, le début reste', e.saisie(), voit())
+    e.ok('l\'écran autour est intact', np.array_equal(fixe, e.autour()))
+    joue('Début et Fin ne se répètent pas, la ligne est intacte', DEBUT)
+    for h, col in ((FINL, len(s)), (DEBUT, 0)):
+        tenir(h, 80)
+        p = col
+        e.egal('%s tenue' % ('Fin' if h == FINL else 'Début'), e.saisie(), voit())
+
+    joue('une autre touche arrête la répétition : avant', FINL, long)
+    e.banc.cpu.touche(RETOUR, True)
+    e.banc.images(45)
+    e.banc.touche(GAUCHE)
+    a = e.saisie()
+    e.banc.images(60)
+    e.egal('← pendant Retour arrière tenu : plus rien ne bouge', e.saisie(), a)
+    e.banc.cpu.touche(RETOUR, False)
+    e.banc.images(3)
+    e.banc.touche(FINL)
+    e.banc.images(4)
+    s = e.saisie()[0][len(avant):]
+    p = len(s)
+    e.banc.cpu.touche(RETOUR, True)
+    e.banc.images(45)
+    e.banc.touche(PGHAUT)
+    e.banc.images(60)
+    e.banc.cpu.touche(RETOUR, False)
+    e.banc.touche(PGBAS)
+    e.banc.images(4)
+    a = e.saisie()
+    n = len(s) - (len(a[0]) - len(avant))
+    e.ok('Page haut pendant Retour arrière tenu : il n\'agit plus (%d effacés en tout)' % n, 2 <= n <= 12 and a[0] == (avant + s[:len(s) - n]).rstrip(), str(a))
+    e.vide()
+
+    # ---- la ligne d'un programme, avec son texte au milieu
+    e.efface()
+    e.taper_t('mele')
+    e.entree_t()
+    e.banc.images(10)
+    e.taper_t('abcd')
+    for _ in range(100):
+        if e.saisie()[0] != 'abcd':
+            break
+        e.banc.images(4)
+    e.banc.images(4)
+    e.egal('le programme a écrit « XY »', e.saisie(), ('abcdXY', 6))
+    fixe = e.autour()
+    s, p, avant = '', 0, 'abcdXY'
+    joue('Début, Fin, Suppr, Retour arrière contre le texte du programme : rien', DEBUT, FINL, SUPPR, DEBUT, RETOUR)
+    joue('Début s\'arrête au texte du programme', 'efgh', DEBUT)
+    joue('insertion là', 'i')
+    joue('Suppr', SUPPR)
+    joue('Retour arrière, puis encore : « XY » reste', RETOUR, RETOUR)
+    joue('Fin', FINL)
+    tenir(RETOUR, 200)
+    s, p = '', 0
+    e.egal('Retour arrière tenu : arrêt au texte du programme', e.saisie(), voit())
+    joue('on retape, Début', 'jklm', DEBUT)
+    tenir(SUPPR, 200)
+    s = ''
+    e.egal('Suppr tenu : « XY » reste', e.saisie(), voit())
+    e.ok('rien n\'a bougé hors de la ligne', np.array_equal(fixe, e.autour()))
+    joue('une ligne à envoyer', 'mnopqrstuvwxyz')
+    e.banc.cpu.touche(RETOUR, True)
+    e.banc.images(45)
+    e.entree_t()
+    e.banc.images(60)
+    e.banc.cpu.touche(RETOUR, False)
+    e.banc.images(4)
+    l = e.ecran()
+    i = next((i for i, x in enumerate(l) if x.startswith('[abcd')), 0)
+    tape_ = l[i - 1][6:] if i else ''
+    e.ok('Entrée pendant Retour arrière tenu : la ligne envoyée est celle de l\'écran, sans effacement après', bool(i) and l[i - 1].startswith('abcdXY')
+         and l[i] == '[abcd%s]' % tape_ and 2 <= len(tape_) < 14, str(l[:10]))
+    e.echap(30)
+    e.ok('Échap : l\'invite revient', e.attendre_invite(200).ok)
+    return e
+
+
+SCENARIOS = [S95a_page_haut, S95b_anneau, S96a_tab, S96b_tab_bord, S97a_ls_cat, S97b_cp_mv_wc_grep, S98a_rm, S98b_rm_script, S98c_cp_mv, S99_fleches, S99b_melange, S99c_tab_marge, S99d_touches]
 
 
 def main():

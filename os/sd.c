@@ -116,6 +116,16 @@ int sd_ecrit(mot16 h, mot16 l) {
     sd_x(0xFF);
     return sdok;
 }
+
+/* Attend que la carte ait fini sa dernière écriture (rapport 11 §3) : sélectionnée, elle tient MISO à 0 tant qu'elle est
+   « occupée ». Sans limite de temps : l'écran d'arrêt ne doit jamais dire à tort qu'on peut la retirer. */
+void sd_finie(void) {
+    SD_CTRL = 3;
+    sd_x(0xFF);
+    while (sd_x(0xFF) != 0xFF) ;
+    SD_CTRL = 2;
+    sd_x(0xFF);
+}
 #else
 #include <unistd.h>
 int sd_fd = -1;                    /* l'image de la carte (banc du lot 1B) ; -1 : pas de carte */

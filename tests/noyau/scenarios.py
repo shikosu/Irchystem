@@ -284,7 +284,7 @@ def principal():
     E.m.gfx.save_png(os.path.join(B, 'sc_9_menu.png'), E.m.cpu.cycles)
     verifie('menu ouvert', E.noyau('menu_ouvert') == 1)
     mnom = E.noyau('mnom', 17 * 25)
-    lignes = [''.join(chr(c & 255) for c in mnom[25 * i:25 * i + 25]).split('\0')[0] for i in range(E.noyau('mnb') - 1)]
+    lignes = [''.join(chr(c & 255) for c in mnom[25 * i:25 * i + 25]).split('\0')[0] for i in range(E.noyau('mnb') - 2)]
     verifie('menu du fond (v0.7) : DEMARRE.TXT, puis les autres .IRX de la carte', lignes == ['Carr\xe9', '\xc9cho', 'Compteur', 'GRAND', 'FIL'], str(lignes))
     E.clic(1000 + 20, 400 + 4 + 18 * 2 + 9)                # 3e ligne : Compteur
     E.images(10)
@@ -326,11 +326,11 @@ def principal():
     E.clic(cpt.x + 12, cpt.y + 90)                          # pause
     bu.clic(cpt.x + 12, cpt.y + 90)
     E.compare('11_ferme')
-    # Quitter Irchystem : dernière ligne du menu
+    # Quitter Irchystem : l'avant-dernière ligne du menu (la dernière : « Éteindre », rapport 11 §4)
     E.clic(1000, 600, b=2)
     my = E.noyau('my')
     mnb = E.noyau('mnb')
-    E.clic(1020, my + 4 + 18 * (mnb - 1) + 9)
+    E.clic(1020, my + 4 + 18 * (mnb - 2) + 9)
     E.images(60)
     t = E.m.uart()
     verifie('Quitter Irchystem : retour au moniteur', t.rstrip().endswith('>'), repr(t[-80:]))

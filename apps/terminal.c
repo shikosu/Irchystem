@@ -34,7 +34,7 @@
 
 enum { L = 600, H = 340, NL = 21, NC = 73, X0 = 15, XM = 11, MAXC = 60, NHIST = 8, NSORTIE = 1600, NBANC = 8000, NSTG = 64 };
 enum { ECRAN = 0, FICHIER, TAMPON };               /* où va ecrit() */
-enum { K_ECHAP = 0x129 };                          /* tenue() : 0x100 + code HID */
+enum { K_ECHAP = 0x129, K_ARRIERE = 0x12A };       /* tenue() : 0x100 + code HID (TOUCHE donne T_ARRIERE = 8) */
 
 int f;
 int lig, col;                      /* où l'on écrit */
@@ -42,7 +42,7 @@ char cmd[MAXC + 1];                /* la commande tapée */
 int ncmd, maxcmd;                  /* maxcmd : 72 moins la longueur de l'invite, 60 au plus */
 char hist[NHIST][MAXC + 1];        /* les commandes d'avant, la plus récente en 0 */
 int ap;                            /* caractères de cmd après le curseur (flèches gauche et droite) ; 0 : il est au bout */
-int rep, rep_t;                    /* la flèche tenue (0 : aucune), et l'heure (ms) de son prochain pas */
+int rep, rep_t;                    /* la touche qui se répète (0 : aucune), et l'heure (ms) de son prochain pas */
 int nhist, hpos;                   /* hpos : 0 = la ligne en cours, k = hist[k - 1] */
 char sortie[NSORTIE];              /* ce que écrit un outil (cc, as) : 1 600 caractères au plus */
 int nsortie, coupe;                /* la sortie d'une commande redirigée en mémoire (§3.4) : dans la 1re banque en plus, 8 000 caractères ; */
@@ -321,24 +321,29 @@ void recule(void) {                /* Retour arrière : enlève le caractère av
    là où l'écran n'est plus la ligne tapée. ← et Retour arrière s'arrêtent là. */
 int avant(void) { return ap < ncmd && ap < col && ici[col - ap - 1] == cmd[ncmd - ap - 1]; }
 
-/* Flèches gauche et droite : 1 si t en est une. */
+/* Les touches qui déplacent le curseur ou effacent : flèches gauche et droite, Début, Fin, Retour arrière et Suppr (le caractère sous le
+   curseur : un pas à droite puis Retour arrière). 1 si t en est une ; toutes, sauf Début et Fin, se répètent quand elles sont tenues. */
 int fleche(int t) {
-    int d;
-    if (t == T_GAUCHE) d = avant();
-    else if (t == T_DROITE) d = ap ? -1 : 0;
-    else return 0;
     curseur(0);
-    ap += d;
+    if (t == T_GAUCHE) { if (avant()) ap++; }
+    else if (t == T_DROITE) { if (ap) ap--; }
+    else if (t == T_ARRIERE) { if (avant()) recule(); }
+    else if (t == T_SUPPR) { if (ap) { ap--; recule(); } }
+    else if (t == T_DEBUT) while (avant()) ap++;
+    else if (t == T_FIN) ap = 0;
+    else { curseur(1); return 0; }
     curseur(1);
-    rep = t;
-    rep_t = ms() + 400;
-    maj_images();
+    if (t != T_DEBUT && t != T_FIN) {
+        rep = t;
+        rep_t = ms() + 400;
+        maj_images();
+    }
     return 1;
 }
 
-/* À chaque IMAGE : une flèche tenue se répète, après 400 ms, tous les 40 ms ; relâchée (ou une autre touche tapée) : c'est fini. */
+/* À chaque IMAGE : une touche tenue se répète, après 400 ms, tous les 40 ms ; relâchée (ou une autre touche tapée) : c'est fini. */
 void repete(void) {
-    if (!rep || script_on && prog < 0 || !tenue(rep)) { rep = 0; maj_images(); return; }
+    if (!rep || script_on && prog < 0 || !tenue(rep == T_ARRIERE ? K_ARRIERE : rep)) { rep = 0; maj_images(); return; }
     if (ms() - rep_t < 0) return;
     fleche(rep);
     rep_t = ms() + 40;
@@ -369,7 +374,6 @@ void entree(void) {
 void touche(int t) {
     if (t == T_ENTREE) entree();
     else if (t == T_TAB) tabulation();
-    else if (t == T_ARRIERE) { if (avant()) recule(); }
     else if (t == T_HAUT) {
         if (hpos < nhist) hpos++;
         if (hpos) montre_cmd(hist[hpos - 1]);

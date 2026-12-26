@@ -16,6 +16,7 @@
 #endif
 #include "irx.h"
 int courante = -1;                 /* place du programme qui tourne ; -1 : le noyau (avant les #include : fat.c s'en sert) */
+int sortie;                        /* étape 2 de l'arrêt (rapport 11 §3) : 1 « Éteindre », 2 « Quitter Irchystem » ; 0 sinon (fat.c s'en sert) */
 #include "gpu.c"
 #include "fenetres.c"
 #include "entrees.c"
@@ -25,7 +26,10 @@ int courante = -1;                 /* place du programme qui tourne ; -1 : le no
 #include "outil.c"
 
 int ctxn[6];                       /* le contexte du noyau pendant qu'un programme tourne */
-int sortie, sortie_n;              /* « Quitter Irchystem » : images qui restent avant l'arrêt forcé */
+int sortie_n;                      /* étape 2 : images qui restent avant l'arrêt forcé */
+int voulu;                         /* l'arrêt demandé, étape 1 : 1 « Éteindre », 2 « Quitter Irchystem » ; 0 : aucun */
+int retenu;                        /* un bit par place : « j'ai un travail pas enregistré » (arret(2)) */
+int attendu = -1, rappel;          /* étape 1 : la place dont on attend la réponse ; 1 : FERMER est à lui envoyer */
 int lents;                         /* tours de plus de 100 ms (pour les essais) */
 
 #ifdef IM1
@@ -50,7 +54,7 @@ void changer(int *de, int *vers) { (void)de; (void)vers; }   /* sur le Mac : pas
 int mien(int f) { return f >= 0 && f < NFEN && fens[f].prise && fens[f].place == courante; }
 
 /* ---- les fonctions de la table (§6) ---- */
-int n_version(void) { return 0x0902; }   /* étape 9 : plein() et cacher(), fonctions 57 et 58 (rapport 09 §4 et §9) */
+int n_version(void) { return 0x0B01; }   /* arret(), fonction 59 (rapport 11 §2) */
 
 int n_fenetre(char *t, int l, int h) {
     int f;
@@ -60,7 +64,12 @@ int n_fenetre(char *t, int l, int h) {
     return f;
 }
 
-void n_fermer_fenetre(int f) { if (mien(f)) ferme(f); }
+int nb_fenetres(int p);            /* plus bas */
+void n_fermer_fenetre(int f) {
+    if (!mien(f)) return;
+    ferme(f);
+    if (!nb_fenetres(courante)) retenu &= ~(1 << courante);    /* sans fenêtre, il ne peut plus rien demander : l'arrêt ne l'attend plus (rapport 11) */
+}
 
 void n_titre(int f, char *s) {
     if (!mien(f)) return;
@@ -165,6 +174,8 @@ void detache(int q) {
 void finit(int p, int code) {
     int f, q;
     fa_fin(p);                     /* un fichier en cours d'écriture, pas fermé : abandonné (fat.c, T22) */
+    retenu &= ~(1 << p);           /* sa marque part avec lui (rapport 11 §2) */
+    if (attendu == p) attendu = -1;
     for (f = 0; f < NFEN; f++) if (fens[f].prise && fens[f].place == p) ferme(f);
     for (q = 0; q < NPLACE; q++) if (q != p && etat[q] != LIBRE && parent[q] == p) detache(q);
     if (etat[p] != LIBRE && parent[p] >= 0) {
@@ -459,6 +470,55 @@ void file_pleine(int p) {          /* une fois par file pleine (§8) */
 #endif
 }
 
+/* ---- rapport 11 : l'arrêt, le même pour « Éteindre », eteindre et « Quitter Irchystem » ---- */
+int demande(int q) {               /* q : 1 éteindre, 2 quitter ; redemander renvoie FERMER au programme attendu, la dernière demande compte */
+    if (sortie) return -9;
+    voulu = q;
+    rappel = 1;
+    return 0;
+}
+
+int n_arret(int quoi) {
+    if (quoi == 1) return demande(1);
+    if (quoi == 2) {               /* sans fenêtre, il ne peut rien demander à personne : pas de marque */
+        if (nb_fenetres(courante)) retenu |= 1 << courante;
+    }
+    else if (quoi == 3) retenu &= ~(1 << courante);
+    else {
+        if (quoi || !voulu || sortie && !retenu) return -10;
+        voulu = sortie = 0;        /* à l'étape 2 aussi, si un programme marqué la retient */
+        attendu = -1;
+    }
+    return 0;
+}
+
+/* Une fois par image, avant les tours. Étape 1 : les programmes marqués, un par un, sans limite de temps ; celui qu'on attend
+   passe devant, sur son bureau, et reçoit FERMER une fois (et une de plus à chaque nouvelle demande). Plus de marque : étape 2, FERMER à toutes les fenêtres et 60 images pour finir (rapport 05 §9). */
+void arret_avance(void) {
+    int f, i;
+    if (!voulu || sortie) return;
+    if (!retenu) {
+        sortie = voulu;
+        sortie_n = 59;             /* cette image-ci, puis 59 : 60 images */
+        for (f = 0; f < NFEN; f++) poste(f, FERMER, 0, 0, 0, 0, 0);
+        return;
+    }
+    if (attendu < 0 || !(retenu >> attendu & 1)) {
+        for (attendu = 0; !(retenu >> attendu & 1); attendu++) ;
+        rappel = 1;
+    }
+    if (!rappel) return;
+    rappel = 0;
+    for (i = nordre - 1; i >= 0 && fens[ordre[i]].place != attendu; i--) ;
+    if (i < 0) return;             /* (un programme marqué a toujours une fenêtre) */
+    f = ordre[i];                  /* la plus en avant des siennes */
+    menu_ferme();
+    n_aller_bureau(fens[f].bur);   /* (-1, sur tous les bureaux : on reste où l'on est) */
+    devant(f);
+    activer(f);
+    poste(f, FERMER, 0, 0, 0, 0, 0);
+}
+
 /* ---- les menus ---- */
 int meme_nom(char *a, char *b) {   /* deux noms de fichier égaux, majuscules et minuscules confondues */
     int c, d;
@@ -474,7 +534,7 @@ int meme_nom(char *a, char *b) {   /* deux noms de fichier égaux, majuscules et
 
 /* Les lignes du menu du fond, refaites à chaque ouverture (§7 bis, v0.7) : celles de DEMARRE.TXT, puis les autres
    .IRX de la carte dans l'ordre de dossier(), sous leur nom de fichier sans .IRX (16 lignes de programme au plus),
-   puis « Quitter Irchystem ». dossier() lit la carte lui-même (SPI) : le flux de lecture du moniteur n'est pas touché. */
+   puis « Quitter Irchystem » et « Éteindre » (rapport 11 §4). dossier() lit la carte lui-même (SPI) : le flux de lecture du moniteur n'est pas touché. */
 void menu_fond(void) {
     char t[14];
     int n, i, k, ta;
@@ -490,16 +550,16 @@ void menu_fond(void) {
     }
     for (i = 0; i < mnb; i++) mtextes[i] = menu_nom(i);
     mtextes[mnb++] = "Quitter Irchystem";
+    mtextes[mnb++] = "\xC9teindre";
 }
 
 void menu_choisit(int i) {
-    int f;
     if (mfen >= 0) {               /* le menu de la fenêtre mfen (v0.7) */
         if (i == 0) arriere(mfen);
         else poste(mfen, FERMER, 0, 0, 0, 0, 0);
         return;
     }
-    if (i < mnb - 1) {
+    if (i < mnb - 2) {
         if (lancer(menu_fic(i)) < 0) {
 #ifdef IM1
             uart_txt("Irchystem : impossible de lancer ");
@@ -509,11 +569,7 @@ void menu_choisit(int i) {
         }
         return;
     }
-    if (!sortie) {                 /* « Quitter Irchystem » : FERMER à toutes les fenêtres, 60 images pour finir (§9) */
-        sortie = 1;
-        sortie_n = 59;             /* cette image-ci, puis 59 : 60 images (§9) */
-        for (f = 0; f < NFEN; f++) poste(f, FERMER, 0, 0, 0, 0, 0);
-    }
+    demande(mnb - i);              /* la dernière ligne : 1, éteindre ; celle d'avant : 2, quitter */
 }
 
 /* ---- les tâches : un tour à chacune de celles qui ont de quoi faire ---- */
@@ -567,12 +623,29 @@ void une_image(void) {
     lire_entrees();
 #endif
     maj_heure();
+    arret_avance();
     for (f = 0; f < NFEN; f++) if (fens[f].prise && fens[f].images) poste(f, IMAGE, 0, 0, 0, 0, 0);
     tours();
     compose();
 }
 
 #ifdef IM1
+void centre(int y, char *s) { gtexte((ECRAN_L - 8 * strlen(s)) / 2, y, s, 0, CLE); }
+
+/* L'écran d'arrêt (rapport 11 §3), quand la carte SD a fini sa dernière écriture. Ne revient jamais : plus rien ne lit ni n'écrit
+   la microSD, S1 redémarre. Le moniteur ne remet pas SD_OK ni FS_OK à 0 au reset : on le fait ici, pour qu'il initialise et remonte
+   la carte si on l'a retirée puis remise. */
+void eteint(void) {
+    sd_finie();
+    MRAM[SD_OK] = MRAM[FS_OK] = 0;
+    gcible(gcache());
+    gefface(FOND_);
+    centre(340, "Irchystem est arr\xEAt\xE9.");
+    centre(364, "Tu peux d\xE9brancher l'IM-1 ou retirer la microSD. S1 : red\xE9marrer.");
+    gechange();
+    for (;;) ;
+}
+
 int main(void) {
     int v, p;
     peint_pile((unsigned *)&v, 64);
@@ -586,12 +659,14 @@ int main(void) {
     px = ECRAN_L / 2; py = ECRAN_H / 2;
     abime(0, 0, ECRAN_L, ECRAN_H);
     demarre();
-    while (!sortie || (vivants() && sortie_n-- > 0)) {
+    while (!sortie || (vivants() && (retenu || sortie_n-- > 0))) {     /* marqué depuis l'étape 2 (une touche tapée juste avant) : on l'attend encore */
         v = GFX_VFRAME;
         une_image();
         while (GFX_VFRAME == v) ;  /* l'image suivante (tout de suite si ce tour en a duré plus d'une) */
     }
     for (p = 0; p < NPLACE; p++) if (etat[p] != LIBRE) finit(p, -1);
+    if (MRAM[X_WON]) fa_abandonne();   /* une écriture restée ouverte : l'ancien fichier reste entier (rapport 11 §3) */
+    if (sortie == 1) eteint();
     gfin();
     return 0;
 }

@@ -9,6 +9,7 @@
 
 #define X_RON    0x7E80                /* 1 = flux de lecture ouvert (monitor_ext.asm) */
 #define X_WON    0x7E87                /* 1 = flux d'écriture ouvert : le noyau n'écrit rien (−9) */
+#define SD_OK    0x0F04                /* 1 = carte initialisée (sd_fragment.asm) */
 #define FS_OK    0x7EA0                /* 1 = carte montée */
 #define FS_SH    0x7EA1                /* log2 (secteurs par cluster) */
 #define FS_FAT   0x7EA3                /* (2) 1er secteur de la FAT 1 */

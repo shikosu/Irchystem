@@ -20,7 +20,7 @@ int main(void) {
     if (!lire_arguments(a, 64)) {  /* « aide » seul : la liste courte ; elle marche sans AIDE.TXT */
         puts("fichiers   : ls cat rm cp mv wc head tail grep hexdump df");
         puts("dossiers   : cd pwd mkdir rmdir");
-        puts("programmes : ps kill mem uptime version carte bureau heure");
+        puts("programmes : ps kill mem uptime version carte bureau heure eteindre");
         puts("             cc as edit ; NOM [ARG...] [&] lance NOM.IRX");
         puts("m\xE9dias     : gif play ; run PROG.IMX [ARG...]");
         puts("shell      : echo set unset sh exit efface aide ; NOM=valeur ; > >>");

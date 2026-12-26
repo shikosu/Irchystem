@@ -816,7 +816,7 @@ def S87d_enregistrer(noyau):
 #  S87e : quitter (§5.2)
 # ======================================================================================================
 def S87e_quitter(noyau):
-    """S87e : Ctrl+Q et F10 (modifié ou non : « Enregistrer ? o / n / Échap »), FERMER du menu, « Quitter Irchystem » avec un texte non enregistré ; les places se libèrent."""
+    """S87e : Ctrl+Q et F10 (modifié ou non : « Enregistrer ? o / n / Échap »), FERMER du menu, « Quitter Irchystem » avec un texte non enregistré (il demande : rapport 11) ; les places se libèrent."""
     T0 = b'un\ndeux\ntrois\n'
     e = EssaiE('S87e', noyau, api8=True, fichiers=[('f', 'Q%d.TXT' % i, T0) for i in range(1, 8)])
     e.boot_t()
@@ -875,7 +875,7 @@ def S87e_quitter(noyau):
     e.ok('...« o » : il enregistre et se ferme', e.fermee(300), '')
     e.retour_terminal()
     e.sauvegarde_ok('...Q6.TXT enregistré', 'Q6.TXT', e.m.octets())
-    # « Quitter Irchystem » : ce qui n'est pas enregistré est perdu
+    # « Quitter Irchystem » avec un texte non enregistré (rapport 11, choix E2) : l'éditeur demande, le noyau attend la réponse ; « n » : retour au moniteur
     if getattr(e, 'sim', False):
         return e
     ouvre(e, 'Q7.TXT', T0)
@@ -895,10 +895,19 @@ def S87e_quitter(noyau):
         e.banc.souris(0, 0, 1)
         e.banc.images(1)
         e.banc.souris(0, 0, 0)
+        msg = e.attendre_message(re.compile('Enregistrer'), 200)
+        e.ok('« Quitter Irchystem » avec un éditeur à texte modifié : il pose « Enregistrer ? o / n / Échap »', msg == QUESTION, 'message lu : %r' % msg)
+        e.banc.images(300)
+        d = e.banc.etat_affichage()
+        s = e.etat()
+        e.ok('...et le noyau attend la réponse : 300 images plus tard, toujours l\'éditeur et sa question', d['disp'] & 3 == 1 and s is not None and QUESTION in s['brut'],
+             '%s ; ligne d\'état : %r' % (d, s and s['brut']))
+        e.ok('...rien n\'est écrit pendant l\'attente : Q7.TXT est inchangé', e.fichier('Q7.TXT') == T0, _court(e.fichier('Q7.TXT')))
+        e.cle('n')
         k, _ = S5._images_jusqu_au_moniteur(e, None, 400)
-        e.ok('« Quitter Irchystem » avec un éditeur à texte modifié : le noyau rend la main au moniteur (l\'éditeur est arrêté, sans question)', k is not None, 'jamais en 400 images ; UART %r' % e.banc.uart()[-120:])
+        e.ok('« n » : le noyau rend la main au moniteur', k is not None, 'jamais en 400 images ; UART %r' % e.banc.uart()[-120:])
         e.banc.images(30)
-        e.ok('...le texte non enregistré est perdu : Q7.TXT est inchangé sur la carte', e.fichier('Q7.TXT') == T0, _court(e.fichier('Q7.TXT')))
+        e.ok('...sans enregistrer : Q7.TXT est inchangé sur la carte', e.fichier('Q7.TXT') == T0, _court(e.fichier('Q7.TXT')))
     e.bloc_fsck('S87e')
     return e
 

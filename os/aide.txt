@@ -94,18 +94,19 @@ CHEMIN : JEUX/PONG.IRX (depuis le dossier courant), /JEUX/PONG.IRX
 Tab : finit le nom commencé ; s'il y a plusieurs réponses, les montre.
 Haut, Bas : les huit lignes tapées avant.
 Gauche, Droite : déplacent le curseur dans la ligne tapée ; ce que l'on
-tape s'insère là, Retour arrière efface le caractère d'avant. Tenues,
-elles se répètent.
+tape s'insère là. Début, Fin : au début de ce qui est tapé, au bout.
+Retour arrière efface le caractère d'avant, Suppr celui sous le curseur.
+Gauche, Droite, Retour arrière et Suppr, tenues, se répètent.
 Page haut, Page bas : le texte passé (448 lignes) ; taper une touche, ou
 une sortie qui arrive, ramène en bas.
 Échap : arrête la commande. Ctrl+D : fin de ce que l'on tape.
 @bin
 /BIN : les programmes texte (cp mv wc head tail grep hexdump df heure
-  aide mkdir rmdir ps kill mem uptime version carte bureau). Pour NOM, le
-  Terminal cherche NOM.IRX dans le dossier courant, puis dans /BIN, puis
-  à la racine. Les programmes à fenêtre (vague, lune, edit...) restent à
-  la racine et se lancent depuis n'importe quel dossier. Un nom avec / se
-  lance tel quel : jeux/pong.
+  aide mkdir rmdir ps kill mem uptime version carte bureau eteindre).
+  Pour NOM, le Terminal cherche NOM.IRX dans le dossier courant, puis dans
+  /BIN, puis à la racine. Les programmes à fenêtre (vague, lune, edit...)
+  restent à la racine et se lancent depuis n'importe quel dossier. Un nom
+  avec / se lance tel quel : jeux/pong.
 @ps
 ps
   Les programmes qui tournent : place, nom, fenêtres, mots de code, temps
@@ -138,6 +139,12 @@ bureau [N]
 @heure
 heure [HH:MM[:SS]]
   Écrit l'heure, ou la règle.
+@eteindre
+eteindre
+  Arrête Irchystem, comme « Éteindre » dans le menu du fond. Un texte pas
+  enregistré : l'éditeur demande, et l'arrêt attend (Échap l'annule).
+  Attends l'écran « Irchystem est arrêté. » avant de débrancher l'IM-1 ou
+  de retirer la microSD. Pour redémarrer : S1.
 @cc
 cc FICHIER.C
   Compile et assemble : FICHIER.IRX. Les erreurs s'écrivent ici.

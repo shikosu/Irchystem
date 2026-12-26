@@ -176,8 +176,8 @@ def analyse_uptime(ligne):
 
 
 def version_modele(version):
-    """`version` : « Irchystem 0.8, noyau 0802, Terminal 0.8 » (le noyau : version() en 4 chiffres hexadécimaux)."""
-    return 'Irchystem 0.8, noyau %04X, Terminal 0.8' % version
+    """`version` : « Irchystem 0.8, noyau 0802, Terminal 0.8 » (le noyau : version() en 4 chiffres hexadécimaux, en minuscules : %04x de libc.c)."""
+    return 'Irchystem 0.8, noyau %04x, Terminal 0.8' % version
 
 
 CARTES = {0: 'étape 9', 1: 'étape 10 avec LINE_V', 2: 'v2', 3: 'v2 avec LINE_V'}
@@ -190,7 +190,7 @@ def carte_modele(c):
 
 LISTE_AIDE = ['fichiers   : ls cat rm cp mv wc head tail grep hexdump df',
               'dossiers   : cd pwd mkdir rmdir',
-              'programmes : ps kill mem uptime version carte bureau heure',
+              'programmes : ps kill mem uptime version carte bureau heure eteindre',
               '             cc as edit ; NOM [ARG...] [&] lance NOM.IRX',
               'médias     : gif play ; run PROG.IMX [ARG...]',
               'shell      : echo set unset sh exit efface aide ; NOM=valeur ; > >>',

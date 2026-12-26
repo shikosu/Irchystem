@@ -602,8 +602,6 @@ void touche_prog(struct evt *e) {      /* une touche pendant qu'un programme est
         envoi = 1;
         dep = 0;
         curseur(1);
-    } else if (t == T_ARRIERE) {
-        if (avant()) recule();
     } else if (fleche(t)) ;
     else if ((e->mods & 17) && (t | 32) == 'd') vers_enfant(prog, cmd, -1);
     else if (t >= 32 && t < 256 && t != 127 && ncmd < MAXC && col < NC - 1) tape(t);

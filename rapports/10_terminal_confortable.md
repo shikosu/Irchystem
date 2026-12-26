@@ -1,6 +1,6 @@
 # Rapport 10 : le Terminal confortable, et de la place dans le noyau
 
-> Statut : **v1.2 — 26/12/2026.** 1.0 et 1.1 (`cp` et `mv` demandent avant de remplacer) : essayées sur la carte le 26/12, tout est bon ([fiche_essai_terminal.md](fiche_essai_terminal.md) §6). 1.2 (flèches ← et →, §2 bis) : essayée sur la carte le 26/12, tout marche. Choix N1 à N9 validés par Téo le 26/12 (§5).
+> Statut : **v1.2 — 26/12/2026.** 1.0 et 1.1 (`cp` et `mv` demandent avant de remplacer) : essayées sur la carte le 26/12, tout est bon ([fiche_essai_terminal.md](fiche_essai_terminal.md) §6). 1.2 (flèches ← et →, §2 bis) : essayée sur la carte le 26/12, tout marche. 1.3 (Retour arrière tenu, Suppr, Début, Fin) : dans l'émulateur, à essayer. Choix N1 à N9 validés par Téo le 26/12 (§5).
 
 ## 0. Ce que Téo a décidé le 23/12
 
@@ -50,6 +50,7 @@ Le dernier mot tapé est complété :
 - ← et → déplacent le curseur dans la ligne tapée. Sur un caractère, le curseur est ce caractère en blanc sur noir.
 - Ce que l'on tape s'insère à cet endroit ; Retour arrière efface le caractère d'avant ; Entrée envoie toute la ligne.
 - Une flèche **tenue** se répète : un pas tout de suite, puis, après 400 ms, un tous les 40 ms environ, jusqu'au relâchement ou à une autre touche.
+- **1.3** : Retour arrière tenu se répète comme les flèches ; Suppr (tenue aussi) efface le caractère sous le curseur ; Début et Fin vont au début et au bout de ce qui est tapé.
 - Cela marche aussi dans la ligne d'entrée d'un programme. S'il écrit pendant la saisie, le curseur retourne au bout, et ← comme Retour arrière s'arrêtent à son texte (avant, Retour arrière l'effaçait à l'écran). Ce que l'on avait tapé avant ce texte ne se corrige plus, mais part bien avec Entrée. Limite : la comparaison se fait caractère par caractère ; si le texte du programme finit comme la ligne tapée, ← peut y entrer.
 
 **Comment.** `ap` est le nombre de caractères après le curseur ; `col` reste la fin de la ligne, donc le texte passé et le défilement ne changent pas. Le noyau n'envoie qu'un événement par appui (rapport 05) : pour la répétition, le Terminal demande des `IMAGE` tant que la flèche est tenue, et la regarde avec `tenue()`. Le noyau ne change pas ; les autres touches et les autres programmes ne se répètent pas.
@@ -83,7 +84,7 @@ Le dernier mot tapé est complété :
 | Pile du noyau | 277 mots | 2 285 mots |
 | Jamais touchés après une session avec Médias (`mem`) | 146 | 2 154 |
 
-**Terminal.** En 1.2 : 7 856 mots de code sur 8 192, il en reste 336. En 1.0 : 7 528 mots (6 941 avant), 6 753 de variables. Sur les 1 439 mots de pile, 811 n'ont jamais été touchés pendant l'essai. L'ancien seuil d'alerte était de 7 200 mots : il est dépassé, et il reste 664 mots. Pour tenir, `rm` est devenu `/BIN/RM.IRX`, et la liste courte d'`aide` est passée dans `/BIN/AIDE.IRX`.
+**Terminal.** En 1.3 : 7 901 mots de code sur 8 192, il en reste 291. En 1.0 : 7 528 mots (6 941 avant), 6 753 de variables. Sur les 1 439 mots de pile, 811 n'ont jamais été touchés pendant l'essai. L'ancien seuil d'alerte était de 7 200 mots : il est dépassé, et il reste 664 mots. Pour tenir, `rm` est devenu `/BIN/RM.IRX`, et la liste courte d'`aide` est passée dans `/BIN/AIDE.IRX`.
 
 **Vitesse** (émulateur) : `cat` de 500 lignes prend 87 images, comme avant.
 

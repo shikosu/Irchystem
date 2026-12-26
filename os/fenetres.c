@@ -204,13 +204,14 @@ void coin(int x, int y) {          /* un coin de redimensionnement */
     krect(x + 11, y, 1, 12, 0);
 }
 
-/* ---- les menus (§7 bis) : celui du fond (une ligne par programme, puis « Quitter Irchystem ») et celui d'une
+/* ---- les menus (§7 bis) : celui du fond (une ligne par programme, puis « Quitter Irchystem » et « Éteindre ») et celui d'une
    fenêtre (« Mettre en arrière », « Fermer »). Un seul ouvert à la fois, même aspect ; mtextes et mnb sont refaits
    à chaque ouverture ---- */
-enum { NMENU = 17, MLIGNE = 18, NOMMENU = 24 };   /* 16 programmes au plus (§7 bis), puis « Quitter Irchystem » */
+enum { NMENU = 17, MLIGNE = 18, NOMMENU = 24 };   /* 16 programmes au plus (§7 bis), puis « Quitter Irchystem » ; NMENU compte aussi
+                                      les places gardées dans tdem (lancer.c) : « Éteindre » (rapport 11 §4) n'en a pas besoin */
 int menu_ouvert, mx, my, ml, mh, mnb, mchoix = -1;
 int mfen = -1;                     /* le menu ouvert est celui de la fenêtre mfen ; -1 : celui du fond */
-char *mtextes[NMENU];
+char *mtextes[NMENU + 1];
 
 void menu_place(void) {
     int i, n;
