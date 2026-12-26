@@ -94,6 +94,8 @@ Dans le Terminal de l'IM-1 : `deuxb`. **Attendu**, après une dizaine de seconde
 
 Essais, noyau `0x0C01`, dans l'émulateur : `banc_modele.py` 208 cas, `banc_editer.py` 287, `banc_piece.py`, et `banc_banques.py` (5 : `MODELE.BK2` bon, absent, vide, d'une autre fabrication, trop long). ECHECS : 0.
 
+**Une troisième banque** existe depuis l'étape 4 ([rapport 19](19_modeleur_garder.md)) : `MODELE.BK3`, dans `banque(1)`, avec un pas de 3 au lieu de 2 (`va3`, `rev3`). Elle ne parle à la banque 2 que par la banque 1.
+
 **Depuis l'étape 3** ([rapport 17](17_modeleur_creer.md) §11) : banque 1, 7 092 mots, **1 100 libres** ; banque 2, 8 069 mots, **123 libres**.
 
 Tirage, images par seconde : pièce 60 et 60 (un clic, tout), comme avant ; sphère de 240 faces 32 et 26, contre 26 et 20. Bureau complet avec cinq autres programmes : 30, comme avant.

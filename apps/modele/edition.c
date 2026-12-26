@@ -138,11 +138,11 @@ void marques(void) {               /* les sommets choisis, puis les flèches */
     }
 }
 
-/* ---- annuler : NIVEAUX + 1 états en rond dans banque(1) à banque(13), trois par banque ; banque(0) est la banque 2 du code ---- */
+/* ---- annuler : NIVEAUX + 1 états en rond dans banque(2) à banque(13), trois par banque ; avant : les banques 2 et 3 du code ---- */
 void etat_banque(int n, int ecrit) {
     int b, a, t[3];
     n %= NIVEAUX + 1;
-    b = banque(n / 3 + 1);
+    b = banque(n / 3 + 2);
     a = n % 3 * ETAT;
     if (ecrit) {
         ecrire_banque(b, a, S, 768);
@@ -162,11 +162,13 @@ void etat_banque(int n, int ecrit) {
 }
 void empile(void) {                /* avant un changement : garde l'état présent, un niveau de plus */
     haut0 = haut;
+    enreg0 = enreg;
+    if (enreg > pos) enreg = -1;   /* l'état enregistré était dans la suite qu'on abandonne */
     etat_banque(pos, 1);
     haut = ++pos;
     if (pos - bas > NIVEAUX) bas = pos - NIVEAUX;
 }
-void depile(void) { etat_banque(--pos, 0); haut = haut0; }     /* le changement n'a pas lieu */
+void depile(void) { etat_banque(--pos, 0); haut = haut0; enreg = enreg0; }     /* le changement n'a pas lieu */
 
 /* ---- la vue suit l'objet : ce qui ne bouge pas reste à sa place à l'écran ---- */
 void ancre(void) {
@@ -226,7 +228,7 @@ void deplace(int t) {              /* la sélection à t (1/10 de mm) de son dé
     refaire(0);
 }
 void fin_tirage(void) {
-    if (pousse && !fait) { pos--; haut = haut0; }
+    if (pousse && !fait) { pos--; haut = haut0; enreg = enreg0; }
     if (axe == 3 && fait) { mode = 0; axe = -1; }  /* à zéro, l'outil reste ouvert */
     pousse = fait = 0;
     redessine();
@@ -288,9 +290,15 @@ int touche_edition(int t, int mods) {   /* 1 : la touche est pour l'édition */
         return 1;
     }
     if (refus) { refus = 0; redessine(); }
-    if (mode) { touche_outil(t); return 1; }
+    if (mode) {
+        if (mods & 0x11) ;         /* Ctrl + une lettre n'en écrit pas une */
+        else if (mode < NOMMER) touche_outil(t);
+        else touche_garde(t);
+        return 1;
+    }
     if (mods & 0x11) {             /* Ctrl */
         t |= 32;
+        if (t == 's') { garde(mods & MAJ); return 1; }
         k = pos;
         if (t == 'z' && pos > bas) { etat_banque(pos, 1); k--; }
         if (t == 'y' && pos < haut) k++;

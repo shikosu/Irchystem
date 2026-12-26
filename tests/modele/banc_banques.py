@@ -1,21 +1,30 @@
 #!/usr/bin/env python3
-"""banc_banques.py : MODELE.BK2 absent, d'une autre fabrication, coupé ou vide (rapport 16 §2) : un message, jamais un blocage."""
+"""banc_banques.py : MODELE.BK2 ou .BK3 absent, vide, d'une autre fabrication ou trop long (rapport 16 §2) : un message, jamais un blocage."""
 import os
 import sys
 import banc_modele as B
 import numpy as np
 BA = B.BA
-bon = open(B.PROG[:-3] + 'BK2', 'rb').read()
-autre = bytearray(bon)
-autre[3] ^= 1
-CAS = [('bon', bon, None), ('absent', None, 'MODELE.BK2 introuvable.'), ('vide', b'', 'MODELE.BK2 introuvable.'),
-       ('autre', bytes(autre), 'MODELE.BK2 ne va pas avec'), ('trop_long', bon + bytes(16384), 'MODELE.BK2 ne va pas avec')]
+CAS = [('bon', None, None, '')]
+for n in '23':
+    fic = 'MODELE.BK' + n
+    bon = open(B.PROG[:-3] + 'BK' + n, 'rb').read()
+    autre = bytearray(bon)
+    autre[3] ^= 1
+    CAS += [('absent', fic, None, ' introuvable.'), ('vide', fic, b'', ' introuvable.'), ('autre', fic, bytes(autre), ' ne va pas avec'),
+            ('trop_long', fic, bon + bytes(16384), ' ne va pas avec')]
 os.makedirs(B.SORTIE, exist_ok=True)
-for nom, o, attendu in CAS:
+for nom, change, o, attendu in CAS:
     fic = {'MODELE.IRX': B.PROG, 'CUBE.OBJ': B.R + '/build/modele/CUBE.OBJ', 'VAGUE.IRX': B.R + '/build/carte_sd/VAGUE.IRX'}
-    if o is not None:
-        fic['MODELE.BK2'] = B.SORTIE + '/%s.BK2' % nom
-        open(fic['MODELE.BK2'], 'wb').write(o)
+    for n in '23':
+        fic['MODELE.BK' + n] = B.PROG[:-3] + 'BK' + n
+    if change:
+        attendu = change + attendu
+        nom += change[-1]
+        del fic[change]
+        if o is not None:
+            fic[change] = B.SORTIE + '/%s.BK' % nom
+            open(fic[change], 'wb').write(o)
     b = BA.Banc(B.R + '/build/carte_sd/IRCHYS.IMX', fic, ['MODELE.IRX'], 'bq_' + nom)
     b.demarrer()
     b.images(90)

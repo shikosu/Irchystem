@@ -29,12 +29,11 @@ void ouvre(void) {                 /* nom -> l'objet ; un refus montre la liste 
     char *d;
     int i;
     mes[0] = 0;
-    objet = pos = bas = haut = 0;
+    objet = pos = bas = haut = enreg = 0;
+    etat = -1;
     if (lit_objet(nom)) {
         objet = 1;
         for (i = 0; i < nf; i++) ordre[i] = i;
-        cat(cat(lig, "Modele - "), nom);
-        titre(f, lig);
         liste = tourne = nsel = refus = 0;
         axe = -1;
         for (i = 0; i < 256; i++) sel[i] = 0;
@@ -45,13 +44,13 @@ void ouvre(void) {                 /* nom -> l'objet ; un refus montre la liste 
     d = cat(mes, nom);
     if (nolig) d = nombre(cat(d, " ligne "), nolig);
     cat(cat(d, " : "), erreur);
-    titre(f, "Modele");
     montre_liste();
 }
 void choisit(int i) {
     if (i < 0 || i >= ne) return;
-    strcpy(nom, (char *)tampon + i * 13);
-    ouvre();
+    strcpy(voulu, (char *)tampon + i * 13);
+    apres = OUVRIR;
+    if (libre(OUVRIR)) poursuit();
 }
 void touche_liste(int t) {
     int s;
@@ -60,7 +59,7 @@ void touche_liste(int t) {
         if (objet) { liste = 0; redessine(); }
         return;
     }
-    if (ouvre_outil(t)) return;
+    if (touche_outil_ou_question(t)) return;
     s = rang + (t == T_BAS ? 1 : t == T_HAUT ? -1 : t == T_DROITE ? 20 : t == T_GAUCHE ? -20 : 0);
     if (s >= 0 && s < ne && s != rang) { rang = s; redessine(); }
 }

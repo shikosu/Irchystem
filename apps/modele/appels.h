@@ -1,11 +1,6 @@
-/* appels.h : les fonctions appelées d'une banque à l'autre (relie.py lit cette liste). Trois arguments au plus ; jamais l'adresse d'une
+/* appels.h : les fonctions appelées d'une banque à l'autre (relie.py lit cette liste ; une seule liste par banque). Trois arguments au plus ; jamais l'adresse d'une
    chaîne, d'un tableau const ou d'une fonction : elle ne vaut que dans sa banque. */
 /* vers la banque 2 */
-void debut(void);
-void montre_liste(void);
-void choisit(int i);
-void touche_liste(int t);
-void dessine_liste(void);
 int tape(int t, int signe, int entier);
 int tapee(int entier);
 int ouvre_outil(int t);                  /* la touche ouvre-t-elle un outil ? */
@@ -16,6 +11,18 @@ void commence(void);               /* avant un changement de faces, et après */
 void finit(void);
 void contour_clic(int x, int y);
 void contour_bouge(int x, int y);
+/* vers la banque 3 */
+void debut(void);
+void montre_liste(void);
+void choisit(int i);
+void touche_liste(int t);
+void dessine_liste(void);
+void garde(int sous);              /* Ctrl+S */
+void touche_garde(int t);          /* une touche pendant un nom ou une question */
+void dessine_garde(void);
+int libre(int a);                  /* peut-on fermer l'objet ? Sinon la question est posée */
+int touche_outil_ou_question(int t);
+void montre_etat(void);
 /* vers la banque 1 */
 void prepare(int k);
 void boite(void);
@@ -28,3 +35,4 @@ void compte_aretes(void);
 void supprime(void);
 void empile(void);
 void depile(void);
+int ouvre_outil(int t);                  /* de la banque 3 à la 2 : la banque 1 relaie */

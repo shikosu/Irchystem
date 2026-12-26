@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """verilog.py : le passage d'une banque de code à l'autre (rapport 16) sur le vrai Verilog de la carte CPU : une copie de tb_cpu_rapide.v
-d'IM-1-irchystem, dont le scénario « bank » est remplacé. 8 alignements dans la ligne de cache, 3 tours. Un témoin faux doit échouer."""
+d'IM-1-irchystem, dont le scénario « bank » est remplacé. 8 alignements dans la ligne de cache, 3 tours. Un témoin faux doit échouer.
+Pas de 2 (banques 1 et 2), puis de 3 (banques 1 et 3)."""
 import glob
 import os
 import shutil
@@ -58,6 +59,13 @@ def joue(nom, t):
 
 VRAI, FAUX = "b ? 6'd8 : 6'd31", "b ? 6'd9 : 6'd31"
 assert s.count(VRAI) == 1
-r1, r2 = joue('passage', s), joue('temoin', s.replace(VRAI, FAUX))
-print(r1, '| témoin :', r2)
-sys.exit(not (r1.startswith('OK') and r2.startswith('ECHEC')))
+s3 = s                                   # la banque 3 du modeleur (rapport 19) : + 3, - 3
+for a, b in (("16'h0009 : 16'h0007", "16'h000A : 16'h0007"), ('addi(3\'d5, 3\'d5, 6\'d2)', 'addi(3\'d5, 3\'d5, 6\'d3)'), ("6'h3E", "6'h3D")):
+    assert s3.count(a) == 1
+    s3 = s3.replace(a, b)
+faux = 0
+for pas, t in ((2, s), (3, s3)):
+    r1, r2 = joue('passage', t), joue('temoin', t.replace(VRAI, FAUX))
+    print('pas de %d :' % pas, r1, '| témoin :', r2)
+    faux += not (r1.startswith('OK') and r2.startswith('ECHEC'))
+sys.exit(faux)

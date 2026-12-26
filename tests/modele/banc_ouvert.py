@@ -71,7 +71,7 @@ def essai(nom, V, F):
     with open(p, 'w') as h:
         h.writelines('v %.1f %.1f %.1f\n' % s for s in V)
         h.writelines('f %s\n' % ' '.join(str(i + 1) for i in f) for f in F)
-    b = BA.Banc(R + '/build/carte_sd/IRCHYS.IMX', {'MODELE.IRX': B + '/MODELE.IRX', 'MODELE.BK2': B + '/MODELE.BK2', 'OUVERT.OBJ': p},
+    b = BA.Banc(R + '/build/carte_sd/IRCHYS.IMX', {'MODELE.IRX': B + '/MODELE.IRX', 'MODELE.BK2': B + '/MODELE.BK2', 'MODELE.BK3': B + '/MODELE.BK3', 'OUVERT.OBJ': p},
                 ['Modele=MODELE.IRX'], 'ouvert')
     b.demarrer()
     b.images(60)

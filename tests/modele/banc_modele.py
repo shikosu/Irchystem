@@ -159,7 +159,7 @@ def rvb(v):
 class Session:
     def __init__(self, nom, fichiers, terminal=False):
         os.makedirs(SORTIE, exist_ok=True)
-        chemins = {'MODELE.IRX': PROG, 'MODELE.BK2': PROG[:-3] + 'BK2'}
+        chemins = {'MODELE.IRX': PROG, 'MODELE.BK2': PROG[:-3] + 'BK2', 'MODELE.BK3': PROG[:-3] + 'BK3'}
         for n, t in fichiers.items():
             chemins[n] = '%s/%s_%s' % (SORTIE, nom, n)
             open(chemins[n], 'wb').write(t.encode('latin-1'))
@@ -296,11 +296,19 @@ class Session:
             self.attendre(self.liste_affichee, 60)
         return self.liste_affichee()
 
+    def sans_garder(self):
+        """« ... a changé. Enregistrer ? » (rapport 19 §6), si la question est posée : n."""
+        self.b.images(6)
+        if 'Enregistrer ?' in lire(self.zone(), 8, 446, 60):
+            self.car('n')
+            self.b.images(6)
+
     def ouvrir(self, nom):
         """Par la liste ; rend True quand le titre nomme l'objet."""
         self.liste()
         i = self.noms.index(nom)
         self.clic(8 + 208 * (i // 20) + 30, 32 + 20 * (i % 20) + 8)
+        self.sans_garder()
         self.garer()
         r = self.attendre(lambda: self.titre_est(nom), 250)
         self.b.images(10)

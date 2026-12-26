@@ -8,7 +8,6 @@ int tient(int s, int k, int c) {   /* s sommets, k faces et c coins de plus */
     if (m) dit(m);
     return !m;
 }
-int objet;                         /* un objet est ouvert, même vide */
 int vide;                          /* l'objet était vide */
 void commence(void) {
     int i;
@@ -91,9 +90,11 @@ void nouveau(void) {
     objet = 1;
     liste = refus = nsais = 0;
     strcpy(nom, "SANS NOM");
-    titre(f, "Modele - SANS NOM");
     vide = 1;
     finit();
+    enreg = pos;
+    perte = 0;
+    etat = -1;
 }
 
 /* ---- longueurs et directions ---- */

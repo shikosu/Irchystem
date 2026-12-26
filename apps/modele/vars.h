@@ -4,9 +4,10 @@
 enum { L = 640, H = 480, YB = 444, CX = 320, CY = 222, MAXE = 60, OPAQUE = 1, VERRE, FIL, P100 = 800, PMAX = 3200 };
 enum { MAJ = 0x22, PANMAX = 900 };
 enum { NSMAX = 256, NFMAX = 256, NCMAX = 1024, NTMAX = 256, NCF = 64, BORNE = 9999 };
-enum { CHOISI = 0xFA00, TIRER = 3, NIVEAUX = 38, ETAT = 2730 };
-enum { BOITE = 1, CYLINDRE, CHANFREIN, CONTOUR, EXTRUDE };
-enum { ZONE2 = 304 };              /* mots laissés aux variables propres à la banque 2 */
+enum { CHOISI = 0xFA00, TIRER = 3, NIVEAUX = 35, ETAT = 2730 };
+enum { BOITE = 1, CYLINDRE, CHANFREIN, CONTOUR, EXTRUDE, NOMMER, QUESTION };      /* mode ; à partir de NOMMER : garder.c */
+enum { FIN = 1, TOUCHER, OUVRIR };  /* ce qui attend la réponse à une question */
+enum { ZONE2 = 48, ZONE3 = 576 };  /* mots laissés aux variables propres aux banques 2 et 3 */
 
 /* l'objet (objet.c, lecture.c) */
 G int ns, nf, nc, nt, na, ferme;   /* sommets, faces, coins, triangles des faces concaves, arêtes, volume fermé */
@@ -26,6 +27,7 @@ G char erreur[44];                 /* vide : tout va bien. Une copie : le messag
 G int f, m[9];
 G int cap, site, dx, dy, p4, rendu, tourne;    /* la vue (rapport 14 §3) ; p4 : le rayon P en quarts de pixel */
 G int foc, tz;                     /* P / R = foc / tz */
+G int objet;                       /* un objet est ouvert, même vide */
 G int liste;                       /* la liste est affichée ; ses noms sont dans tampon */
 G int sale;                        /* il faut redessiner */
 G int ordre[256], prof[256], fond[256], ramp[192], ips;
@@ -43,6 +45,12 @@ G int pos, bas, haut, haut0;       /* annuler : l'état présent, le plus ancien
 G int abm[3], adec, arayon, ap, adx, ady, atz, afoc;   /* la vue au début du geste */
 
 /* créer (outils.c, contour.c) */
-G int mode;                        /* l'outil en cours : 0, BOITE, CYLINDRE, CHANFREIN, CONTOUR, EXTRUDE */
+G int mode;                        /* l'outil ou la question en cours ; 0 : rien */
 G int dir[3];                      /* extruder : la direction, longueur 16 384, repère de la vue (z vers le fond) */
 G int tmin, tmax;                  /* extruder : les valeurs permises */
+
+/* garder (garder.c) */
+G int enreg, enreg0;               /* l'état d'« annuler » qui est dans le fichier ; -1 : plus aucun */
+G int perte;                       /* le fichier ouvert contient ce que le modeleur ne garde pas */
+G int etat;                        /* ce que montre le titre : 1 l'étoile, 2 l'arrêt attend ; -1 : à refaire */
+G int quitte;                      /* la réponse est donnée : finir */

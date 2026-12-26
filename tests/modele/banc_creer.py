@@ -312,6 +312,7 @@ class Createur(Editeur):
     def neuf(self):
         self.vider()
         self.s.car('n')
+        self.s.sans_garder()
         self.s.attendre(lambda: self.s.titre_est('SANS NOM'), 60)
         self.poser([], [], set())
         self.fil()
@@ -1171,6 +1172,7 @@ def g_annuler():
     e.vider()
     avant = copie(e.verts, e.faces)
     e.s.car('n')
+    e.s.sans_garder()
     e.poser([], [], set())
     e.vue = e.vue_depart()
     e.etat('N')
@@ -1181,6 +1183,7 @@ def g_annuler():
     e.etat('Ctrl+Z après N (puis N sur vide) : l\'objet revient, nom SANS NOM')
     e.ouvrir('CUBE.OBJ')
     e.s.car('n')
+    e.s.sans_garder()
     e.poser([], [], set())
     e.vue = e.vue_depart()
     e.annuler()

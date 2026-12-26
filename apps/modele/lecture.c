@@ -22,6 +22,7 @@ int decimal(void) {                /* un nombre en mm, rendu en 1/10 de mm */
                 if (k) k = 2;
             } else {
                 if (car >= '5') n++;
+                if (car != '0') perte = 1;
                 k = 3;
             }
             suite();
@@ -29,7 +30,7 @@ int decimal(void) {                /* un nombre en mm, rendu en 1/10 de mm */
         else break;
     }
     if (k < 2) n = n * 10;
-    while (k == 3 && car >= '0' && car <= '9') suite();
+    while (k == 3 && car >= '0' && car <= '9') { if (car != '0') perte = 1; suite(); }
     if (!chiffres || !fin_mot()) refuse("nombre attendu");
     if (n > BORNE) refuse("au-del\xE0 de 999,9 mm");
     return neg ? -n : n;
@@ -40,6 +41,7 @@ int numero(void) {                 /* un coin de face : a, a/t, a/t/n ou a//n ; 
     if (neg) suite();
     if (car < '0' || car > '9') { refuse("nombre attendu"); return 0; }
     for (n = 0; car >= '0' && car <= '9'; suite()) if (n < 1000) n = n * 10 + car - '0';
+    if (car == '/') perte = 1;
     if (car == '/') while (!fin_mot()) suite();
     if (!fin_mot()) { refuse("nombre attendu"); return 0; }
     n = neg ? ns - n : n - 1;
@@ -58,6 +60,7 @@ int couleur(void) {
     int i;
     lit_mot('.');
     for (i = 0; i < 6; i++) if (!strcmp(mot, couleurs[i])) return i;
+    perte = 1;
     return 1;
 }
 
@@ -78,7 +81,7 @@ int face_lue(void) {               /* les coins d'une ligne « f » */
 }
 int lit_objet(char *nom) {         /* 1 : ouvert ; 0 : refusé, erreur est écrite (nolig 0 : elle vaut pour tout le fichier) */
     int r, i, c;
-    ns = nf = nc = nt = na = nolig = 0;
+    ns = nf = nc = nt = na = nolig = perte = 0;
     c = 0;
     erreur[0] = 0;
     plire = flire = 0;
@@ -97,8 +100,9 @@ int lit_objet(char *nom) {         /* 1 : ouvert ; 0 : refusé, erreur est écri
         } else if (!strcmp(mot, "f")) {
             if (face_lue()) { FC[nf] = c; FD[nf + 1] = nc; FT[nf] = -1; prepare(nf); nf++; }
         } else if (!strcmp(mot, "usemtl")) c = couleur();
+        else if (mot[0] && mot[0] != '#') perte = 1;
         if (erreur[0]) { nf = 0; return 0; }
-        while (car >= 0 && car != 10) suite();
+        for (i = !strcmp(mot, "v"); car >= 0 && car != 10; suite()) if (i && car > ' ') perte = 1;
         if (car < 0) break;
     }
     if (apific(7, tlire, 1, TLIRE) || nbfic) refuse("la carte ne se lit pas");   /* lire() rend -1 aussi pour une erreur */

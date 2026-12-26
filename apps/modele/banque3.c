@@ -1,0 +1,16 @@
+/* banque3.c : la troisième banque de code du modeleur (rapport 19) : les fichiers. Lire un objet, la liste, le départ, enregistrer.
+   Ses variables propres (celles de libc aussi) sont dans zone3 de la banque 1 ; aucune n'a de valeur de départ : const, ou rien. */
+#include "irx.h"
+#include "arret.h"
+#include "im1.h"
+#define G extern
+#include "vars.h"
+#include "appels.h"
+#include "commun.c"
+#include "calcul.c"
+#include "lecture.c"
+void ouvre(void);                  /* liste.c */
+#include "garder.c"
+#include "liste.c"
+asm(".include \"adresses.s\"");   /* fait par relie.py */
+int main(void) { return 0; }       /* cc en veut un ; jamais appelé */

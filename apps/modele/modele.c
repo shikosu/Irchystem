@@ -1,20 +1,20 @@
-/* modele.c : le modeleur, étapes 1 « Voir » (rapport 14) et 2 « Choisir et déplacer » (rapport 15). N'écrit aucun fichier.
+/* modele.c : le modeleur, étapes 1 « Voir » (rapport 14) et 2 « Choisir et déplacer » (rapport 15). Étapes 3 « Créer » (rapport 17), 4 « Garder » (rapport 19).
 
    Bouton droit : tourner     milieu, ou Maj + droit : déplacer     molette, + - : zoom     Espace : rotation seule
    1 opaque, 2 transparent, 3 fil de fer     D : vue de départ     O : la liste des objets
 
-   Gauche : choisir, ou tirer une flèche     A : tout     G : grille     Ctrl+Z, Ctrl+Y     Échap
+   Gauche : choisir, ou tirer une flèche     A : tout     G : grille     Ctrl+Z, Ctrl+Y     Ctrl+S     Échap
 
-   Deux banques de code (rapport 16). Ici, la banque 1, ce qui tourne à chaque image : edition.c (la sélection, les flèches, annuler),
-   objet.c (normales, triangles), calcul.c (l'arithmétique sur 32 bits). Dans la banque 2 (banque2.c), ce qui tourne une fois par action :
-   lecture.c et liste.c. Les variables : vars.h.
+   Trois banques de code (rapports 16 et 19). Ici, la banque 1, ce qui tourne à chaque image : edition.c (la sélection, les flèches, annuler),
+   objet.c (normales, triangles), calcul.c (l'arithmétique sur 32 bits). Dans les autres, ce qui tourne une fois par action :
+   banque2.c, les outils ; banque3.c, les fichiers. Les variables : vars.h.
    La carte graphique fait la rotation et la projection ; le tri des faces (peintre) se fait ici. */
 #include "irx.h"
 #include "im1.h"
 #include "banques.h"
 #define G
 #include "vars.h"
-int zone2[ZONE2];                  /* les variables propres à la banque 2 : elle seule s'en sert (banque1.s la cite) */
+int zone2[ZONE2], zone3[ZONE3];    /* les variables propres aux banques 2 et 3 : elles seules s'en servent (banque1.s les cite) */
 #include "appels.h"
 #include "commun.c"
 #include "calcul.c"
@@ -152,7 +152,7 @@ void infos(void) {
     char *d;
     if (nsel) { infos_choix(); return; }
     d = cat(lig, nom);
-    if (pos) d = cat(d, " *");
+    if (pos != enreg) d = cat(d, " *");
     d = nombre(cat(d, "   "), ns);
     d = nombre(cat(d, " sommets  "), na);
     d = nombre(cat(d, " ar\xEAtes  "), nf);
@@ -166,12 +166,13 @@ void dessine(void) {
     if (!liste) {
         scene();
         if (nsel) marques();
-        if (mode) dessine_outil();
+        if (mode >= NOMMER) dessine_garde();
+        else if (mode) dessine_outil();
         else {
             infos();
             bandeau(lig, refus ? erreur : nsel ?
                     "fl\xE8ches, ou clic et valeur  E extruder  K chanfrein  X supprimer  G  A  \xC9chap" :
-                    "N nouveau  B bo\xEEte  C cylindre  P contour  O ouvrir  D  1 2 3  Espace");
+                    "N nouveau  B bo\xEEte  C cylindre  P contour  O ouvrir  Ctrl+S  D  1 2 3  Espace");
         }
     } else {
         dessine_liste();
@@ -184,7 +185,7 @@ void touche(int t) {
     int r;
     if (liste) { touche_liste(t); return; }
     r = t == '1' || t == '&' ? OPAQUE : t == '2' || t == 0xE9 ? VERRE : t == '3' || t == '"' ? FIL : 0;    /* AZERTY : avec ou sans Maj */
-    if (ouvre_outil(t)) return;
+    if (touche_outil_ou_question(t)) return;
     if (r) { rendu = r; redessine(); }
     else if (t == '+' || t == '=') zoom(1);
     else if (t == '-') zoom(-1);
@@ -198,16 +199,19 @@ void touche(int t) {
 }
 
 extern int _ldata[];               /* __ldata : la fin de mon code et de mes constantes */
-int banque2(void) {                /* MODELE.BK2 -> banque(0) ; 0 : bon, 1 : absent, 2 : fabriqué pour un autre MODELE.IRX (rapport 16 §2) */
+int charge(int no) {               /* MODELE.BK<no> -> banque(no - 2) ; 0 : bon, 1 : absent, 2 : fabriqué pour un autre MODELE.IRX (rapport 16 §2) */
     int k, n, *p;
-    if (fichier_op(1, "MODELE.BK2", 0) && fichier_op(1, "/MODELE.BK2", 0)) return 1;
+    strcpy(nom, "/MODELE.BK");
+    nom[10] = '0' + no;
+    nom[11] = 0;
+    if (fichier_op(1, nom + 1, 0) && fichier_op(1, nom, 0)) return 1;
     if (apific(7, &n, 0, 1) || !nbfic) return 1;
     for (k = 0; !apific(7, tampon, 0, 1024) && nbfic; k += n) {
         n = nbfic;
         if (n > 8192 - k) return 2;
-        ecrire_banque(banque(0), k, tampon, n);
+        ecrire_banque(banque(no - 2), k, tampon, n);
     }
-    lire_banque(banque(0), 0, &n, 1);              /* son premier mot : la somme des miens */
+    lire_banque(banque(no - 2), 0, &n, 1);         /* son premier mot : la somme des miens */
     for (p = (int *)0xC000; p != _ldata; p++) n -= *p;
     return k && !n ? 0 : 2;
 }
@@ -226,10 +230,12 @@ int main(void) {
     if (version() < 0x0C01) { puts("MODELE : noyau 0x0C01 attendu"); return 1; }
     f = fenetre("Modele", L, H);
     if (f < 0) return 1;
-    if ((carte() & 1) == 0 || (i = banque2())) {
+    i = (carte() & 1) == 0 ? 3 : charge(2);
+    if (!i) i = charge(3);
+    if (i) {
         effacer(f, BLANC);
-        texte(f, 8, 8, (carte() & 1) == 0 ? "La carte graphique ne conna\xEEt pas LINE_V." : i == 1 ? "MODELE.BK2 introuvable." :
-              "MODELE.BK2 ne va pas avec ce MODELE.IRX : copier les deux.", NOIR, TRANSPARENT);
+        cat(cat(lig, nom + 1), i == 1 ? " introuvable." : " ne va pas avec ce MODELE.IRX : copier les trois.");
+        texte(f, 8, 8, i == 3 ? "La carte graphique ne conna\xEEt pas LINE_V." : lig, NOIR, TRANSPARENT);
         montrer(f);
         while (evenement(f, &e) != FERMER) ;
         return 2;
@@ -240,10 +246,19 @@ int main(void) {
     depart();
     couleurs_vues();
     debut();
-    mode = 0;
+    mode = quitte = 0;
+    etat = -1;
     geste = bouton = bx = by = a0 = b0 = n = 0;
     t = ms();
-    while (evenement(f, &e) != FERMER) {
+    while (!quitte) {
+        i = pos == enreg ? 0 : nc ? 3 : 1;
+        if (i != etat) { etat = i; montre_etat(); }            /* avant de rendre la main : l'arrêt doit le savoir */
+        if (evenement(f, &e) == FERMER) {
+            if (geste == TIRER || mode && mode < NOMMER) touche_edition(T_ECHAP, 0);
+            mode = 0;
+            if (libre(FIN)) break;
+            continue;
+        }
         if (e.type == TOUCHE) { if (liste || !touche_edition(e.touche, e.mods)) touche(e.touche); }
         else if (e.type == MOLETTE) { if (!liste && geste != TIRER) zoom(e.touche); }
         else if (e.type == APPUI) {
