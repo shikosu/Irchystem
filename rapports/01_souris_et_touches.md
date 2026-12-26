@@ -1,7 +1,7 @@
 # Irchystem — Rapport 01 : souris et état des touches (carte E/S)
 
 > Contrat de l'étape 1. Le Verilog, les bancs, l'émulateur et la démo le suivent tous ; en cas de doute, c'est ce texte qui fait foi.
-> Statut : **v1.1 — 21/12/2026** (appuis de [6:4] et cas limites précisés). Code dans la branche `irchystem` d'IM-1 (`~/Documents/IM-1-irchystem`).
+> Statut : **v1.2 — 26/12/2026** (molette : `SOU_Z` et `SOU_RAP`, pas encore essayée sur la carte ; v1.1 du 21/12 : appuis de [6:4] et cas limites précisés). Code dans la branche `irchystem` d'IM-1 (`~/Documents/IM-1-irchystem`).
 
 ---
 
@@ -14,7 +14,8 @@ Nouveaux registres, tous en **lecture seule**, sur la carte E/S. Le groupe `0xF0
 | `0xF003` | `SOU_ETAT` | [2:0] boutons enfoncés **maintenant** (0 gauche, 1 droit, 2 milieu) ; [6:4] **appuis** (passage relâché → enfoncé) arrivés depuis la dernière lecture de `SOU_ETAT` (même ordre ; la lecture les remet à 0) ; [8] souris prête ; les autres bits à 0 |
 | `0xF004` | `SOU_X` | compteur 16 bits qui **ajoute** chaque déplacement horizontal, vers la droite = + ; il déborde (modulo 65 536) et n'est jamais remis à 0 par une lecture |
 | `0xF005` | `SOU_Y` | pareil, vers le **bas** = + |
-| `0xF006`, `0xF007` | réservés | lisent 0 (molette plus tard) |
+| `0xF006` | `SOU_Z` | molette : compteur 16 bits qui **ajoute** l'octet 3 (signé) de chaque rapport de la souris, un cran vers l'avant (loin de soi) = +1 ; il déborde comme `SOU_X` |
+| `0xF007` | `SOU_RAP` | dernier rapport de la souris, pour le diagnostic : [3:0] sa longueur en octets (0 : aucun rapport), [15:8] son octet 3 tel quel (0 s'il manque) ; les autres bits à 0 |
 | `0xF008`–`0xF00F` | `TOUCHES` | carte de 128 bits : la touche de code HID *c* (0 à 0x7F) est enfoncée si le bit `c & 15` du mot `0xF008 + (c >> 4)` vaut 1 |
 
 **Modificateurs** : le mot `0xF00F` (codes 0x70 à 0x7F, absents des claviers courants) donne dans ses bits [7:0] l'octet des modificateurs du rapport USB : Ctrl g., Maj g., Alt g., Cmd g., Ctrl d., Maj d., AltGr, Cmd d. Les codes HID 0x70 à 0x7F du clavier sont donc ignorés dans cette carte ; ses bits [15:8] valent 0. Les codes 0 à 3 (« pas de touche » et codes d'erreur) ne mettent jamais de bit à 1.
@@ -23,7 +24,7 @@ Nouveaux registres, tous en **lecture seule**, sur la carte E/S. Le groupe `0xF0
 
 **Précisions sur [6:4]** : un bouton tenu ne compte qu'un appui. Bouton gauche tenu, deux lectures de suite : `0x0111`, puis `0x0101`, même si la souris bouge entre les deux. Un appui qui arrive au même cycle que la lecture n'est pas perdu. Au débranchement, ces bits sont effacés : un vieux clic ne revient pas au rebranchement.
 
-Sans souris prête : `SOU_ETAT` = 0 ; `SOU_X` et `SOU_Y` gardent leur valeur. Sans clavier prêt : `TOUCHES` = 0. Au reset du bus : tout à 0. Sans carte E/S : tout lit 0 (`REMOTE_SAFE`).
+Sans souris prête : `SOU_ETAT` et `SOU_RAP` = 0 ; `SOU_X`, `SOU_Y` et `SOU_Z` gardent leur valeur. Sans clavier prêt : `TOUCHES` = 0. Au reset du bus : tout à 0. Sans carte E/S : tout lit 0 (`REMOTE_SAFE`).
 
 `USB_PORTS` (`0xF080`) : dans l'octet de chaque port, nouveau bit **[5] = souris**. Une souris prête se lit type 3, prêt, souris : `0x3D` en low-speed, `0x3F` en full-speed. Pendant sa configuration (quelques ms) : `0x2D` ou `0x2F`. Un appareil non géré, 2e souris comprise, garde [5] = 0 et [4] = 0 (`0x0D`, `0x0F`).
 
@@ -35,7 +36,7 @@ Sans souris prête : `SOU_ETAT` = 0 ; `SOU_X` et `SOU_Y` gardent leur valeur. Sa
 - **Une seule souris** pour les deux ports ; la 2e est « non gérée », comme pour les claviers. Clavier et souris marchent ensemble, dans les deux ordres.
 - **Endpoint** : lu dans le descripteur de configuration (premier endpoint *interrupt* d'entrée), pas supposé égal à 1. ⚠️ La configuration d'une souris fait 34 octets (9 + 9 + 9 + 7) et le tampon `dbuf` 32.
 - **Suite** : `SET_CONFIGURATION`, `SET_PROTOCOL(boot)`, `SET_IDLE(0)`, puis scrutation toutes les `POLL_MS`. Pour une souris, un `STALL` à `SET_PROTOCOL` ou à `SET_IDLE` est toléré.
-- **Rapport** : octet 0 = boutons, octet 1 = dx, octet 2 = dy (signés, 8 bits). Les octets suivants sont ignorés. Un rapport de moins de 3 octets est ignoré.
+- **Rapport** : octet 0 = boutons, octet 1 = dx, octet 2 = dy (signés, 8 bits). Octet 3, s'il existe : la molette (signé) ; les suivants sont ignorés. Un rapport de moins de 3 octets est ignoré. ⚠️ En protocole *boot*, la norme HID n'impose que 3 octets : une souris a le droit de ne pas envoyer sa molette. `SOU_RAP` le montre (longueur 3).
 - Bascules DATA0/DATA1, doublons, erreurs et débranchement : mêmes règles que le clavier. Un doublon ne doit pas compter deux fois.
 
 ⚠️ **Pièges connus**
@@ -52,7 +53,7 @@ Mêmes registres. Deux méthodes de `IM1` pour les piloter :
 
 | Méthode | Effet |
 |---|---|
-| `souris(dx, dy, boutons)` | un rapport USB : ajoute dx et dy (−128 à 127), fixe les boutons ; la première rend la souris « prête » |
+| `souris(dx, dy, boutons, dz=None)` | un rapport USB de 3 octets, ou de 4 si `dz` est donné : ajoute dx, dy et dz (−128 à 127), fixe les boutons ; la première rend la souris « prête » |
 | `touche(code, enfoncee)` | code HID 4 à 0x6F, ou 0xE0 à 0xE7 pour un modificateur ; met à jour `TOUCHES` **et** ajoute l'événement `KBD_DATA` quand une touche normale s'enfonce, comme le matériel |
 
 ---
