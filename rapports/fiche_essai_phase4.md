@@ -12,7 +12,7 @@ cd ~/Documents/Irchystem
 
 **À ne pas oublier** : cette fiche écrit sur la microSD. La §0 en fait une **image complète** avant tout : si quelque chose tourne mal, on remet la carte comme elle était.
 
-> **Partie A (§2 à §4) passée le 26/12/2026** (Téo : « tout marche ») ; `cc suivre.c` dans `/EX` : 4,49 s. **Partie B (§5 et §6) passée le même jour** sur une carte de 7,9 Go à clusters de 4 Ko, remplie jusqu'à 0 cluster libre : fichiers intacts octet pour octet, aucun cluster perdu (`verifie` : « TOUT EST BON »). Temps d'attente non relevés.
+> **Partie A (§2 à §4) passée le 26/12/2026** (Téo : « tout marche ») ; `cc suivre.c` dans `/EX` : 4,49 s. **Partie B (§5 et §6) passée le même jour** sur une carte de 7,9 Go à clusters de 4 Ko, remplie jusqu'à 0 cluster libre : fichiers intacts octet pour octet, aucun cluster perdu (`verifie` : « TOUT EST BON »). Écran figé un peu moins d'une minute au plus (relevé de Téo).
 
 ## 0. D'abord : une image complète de la microSD (avant de copier quoi que ce soit)
 
