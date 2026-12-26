@@ -414,7 +414,7 @@ def S63_terminal_saisie(noyau):
     e.banc.touche(HID_GAUCHE)
     e.banc.touche(0x4F)
     lignes2, cur2, anom, ident = lire_terminal(e)
-    e.ok('§3 v0.2 : les flèches ← et → ne font rien (la ligne et le curseur restent comme avant)', (lignes2[0], cur2) == (lignes[0], cur), '%s %s puis %s %s' % (lignes[0], cur, lignes2[0], cur2))
+    e.ok('§3 : ← puis → : la ligne et le curseur sont comme avant', (lignes2[0], cur2) == (lignes[0], cur), '%s %s puis %s %s' % (lignes[0], cur, lignes2[0], cur2))
     for _ in range(3):
         e.banc.touche(HID_RETOUR)
     lignes, cur, anom, ident = lire_terminal(e)

@@ -547,7 +547,7 @@ int lance_prog(void) {
 
 void fin_prog(int code) {
     prog = -1;
-    envoi = ncmd = 0;
+    ap = envoi = ncmd = 0;
     curseur(0);
     ligne_finie();
     fini(code);
@@ -570,6 +570,7 @@ void suivi(void) {
         n = lire_enfant(prog, b, 64);
         if (n <= 0) break;
         b[n] = 0;
+        ap = 0;                    /* il écrit à la suite : le curseur retourne au bout */
         ecrit(b);
     }
     if (envoi) {                   /* la ligne tapée (avec son \n) vers l'entrée du programme ; le reste attend le tour suivant */
@@ -595,14 +596,16 @@ void touche_prog(struct evt *e) {      /* une touche pendant qu'un programme est
     if (envoi) return;
     if (t == T_ENTREE) {
         curseur(0);
+        ap = 0;
         cmd[ncmd++] = '\n';
         a_la_ligne();
         envoi = 1;
         dep = 0;
         curseur(1);
     } else if (t == T_ARRIERE) {
-        if (ncmd && col) recule();
-    } else if ((e->mods & 17) && (t | 32) == 'd') vers_enfant(prog, cmd, -1);
+        if (avant()) recule();
+    } else if (fleche(t)) ;
+    else if ((e->mods & 17) && (t | 32) == 'd') vers_enfant(prog, cmd, -1);
     else if (t >= 32 && t < 256 && t != 127 && ncmd < MAXC && col < NC - 1) tape(t);
 }
 

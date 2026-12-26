@@ -41,6 +41,8 @@ int lig, col;                      /* où l'on écrit */
 char cmd[MAXC + 1];                /* la commande tapée */
 int ncmd, maxcmd;                  /* maxcmd : 72 moins la longueur de l'invite, 60 au plus */
 char hist[NHIST][MAXC + 1];        /* les commandes d'avant, la plus récente en 0 */
+int ap;                            /* caractères de cmd après le curseur (flèches gauche et droite) ; 0 : il est au bout */
+int rep, rep_t;                    /* la flèche tenue (0 : aucune), et l'heure (ms) de son prochain pas */
 int nhist, hpos;                   /* hpos : 0 = la ligne en cours, k = hist[k - 1] */
 char sortie[NSORTIE];              /* ce que écrit un outil (cc, as) : 1 600 caractères au plus */
 int nsortie, coupe;                /* la sortie d'une commande redirigée en mémoire (§3.4) : dans la 1re banque en plus, 8 000 caractères ; */
@@ -76,7 +78,14 @@ void anneau(char *p, int r, int range) {       /* range la ligne p à la place r
     bk = b;
 }
 
-void curseur(int oui) { if (!vue) rect(f, X0 + 8 * col, 2 + 16 * lig, 8, 15, oui ? NOIR : BLANC); }
+void curseur(int oui) {            /* au bout de la ligne : un pavé noir ; sur un caractère : ce caractère en blanc sur noir */
+    char b[2];
+    if (vue) return;
+    if (ap) {
+        b[0] = ici[col - ap]; b[1] = 0;
+        texte(f, X0 + 8 * (col - ap), 2 + 16 * lig, b, oui ? BLANC : NOIR, oui ? NOIR : BLANC);
+    } else rect(f, X0 + 8 * col, 2 + 16 * lig, 8, 15, oui ? NOIR : BLANC);
+}
 
 /* Redessine les 21 lignes, remontées de v lignes ; v = 0 : l'écran tel qu'il était. */
 void voir(int v) {
@@ -250,7 +259,7 @@ int option(char **a, int n, char *permises, int *dr) {
     return i;
 }
 
-void maj_images(void) { images(f, prog >= 0 || script_on); }
+void maj_images(void) { images(f, prog >= 0 || script_on || rep); }
 
 /* ---- la ligne en cours ---- */
 void invite(void) {                /* à la racine : irchystem> ; ailleurs : le dossier courant, irchystem /A/B> (choix T3) */
@@ -276,6 +285,7 @@ void invite(void) {                /* à la racine : irchystem> ; ailleurs : le 
 
 void montre_cmd(char *s) {         /* remplace ce qui est tapé par s */
     curseur(0);
+    ap = 0;
     col -= ncmd;
     rect(f, X0 + 8 * col, 2 + 16 * lig, 8 * (ncmd + 1), 16, BLANC);
     strcpy(cmd, s);
@@ -284,21 +294,54 @@ void montre_cmd(char *s) {         /* remplace ce qui est tapé par s */
     curseur(1);
 }
 
-void tape(int t) {                 /* un caractère de plus dans la ligne */
-    char b[2];
+void tape(int t) {                 /* un caractère de plus, là où est le curseur : la suite de la ligne avance */
+    int i;
     curseur(0);
-    cmd[ncmd++] = t;
-    b[0] = t; b[1] = 0;
-    ecran_ecrit(b);
+    for (i = ncmd; i > ncmd - ap; i--) cmd[i] = cmd[i - 1];
+    cmd[i] = t;
+    cmd[++ncmd] = 0;
+    col -= ap;
+    ecran_ecrit(cmd + i);
     curseur(1);
 }
 
-void recule(void) {                /* Retour arrière */
+void recule(void) {                /* Retour arrière : enlève le caractère avant le curseur, la suite recule ; il en faut un (ncmd > ap) */
+    int i;
     curseur(0);
     ncmd--;
-    col--;
+    for (i = ncmd - ap; i < ncmd; i++) cmd[i] = cmd[i + 1];
+    cmd[ncmd] = 0;
+    col -= ap + 1;
+    ecran_ecrit(cmd + ncmd - ap);
     rect(f, X0 + 8 * col, 2 + 16 * lig, 8, 16, BLANC);
     curseur(1);
+}
+
+/* Le caractère avant le curseur est-il à moi ? Non au début de ce qui est tapé ; ni, si un programme a écrit au milieu de la saisie,
+   là où l'écran n'est plus la ligne tapée. ← et Retour arrière s'arrêtent là. */
+int avant(void) { return ap < ncmd && ap < col && ici[col - ap - 1] == cmd[ncmd - ap - 1]; }
+
+/* Flèches gauche et droite : 1 si t en est une. */
+int fleche(int t) {
+    int d;
+    if (t == T_GAUCHE) d = avant();
+    else if (t == T_DROITE) d = ap ? -1 : 0;
+    else return 0;
+    curseur(0);
+    ap += d;
+    curseur(1);
+    rep = t;
+    rep_t = ms() + 400;
+    maj_images();
+    return 1;
+}
+
+/* À chaque IMAGE : une flèche tenue se répète, après 400 ms, tous les 40 ms ; relâchée (ou une autre touche tapée) : c'est fini. */
+void repete(void) {
+    if (!rep || script_on && prog < 0 || !tenue(rep)) { rep = 0; maj_images(); return; }
+    if (ms() - rep_t < 0) return;
+    fleche(rep);
+    rep_t = ms() + 40;
 }
 
 #include "term/fichiers.c"
@@ -310,6 +353,7 @@ void recule(void) {                /* Retour arrière */
 void entree(void) {
     int i;
     curseur(0);
+    ap = 0;
     cmd[ncmd] = 0;
     a_la_ligne();
     if (ncmd) {
@@ -325,14 +369,14 @@ void entree(void) {
 void touche(int t) {
     if (t == T_ENTREE) entree();
     else if (t == T_TAB) tabulation();
-    else if (t == T_ARRIERE) { if (ncmd) recule(); }
+    else if (t == T_ARRIERE) { if (avant()) recule(); }
     else if (t == T_HAUT) {
         if (hpos < nhist) hpos++;
         if (hpos) montre_cmd(hist[hpos - 1]);
     } else if (t == T_BAS) {
         if (hpos > 0) hpos--;
         montre_cmd(hpos ? hist[hpos - 1] : "");
-    } else if (t >= 32 && t < 256 && t != 127 && ncmd < maxcmd) tape(t);
+    } else if (!fleche(t) && t >= 32 && t < 256 && t != 127 && ncmd < maxcmd) tape(t);
 }
 
 int main(void) {
@@ -346,11 +390,13 @@ int main(void) {
     montrer(f);
     while (evenement(f, &e) != FERMER) {
         if (e.type == TOUCHE) {
+            rep = 0;
             if (e.touche == T_PGHAUT) voir(vue + NL - 1);
             else if (e.touche == T_PGBAS) voir(vue - NL + 1);
             else if (voir(0), prog >= 0) touche_prog(&e);
             else if (!script_on) touche(e.touche);
         } else if (e.type == IMAGE) {
+            repete();
             if (prog >= 0) suivi();
             else if (script_on) pas_script();
         }

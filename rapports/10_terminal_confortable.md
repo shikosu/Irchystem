@@ -1,6 +1,6 @@
 # Rapport 10 : le Terminal confortable, et de la place dans le noyau
 
-> Statut : **v1.1 — 23/12/2026 (1.1 : `cp` et `mv` demandent avant de remplacer), fait dans l'émulateur, essayé sur la carte le 26/12 : tout est bon.** Résultats : [fiche_essai_terminal.md](fiche_essai_terminal.md) §6. Choix N1 à N9 validés par Téo le 26/12 (§5).
+> Statut : **v1.2 — 26/12/2026.** 1.0 et 1.1 (`cp` et `mv` demandent avant de remplacer) : essayées sur la carte le 26/12, tout est bon ([fiche_essai_terminal.md](fiche_essai_terminal.md) §6). **1.2 (flèches ← et →, §2 bis) : faite dans l'émulateur, à essayer sur la carte** (fiche §3 bis). Choix N1 à N9 validés par Téo le 26/12 (§5).
 
 ## 0. Ce que Téo a décidé le 23/12
 
@@ -43,6 +43,16 @@ Le dernier mot tapé est complété :
 - Tab ajoute ce que toutes les réponses ont en commun. S'il n'y a qu'une réponse, il ajoute aussi une espace, ou `/` après un dossier.
 - S'il n'y a rien à ajouter et plusieurs réponses, elles s'affichent et la ligne revient dessous.
 - Le nom est ajouté en minuscules, sauf si une majuscule est déjà tapée dans le mot.
+- Si le curseur est au milieu de la ligne, Tab complète le mot qui est juste avant lui.
+
+## 2 bis. Flèches gauche et droite (1.2, demandées par Téo le 26/12)
+
+- ← et → déplacent le curseur dans la ligne tapée. Sur un caractère, le curseur est ce caractère en blanc sur noir.
+- Ce que l'on tape s'insère à cet endroit ; Retour arrière efface le caractère d'avant ; Entrée envoie toute la ligne.
+- Une flèche **tenue** se répète : un pas tout de suite, puis, après 400 ms, un tous les 40 ms environ, jusqu'au relâchement ou à une autre touche.
+- Cela marche aussi dans la ligne d'entrée d'un programme. S'il écrit pendant la saisie, le curseur retourne au bout, et ← comme Retour arrière s'arrêtent à son texte (avant, Retour arrière l'effaçait à l'écran). Ce que l'on avait tapé avant ce texte ne se corrige plus, mais part bien avec Entrée. Limite : la comparaison se fait caractère par caractère ; si le texte du programme finit comme la ligne tapée, ← peut y entrer.
+
+**Comment.** `ap` est le nombre de caractères après le curseur ; `col` reste la fin de la ligne, donc le texte passé et le défilement ne changent pas. Le noyau n'envoie qu'un événement par appui (rapport 05) : pour la répétition, le Terminal demande des `IMAGE` tant que la flèche est tenue, et la regarde avec `tenue()`. Le noyau ne change pas ; les autres touches et les autres programmes ne se répètent pas.
 
 ## 3. Les jokers
 
@@ -73,7 +83,7 @@ Le dernier mot tapé est complété :
 | Pile du noyau | 277 mots | 2 285 mots |
 | Jamais touchés après une session avec Médias (`mem`) | 146 | 2 154 |
 
-**Terminal.** 7 528 mots de code sur 8 192 (6 941 avant), 6 753 de variables. Sur les 1 439 mots de pile, 811 n'ont jamais été touchés pendant l'essai. L'ancien seuil d'alerte était de 7 200 mots : il est dépassé, et il reste 664 mots. Pour tenir, `rm` est devenu `/BIN/RM.IRX`, et la liste courte d'`aide` est passée dans `/BIN/AIDE.IRX`.
+**Terminal.** En 1.2 : 7 856 mots de code sur 8 192, il en reste 336. En 1.0 : 7 528 mots (6 941 avant), 6 753 de variables. Sur les 1 439 mots de pile, 811 n'ont jamais été touchés pendant l'essai. L'ancien seuil d'alerte était de 7 200 mots : il est dépassé, et il reste 664 mots. Pour tenir, `rm` est devenu `/BIN/RM.IRX`, et la liste courte d'`aide` est passée dans `/BIN/AIDE.IRX`.
 
 **Vitesse** (émulateur) : `cat` de 500 lignes prend 87 images, comme avant.
 
@@ -115,9 +125,13 @@ Contrôles négatifs : une version sabotée doit faire échouer son banc.
 | `rm` ne recule pas dans la liste après un effacement | **S98 passe quand même** : `lister()` garde un curseur. Le recul sert quand un autre programme lui fait perdre ce curseur ; aucun banc ne le montre |
 | `cp *.C .` compte les fichiers copiés sur eux-mêmes | S98c échoue |
 | un dossier du même nom est compté comme un fichier à remplacer | S98c échoue |
+| une autre touche n'arrête pas la flèche tenue | S99 échoue |
+| Tab ne tient pas compte du curseur | S99 et S99c échouent |
+| ← ne compare plus l'écran à la ligne tapée | S99b échoue |
 
 **Régression du 23/12**, sur les quatre cartes émulées (9, 10, v2, v2 avec `LINE_V`) : 41 suites, toutes passent. S95 à S98 : 116/116 sur chaque carte.
 
 - Au premier passage, `tests/apps` échouait sur les quatre cartes (5 vérifications) : la carte SD de ce banc n'avait ni `rm` ni `aide`, devenus des programmes. Le banc les y met maintenant, et passe (210/210). Les vérifications n'ont pas changé.
 - Le noyau allégé a aussi été essayé seul, avec l'ancien Terminal : `noyau`, `os`, `apps` et S90 à S94 passent sur les quatre cartes.
 - Version 1.1 (`cp` et `mv` demandent) : seuls `CP.IRX`, `MV.IRX`, `RM.IRX` et `AIDE.TXT` changent ; le noyau et le Terminal sont les mêmes, octet pour octet. Les suites qui s'en servent ont été refaites sur les quatre cartes : S82 à S86, S88, `tests/apps` (210/210), S95 à S98 (145/145).
+- Version 1.2 (flèches) : seuls `TERMINAL.IRX` et `AIDE.TXT` changent. Suites refaites sur les quatre cartes : `tests/os`, `tests/apps`, S82 à S88, S90 à S94, S95 à S99 (226/226). S99 : flèches, insertion, touche tenue ; S99b : un programme écrit pendant la saisie ; S99c : Tab et la marge. Le défaut de S99c ne se voyait pas à l'écran : la case lue par erreur valait 0, le banc doit y mettre une lettre.

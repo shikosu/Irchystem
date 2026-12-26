@@ -37,6 +37,12 @@ La police du noyau a changé de place en mémoire : c'est ici qu'un défaut se v
 2. `hexd` puis Tab. **Attendu** : `hexdump `
 3. `c` puis Tab. **Attendu** : la liste des commandes en c, puis ta ligne.
 
+## 3 bis. Flèches gauche et droite (ajoutées le 26/12)
+
+1. Tape `eco bonjour`, sans Entrée. Appuie sur ← : le curseur recule d'une lettre à chaque appui.
+2. Reste appuyé sur ← : après un court instant, il recule tout seul et s'arrête à `irchystem>`. Reste appuyé sur → : il revient au bout.
+3. Place le curseur sur le `o` de `eco`, tape `h`, puis Entrée, sans revenir au bout. **Attendu** : `bonjour`.
+
 ## 4. Les jokers, `rm` et `cp`
 
 Dans un dossier neuf, pour ne rien risquer :

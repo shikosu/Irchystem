@@ -47,7 +47,7 @@ Pendant ce temps, l'écran garde la dernière image et la souris ne bouge pas. L
 - **Zone utile** de 600 × 340, dessinée comme `terminal()` de `bureau.py` : fond `BLANC`, marge grise de 10 px avec un trait noir, texte noir 8 × 16 à partir de x = 15.
 - Invite `irchystem> `. Curseur : un pavé noir de 8 × 15. **21 lignes** de 73 colonnes (y = 2 + 16 × ligne). Quand l'écran est plein, le texte remonte d'une ligne (`copie()` de la partie à droite de la marge, puis la dernière ligne effacée) ; la marge ne bouge pas. Une ligne écrite de plus de 73 colonnes continue sur la suivante.
 - **Édition** :
-  - caractères Latin-1, **60 au plus** par commande (les autres sont ignorés) ; Retour arrière (8) efface ; Entrée valide ; les flèches ← et → ne font rien en v1 ;
+  - caractères Latin-1, **60 au plus** par commande (les autres sont ignorés) ; Retour arrière (8) efface ; Entrée valide ; les flèches ← et → ne font rien en v1 (depuis le 26/12, elles déplacent le curseur : rapport 10 §2 bis) ;
   - ↑ et ↓ rappellent les 8 commandes d'avant ; ↑ s'arrête sur la plus ancienne, ↓ après la plus récente donne une ligne vide ;
   - `efface` vide la zone et remet l'invite en ligne 0.
 - Les commandes et les noms de fichiers s'écrivent en minuscules ou en majuscules ; le Terminal les met en majuscules pour la carte SD.

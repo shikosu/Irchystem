@@ -93,6 +93,9 @@ CHEMIN : JEUX/PONG.IRX (depuis le dossier courant), /JEUX/PONG.IRX
 @touches
 Tab : finit le nom commencé ; s'il y a plusieurs réponses, les montre.
 Haut, Bas : les huit lignes tapées avant.
+Gauche, Droite : déplacent le curseur dans la ligne tapée ; ce que l'on
+tape s'insère là, Retour arrière efface le caractère d'avant. Tenues,
+elles se répètent.
 Page haut, Page bas : le texte passé (448 lignes) ; taper une touche, ou
 une sortie qui arrive, ramène en bas.
 Échap : arrête la commande. Ctrl+D : fin de ce que l'on tape.

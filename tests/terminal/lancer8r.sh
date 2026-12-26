@@ -11,7 +11,7 @@
 #     tests/terminal/lancer8e.sh      S87 (l'éditeur)
 #     tests/terminal/lancer8d.sh      S88 (les sous-dossiers, /BIN, la carte pleine)
 #     tests/terminal/scenarios9.py    S90 à S94 (gif, play, run, Médias ; il lui faut les médias de Téo et GIF, PLAY, FILM.IMX : voir son en-tête)
-#     tests/terminal/scenarios10.py   S95 à S98 (Page haut, Tab, jokers, rm, cp et mv qui demandent)
+#     tests/terminal/scenarios10.py   S95 à S99 (Page haut, Tab, jokers, rm, cp et mv qui demandent, flèches)
 #   puis un tableau : « 0 » = la suite passe. Les journaux de chaque suite : $LOGS (défaut : tests/terminal/sortie/regression/<carte>/).
 #   Code de retour : 0 si toutes les suites passent.
 # À lancer dans une COPIE de l'arbre (jamais dans le dépôt lui-même), après « sh os/faire.sh » (et « sh outils/faire.sh » pour build/im1k) :
@@ -106,7 +106,7 @@ for c in $CARTES; do
     veut s8e && suite "S87 (scenarios8e.py)" $c "$L/s8e.log" r_s8e
     veut s8d && suite "S88 (scenarios8d.py)" $c "$L/s8d.log" r_s8d
     veut s9 && suite "S90 à S94 (scenarios9.py)" $c "$L/s9.log" r_s9
-    veut s10 && suite "S95 à S98 (scenarios10.py)" $c "$L/s10.log" r_s10
+    veut s10 && suite "S95 à S99 (scenarios10.py)" $c "$L/s10.log" r_s10
 done
 echo
 echo "######## S89, résumé (0 = la suite passe) :$RESUME"

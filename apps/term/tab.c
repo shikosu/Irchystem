@@ -1,5 +1,5 @@
 /* tab.c : la touche Tab du Terminal (rapport 10 §2) ; inclus par terminal.c, après shell.c.
-   Le mot tapé en dernier est complété : le premier de la ligne par une commande ou un programme (dossier courant, /BIN, racine), les autres
+   Le mot tapé juste avant le curseur est complété : le premier de la ligne par une commande ou un programme (dossier courant, /BIN, racine), les autres
    (et tout mot avec un « / ») par un fichier ou un dossier. On ajoute ce que toutes les réponses ont en commun ; une seule réponse : aussi
    une espace, ou « / » après un dossier. Rien à ajouter et plusieurs réponses : elles s'affichent, et la ligne revient dessous. */
 
@@ -49,10 +49,13 @@ void tb_cherche(char *w, int prem) {       /* w : le mot, avec « * » au bout *
 
 void tabulation(void) {
     char w[MAXC + 3], *p;
-    int d, i, k, prem, min;
+    int d, i, k, prem, min, fin, c, a;
     cmd[ncmd] = 0;
-    for (d = ncmd; d && cmd[d - 1] != ' ' && cmd[d - 1] != '>' && cmd[d - 1] != '"'; d--) ;
-    if (joker(cmd + d)) return;
+    a = ap;
+    fin = ncmd - ap;               /* le curseur : ce qui suit ne compte pas */
+    c = cmd[fin];
+    cmd[fin] = 0;
+    for (d = fin; d && cmd[d - 1] != ' ' && cmd[d - 1] != '>' && cmd[d - 1] != '"'; d--) ;
     prem = 1;
     for (i = 0; i < d; i++) if (cmd[i] != ' ') prem = 0;
     min = 1;                       /* on complète en minuscules, sauf si le mot a une majuscule */
@@ -61,8 +64,11 @@ void tabulation(void) {
         if (cmd[i] == '/') { k = i + 1; prem = 0; }
         if (cmd[i] >= 'A' && cmd[i] <= 'Z') min = 0;
     }
-    k = ncmd - k;                  /* caractères déjà tapés */
-    cat(cat(w, cmd + d), "*");
+    k = fin - k;                   /* caractères déjà tapés */
+    strcpy(w, cmd + d);
+    cmd[fin] = c;
+    if (joker(w)) return;
+    strcpy(w + strlen(w), "*");
     tb_n = tb_max = tb_liste = 0;
     tb_cherche(w, prem);
     if (!tb_n) return;
@@ -74,10 +80,14 @@ void tabulation(void) {
         return;
     }
     curseur(0);
+    ap = 0;                        /* invite() dessine le curseur au bout */
     a_la_ligne();
     tb_liste = 1;
     tb_cherche(w, prem);
     invite();
     ncmd = 0;
     montre_cmd(cmd);
+    curseur(0);
+    ap = a;
+    curseur(1);
 }
