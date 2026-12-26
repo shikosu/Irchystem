@@ -10,6 +10,7 @@
 #define SOU_ETAT   (*(unsigned *)0xF003)   /* [2:0] boutons, [6:4] appuis (lire efface), [8] prête */
 #define SOU_X      (*(int *)0xF004)        /* compteurs : seule la différence compte */
 #define SOU_Y      (*(int *)0xF005)
+#define SOU_Z      (*(int *)0xF006)        /* molette : + = vers l'avant ; toujours 0 sur l'ancienne carte E/S */
 #define TOUCHES    ((unsigned *)0xF008)    /* 128 bits : une touche enfoncée = un bit */
 enum { SOU_GAUCHE = 1, SOU_DROIT = 2, SOU_MILIEU = 4, SOU_PRETE = 256 };
 

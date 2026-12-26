@@ -28,7 +28,9 @@
 struct evt { int type, f, x, y, boutons, touche, mods; };
 
 enum {                             /* types d'événements (§8) */
-    FERMER = 1, IMAGE, BOUGE, APPUI, LACHE, TOUCHE, ACTIVE, INACTIVE
+    FERMER = 1, IMAGE, BOUGE, APPUI, LACHE, TOUCHE, ACTIVE, INACTIVE,
+    MOLETTE                        /* 0x0C01, rapport 13 : à la fenêtre sous le pointeur, active ou non ; x, y et boutons comme BOUGE,
+                                      touche = les crans : + vers l'avant (on remonte), - vers soi (on descend), jamais 0 */
 };
 enum { B_GAUCHE = 1, B_DROIT = 2, B_MILIEU = 4 };          /* boutons */
 enum {                             /* touches spéciales : 0x100 + code HID */

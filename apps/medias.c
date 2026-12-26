@@ -443,6 +443,15 @@ void defile(int h) {               /* la première ligne montrée */
     dessine();
 }
 
+void molette(int n) {              /* 3 lignes par cran (rapport 13) ; la ligne choisie ne change pas */
+    int h;
+    h = haut;
+    n = h - 3 * n;
+    if (n > ne - NR) n = ne - NR;
+    if (n < 0) n = 0;
+    if (n != h) defile(n);
+}
+
 void choisit(int i) {              /* la ligne choisie, au clavier : elle reste visible */
     if (i >= ne) i = ne - 1;
     if (i < 0) i = 0;
@@ -522,6 +531,7 @@ int main(void) {
         } else if (f >= 0 && e.f == f) {
             if (e.type == APPUI) clic(e.x, e.y);
             else if (e.type == TOUCHE) touche(e.touche);
+            else if (e.type == MOLETTE) molette(e.touche);
         }
     }
     return 0;

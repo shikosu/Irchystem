@@ -1,7 +1,7 @@
 # Irchystem — Rapport 01 : souris et état des touches (carte E/S)
 
 > Contrat de l'étape 1. Le Verilog, les bancs, l'émulateur et la démo le suivent tous ; en cas de doute, c'est ce texte qui fait foi.
-> Statut : **v1.2 — 26/12/2026** (molette : `SOU_Z` et `SOU_RAP`, pas encore essayée sur la carte ; v1.1 du 21/12 : appuis de [6:4] et cas limites précisés). Code dans la branche `irchystem` d'IM-1 (`~/Documents/IM-1-irchystem`).
+> Statut : **v1.2 — 26/12/2026** (molette : `SOU_Z` et `SOU_RAP`, lue sur la carte le 26/12 ; v1.1 du 21/12 : appuis de [6:4] et cas limites précisés). Code dans la branche `irchystem` d'IM-1 (`~/Documents/IM-1-irchystem`).
 
 ---
 

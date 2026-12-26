@@ -35,6 +35,7 @@ int tmp[LC];                       /* un morceau de ligne, pour dessiner */
 char rb[LC + 1];                   /* les colonnes visibles d'une ligne */
 int cy, cx;                        /* le curseur : ligne, colonne (0 à la longueur de la ligne) */
 int y0, x0;                        /* la première ligne et la première colonne visibles */
+int libre_vue;                     /* 1 : la molette a bougé la vue, elle ne suit plus le curseur (jusqu'à une touche ou un clic) */
 int ancien;                        /* la rangée du curseur avant la touche */
 int tout;                          /* 1 : redessiner toute la zone de texte */
 int modif, mode, suite, npp, tmod;
@@ -201,11 +202,11 @@ void titre_fenetre(void) {
 
 void affiche(void) {
     int r;
-    if (defile()) tout = 1;
+    if (!libre_vue && defile()) tout = 1;
     if (tout) for (r = 0; r < HL; r++) rangee(r);
     else {
         if (ancien >= 0 && ancien < HL && ancien != cy - y0) rangee(ancien);
-        rangee(cy - y0);
+        if (cy >= y0 && cy < y0 + HL) rangee(cy - y0);   /* hors de la vue (molette) : pas dessiné */
     }
     barre();
     if (modif != tmod) titre_fenetre();
@@ -241,6 +242,20 @@ void page(int d) {                 /* PgHaut, PgBas : 30 lignes */
     if (y0 < 0) y0 = 0;
     vertical(d * HL);
     tout = 1;
+}
+
+int molette(int n) {               /* n crans : la vue bouge de 3 n lignes, pas le curseur (rapport 13 §3) ; 1 si elle a bougé */
+    int v, m;
+    if (mode) return 0;
+    m = nl > HL ? nl - HL : 0;
+    if (m < y0) m = y0;            /* après des lignes enlevées à la fin, la vue peut être plus bas que la dernière page */
+    v = y0 - 3 * n;
+    if (v > m) v = m;
+    if (v < 0) v = 0;
+    if (v == y0) return 0;
+    y0 = v;
+    libre_vue = tout = 1;
+    return 1;
 }
 
 void va_ligne(int n) {             /* le début de la ligne n (à partir de 1) */
@@ -594,6 +609,10 @@ void simple(int t) {               /* une touche sans Ctrl */
 void clavier(int t, int mods) {
     int k;
     if (mode == M_FIN) quitter(1);
+    if (libre_vue) {               /* après la molette : la vue revient d'abord sur le curseur */
+        libre_vue = 0;
+        if (defile()) tout = 1;
+    }
     k = suite;
     suite = 0;
     if (mode == M_QUIT) { reponse(t); return; }
@@ -606,6 +625,7 @@ void clavier(int t, int mods) {
 void clic(int x, int y) {
     int c;
     if (mode || y >= YETAT) return;
+    libre_vue = 0;                 /* le curseur vient dans la vue affichée : pas de saut */
     suite = 0;
     mes[0] = 0;
     cy = y0 + (y - YT) / 16;
@@ -660,7 +680,7 @@ int main(void) {
         if (t == FERMER) quitte();
         else if (t == TOUCHE) clavier(e.touche, e.mods);
         else if (t == APPUI && e.boutons == B_GAUCHE) clic(e.x, e.y);
-        else continue;
+        else if (t != MOLETTE || !molette(e.touche)) continue;
         affiche();
     }
 }

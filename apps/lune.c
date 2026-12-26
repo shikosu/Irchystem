@@ -7,6 +7,8 @@
    de x = −96 à 96 et de z = −96 à 96, à l'altitude 0. Le jeu se passe dans le plan z = 0 : le module monte,
    descend et glisse de gauche à droite. Caméra fixe en (0, 474, −816), sans cap ni site, centre (350, 68) :
    l'horizon est en haut de la zone, l'aire vers le bas, le module au départ (altitude 400) sous le texte.
+   La molette (rapport 13) change la focale, de 220 à 400 (310 au départ ; plus près, le module au départ sortirait par le haut) ; le centre suit pour que le milieu de l'aire reste
+   à la ligne 248. Seul le dessin change : le jeu calcule en unités du sol.
 
    Calcul en virgule fixe : vitesses en 1/16384 d'unité par pas, 30 pas par seconde de temps réel (comptés
    avec ms() ; à chaque IMAGE, les pas dus, 4 au plus, puis un dessin). Gravité 16 par pas² (chute libre de 400 à l'aire : 905 pas, 30,2 s) ; poussée 2,5 g = 40. */
@@ -23,6 +25,8 @@ enum {
     VMAX = 30000,
     VPOSE = 1092,                  /* moins de 2 unités/s : 1092 · 30 / 16384 = 1,9995 */
     ANGLE_POSE = 7,
+    FMIN = 220, FDEP = 310, FMAX = 400, CRAN = 30,   /* la focale, et ce que lui fait un cran de molette */
+    YAIRE = 248,                   /* la ligne de l'écran où est le milieu de l'aire, à toute focale */
     ATTENTE = 0, JEU = 1, FIN = 2,
     SOURIS = 0, CLAVIER = 1
 };
@@ -51,6 +55,7 @@ int etat, partie, raz, score;
 int x, xf, y, yf, vx, vy, angle, carbu;   /* y : altitude du centre du module ; xf, yf : fractions (1/16384) */
 int mode, attend, amx, amy;
 char msg[24];
+int kx, k0, k1;                    /* la focale divisée par la profondeur (816, 784, 848), en 1/32768 (zoom()) */
 int tout;                          /* 1 : tout redessiner (au départ et à chaque changement d'état) */
 int bx0, by0, bx1, by1;            /* le cadre du module à l'écran, au dernier dessin (vide si bx1 <= bx0) */
 char d_alt[16], d_vit[16], d_sco[16];   /* le tableau de bord affiché */
@@ -167,7 +172,9 @@ void valeur(char *s, char *vu, int x, int y) {
 void tableau(void) {
     char s[24];
     unsigned u;
-    int w, a, v;
+    int w, a, v, t;
+    t = tout;
+    if (cam.focale > FDEP) tout = 1;   /* de plus près, le sol descend jusque sur les textes : tout le tableau est refait */
     if (tout) {
         rect(f, 0, HV, W, BAS, GRIS);
         rect(f, 0, HV, W, 1, CLAIR);
@@ -200,18 +207,43 @@ void tableau(void) {
     strcpy(s, "Score  ");
     chiffres(s + 7, score, 0);
     valeur(s, d_sco, W - 110, HV + 8);
+    tout = t;
 }
 
 /* Le cadre du module à l'écran (centre en (x, y, 0), sommets à 58 unités au plus, profondeur 816 ± 32) :
-   u · 310 / 784 et u · 310 / 848, le plus petit pour le bord gauche ou haut, le plus grand pour le bord droit ou bas. */
-int ecran_min(int u) { int a, b; a = mulh(u, 25913); b = mulh(u, 23959); return a < b ? a : b; }
-int ecran_max(int u) { int a, b; a = mulh(u, 25913); b = mulh(u, 23959); return a > b ? a : b; }
+   u · focale / 784 et u · focale / 848, le plus petit pour le bord gauche ou haut, le plus grand pour le bord droit ou bas.
+   (2 u) · k / 65536 : k reste sous 32768 (16719 à la focale 400), et |2 u| sous 1829. */
+int ecran_min(int u) { int a, b; a = mulh(2 * u, k0); b = mulh(2 * u, k1); return a < b ? a : b; }
+int ecran_max(int u) { int a, b; a = mulh(2 * u, k0); b = mulh(2 * u, k1); return a > b ? a : b; }
+
+/* La focale fo, et tout ce qui en dépend. fo · 32768 / 816 = 40,157 fo, / 784 = 41,796 fo, / 848 = 38,642 fo : la partie entière,
+   puis le reste par mulh (32 fo : 19 840 au plus). Le milieu de l'aire est 474 plus bas que la caméra, à la profondeur 816 :
+   474 fo / 816 lignes sous le centre, au plus proche (180 à la focale 310, 232 à 400). */
+void zoom(int fo) {
+    cam.focale = fo;
+    cam.cy = YAIRE - (mulh(8 * fo, 19035) + 2 >> 2);
+    kx = 40 * fo + mulh(32 * fo, 324);
+    k0 = 41 * fo + mulh(32 * fo, 1630);
+    k1 = 38 * fo + mulh(32 * fo, 1314);
+}
+
+int molette(int n) {               /* n crans ; 1 si la focale a changé */
+    int fo;
+    fo = cam.focale;
+    for (; n > 0 && fo < FMAX; n--) fo += CRAN;
+    for (; n < 0 && fo > FMIN; n++) fo -= CRAN;
+    if (fo > FMAX) fo = FMAX;
+    if (fo < FMIN) fo = FMIN;
+    if (fo == cam.focale) return 0;
+    zoom(fo);
+    return 1;
+}
 
 void cadre_module(void) {
     bx0 = W / 2 + ecran_min(x - 58) - 2;
     bx1 = W / 2 + ecran_max(x + 58) + 3;
-    by0 = 68 + ecran_min(474 - y - 58) - 2;
-    by1 = 68 + ecran_max(474 - y + 58) + 3;
+    by0 = cam.cy + ecran_min(474 - y - 58) - 2;
+    by1 = cam.cy + ecran_max(474 - y + 58) + 3;
     if (bx0 < 0) bx0 = 0;
     if (bx1 > W) bx1 = W;
     if (by0 < 0) by0 = 0;
@@ -313,7 +345,7 @@ void pas(void) {
         if (kg) angle -= 8;
         if (kd) angle += 8;
     } else {
-        xs = W / 2 + mulh(x, 24898);   /* x · 310 / 816 : le module à l'écran */
+        xs = W / 2 + mulh(2 * x, kx);  /* x · focale / 816 : le module à l'écran */
         cible = mx < xs - 16 ? -32 : mx > xs + 16 ? 32 : 0;
         if (angle < cible) { angle += 8; if (angle > cible) angle = cible; }
         else if (angle > cible) { angle -= 8; if (angle < cible) angle = cible; }
@@ -347,7 +379,7 @@ int main(void) {
     if (f < 0) return 1;
     fait_sol();
     module.n = 10; module.xyz = mod_s; module.na = 16; module.aretes = mod_a; module.couleur = BLANC;
-    cam.x = 0; cam.y = 474; cam.z = -816; cam.cap = 0; cam.site = 0; cam.focale = 310; cam.cx = W / 2; cam.cy = 68;
+    cam.x = 0; cam.y = 474; cam.z = -816; cam.cap = 0; cam.site = 0; cam.cx = W / 2; zoom(FDEP);
     place_depart();
     etat = ATTENTE;
     tout = 1;
@@ -362,6 +394,8 @@ int main(void) {
                     dessine();
                 }
             }
+        } else if (e.type == MOLETTE) {
+            if (molette(e.touche)) { tout = 1; dessine(); }
         } else if (etat != JEU && (e.type == APPUI || (e.type == TOUCHE && (e.touche == ' ' || e.touche == T_ENTREE)))) {
             if (etat == FIN) {             /* v0.4 : 1 s sans relance, l'appui qui poussait à la pose ne relance pas */
                 d = ms();

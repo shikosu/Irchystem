@@ -385,6 +385,7 @@ void touche(int t) {
 
 int main(void) {
     struct evt e;
+    int v;
     f = fenetre("Terminal", L, H);
     if (f < 0) return 1;
     bk = banque(0);
@@ -399,6 +400,11 @@ int main(void) {
             else if (e.touche == T_PGBAS) voir(vue - NL + 1);
             else if (voir(0), prog >= 0) touche_prog(&e);
             else if (!script_on) touche(e.touche);
+        } else if (e.type == MOLETTE) {        /* 3 lignes par cran (rapport 13), comme Page haut et Page bas */
+            rep = 0;
+            v = vue;
+            voir(v + 3 * e.touche);
+            if (v == vue) continue;            /* au bord : rien à redessiner */
         } else if (e.type == IMAGE) {
             repete();
             if (prog >= 0) suivi();

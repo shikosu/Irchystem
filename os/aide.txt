@@ -98,7 +98,8 @@ tape s'insère là. Début, Fin : au début de ce qui est tapé, au bout.
 Retour arrière efface le caractère d'avant, Suppr celui sous le curseur.
 Gauche, Droite, Retour arrière et Suppr, tenues, se répètent.
 Page haut, Page bas : le texte passé (448 lignes) ; taper une touche, ou
-une sortie qui arrive, ramène en bas.
+une sortie qui arrive, ramène en bas. La molette fait pareil, trois
+lignes par cran, dans la fenêtre sous le pointeur.
 Échap : arrête la commande. Ctrl+D : fin de ce que l'on tape.
 @bin
 /BIN : les programmes texte (cp mv wc head tail grep hexdump df heure
@@ -164,6 +165,11 @@ medias [FICHIER | DOSSIER] &
   Une fenêtre avec les GIF et les vidéos d'un dossier : un clic les joue.
   Un GIF joue dans sa fenêtre, une vidéo en plein écran.
   medias FICHIER.IMA & : ce GIF seul, dans une fenêtre.
+  Molette : trois lignes de la liste par cran.
+@lune
+lune &
+  Poser le module sur l'aire plate, à la souris ou au clavier.
+  Molette : zoom (vers l'avant, on se rapproche).
 @run
 run PROG.IMX [ARG...]
   Lance un programme du moniteur en plein écran, puis revient au bureau.
@@ -171,6 +177,8 @@ run PROG.IMX [ARG...]
 edit FICHIER
   Ouvre l'éditeur de texte sur FICHIER. Ctrl+S enregistre, Ctrl+Q quitte,
   F5 enregistre et compile.
+  Molette : trois lignes par cran ; le curseur ne bouge pas, et la touche
+  suivante ramène à lui.
 @echo
 echo [MOT...]
   Écrit ses mots séparés par une espace. Les guillemets gardent les

@@ -168,9 +168,11 @@ La fenêtre **active** a son titre en gras (deux copies décalées d'un pixel, c
 | `LACHE` | 5 | bouton lâché, après un appui dans la zone utile | pareil |
 | `TOUCHE` | 6 | touche enfoncée, à la fenêtre active | `touche` : Latin-1, ou code ≥ 0x100 pour les touches spéciales (flèches, F1-F12 : voir plus bas ; Échap = 27, Entrée = 13, Retour arrière = 8) ; `mods` = `TOUCHES[7]` (rapport 01) |
 | `ACTIVE` / `INACTIVE` | 7 / 8 | la fenêtre gagne ou perd le clavier | `f` |
+| `MOLETTE` | 9 | la molette tourne, pointeur au-dessus de la zone utile (fenêtre active ou non) ; version `0x0C01`, [rapport 13](13_molette.md) | `x`, `y`, `boutons` comme `BOUGE` ; `touche` = les crans, + vers l'avant (on remonte), − vers soi (on descend), jamais 0 ; `mods` = 0 |
 
 **La file d'attente** (une par fenêtre, 32 places ; tous les types comptent) :
 - `BOUGE` : s'il y a déjà un `BOUGE` en dernier dans la file, avec les mêmes boutons, il est **remplacé** par le nouveau (nouvelles coordonnées). Sinon il est ajouté, s'il reste au moins 17 places libres ; à défaut, il est jeté.
+- `MOLETTE` : s'il y a déjà un `MOLETTE` en dernier dans la file, avec les mêmes boutons, les crans s'**ajoutent** au sien et les coordonnées sont remplacées ; une somme nulle retire l'événement. Sinon, comme `BOUGE` : ajouté s'il reste au moins 17 places libres, jeté à défaut.
 - `IMAGE` : **un seul** en attente à la fois. Un programme en retard reçoit un `IMAGE`, pas une rafale.
 - `TOUCHE`, `APPUI`, `LACHE`, `FERMER`, `ACTIVE`, `INACTIVE` : jamais remplacés. Ils sont ajoutés **tant qu'il reste une place** sur les 32. File pleine : le nouveau est perdu, et le noyau écrit une fois `Irchystem : file pleine (NOM.IRX)` sur l'UART. Avec un programme qui lit ses événements à chaque image, il faut taper 32 touches dans la même image pour en perdre une.
 

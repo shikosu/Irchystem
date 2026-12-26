@@ -2,7 +2,7 @@
    gestionnaire de fenêtres d'un appui : activer, passer devant, glisser par le cadre, bouton du menu
    (menu de la fenêtre, v0.7), menu du fond. */
 
-enum { BOUGE_LIBRES = 17 };       /* un BOUGE qui ne remplace pas le dernier n'entre que s'il reste 17 places (§8) */
+enum { BOUGE_LIBRES = 17 };       /* un BOUGE (ou un MOLETTE) qui ne remplace pas le dernier n'entre que s'il reste 17 places (§8) */
 enum { SEUIL_GLISSE = 3 };        /* un cadre ne suit le pointeur qu'après 3 px de glissement, bouton tenu (§8 v0.9, choix de Téo du 23/12) */
 
 /* ---- files d'événements : une par fenêtre, 32 places, la plus ancienne d'abord ; seq numérote dans l'ordre ---- */
@@ -32,10 +32,17 @@ void poste(int f, int type, int x, int y, int b, int t, int m) {
         w->seq[n - 1] = seqg++;    /* et prend sa place dans l'ordre */
         return;
     }
+    if (type == MOLETTE && n && w->ev[n - 1].type == MOLETTE && w->ev[n - 1].boutons == b) {
+        e = w->ev + n - 1;         /* rapport 13 §2 : les crans s'ajoutent au MOLETTE en dernier dans la file */
+        e->x = x; e->y = y;
+        w->seq[n - 1] = seqg++;
+        if (!(e->touche += t)) retire(w, n - 1);   /* somme nulle : il n'y a plus rien à dire */
+        return;
+    }
     if (type == IMAGE) {
         for (i = 0; i < n; i++) if (w->ev[i].type == IMAGE) return;   /* un seul en attente */
         if (n == NEVT) return;
-    } else if (type == BOUGE) {
+    } else if (type == BOUGE || type == MOLETTE) {
         if (NEVT - n < BOUGE_LIBRES) return;
     } else if (n == NEVT) {        /* file pleine : perdu */
         if (!w->plein) {
@@ -64,7 +71,7 @@ int cherche(int p, int f) {
 }
 
 /* ---- l'état de la souris ---- */
-int sx, sy, sb;                    /* derniers SOU_X, SOU_Y, boutons */
+int sx, sy, sz, sb;                /* derniers SOU_X, SOU_Y, SOU_Z, boutons */
 int prise_f = -1;                  /* fenêtre qui a reçu un APPUI : BOUGE et LACHE vont à elle tant qu'un bouton est tenu */
 int glisse_f = -1, glisse_b, gox, goy;   /* fenêtre que l'on glisse par son cadre */
 int glisse_ok, gpx, gpy;           /* 1 : le glisser a commencé (seuil franchi) ; (gpx, gpy) : où était le pointeur à l'appui */
@@ -242,6 +249,18 @@ void souris_releve(int dx, int dy, int b, int ap) {
         if (sb & ~b & bit) { sb &= ~bit; lache(bit, sb); }   /* (un clic plus court qu'une image : APPUI puis LACHE) */
 }
 
+/* n crans de molette (rapport 13 §2), après souris_releve() du même relevé : à la fenêtre dont la zone utile est sous le pointeur,
+   qui ne devient ni active ni première. Ailleurs, menu ouvert ou fenêtre que l'on glisse : perdus. */
+void molette(int n, int b) {
+    int f;
+    struct fen *w;
+    if (!n || menu_ouvert || glisse_f >= 0) return;
+    f = fen_sous(px, py);
+    if (f < 0) return;
+    w = fens + f;
+    if (dans_zone(w, px, py)) poste(f, MOLETTE, px - w->x - BORD, py - w->y - BARRE, b, n, 0);
+}
+
 /* ---- clavier : la table du moniteur (TAB_N et TAB_S, deux caractères par mot) ---- */
 #ifdef IM1
 #define TAB_N ((unsigned *)0x0E9A)
@@ -270,17 +289,18 @@ void touche_lue(int d) {
 #ifdef IM1
 void entrees_debut(void) {
     sb = SOU_ETAT & 7;
-    sx = SOU_X; sy = SOU_Y;
+    sx = SOU_X; sy = SOU_Y; sz = SOU_Z;
     while (KBD_STATUS & 1) KBD_DATA;
 }
 
 void lire_entrees(void) {
-    int e, x, y;
+    int e, x, y, z;
     e = SOU_ETAT;
     if (e & SOU_PRETE) {
-        x = SOU_X; y = SOU_Y;
+        x = SOU_X; y = SOU_Y; z = SOU_Z;
         souris_releve(x - sx, y - sy, e & 7, e >> 4 & 7);
-        sx = x; sy = y;
+        molette(z - sz, e & 7);
+        sx = x; sy = y; sz = z;
     }
     while (KBD_STATUS & 1) touche_lue(KBD_DATA);
 }
