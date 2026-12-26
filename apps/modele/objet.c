@@ -93,6 +93,12 @@ int vue(int s, int i) { return (S[s * 3 + i] * 2 - bm[i]) << dec >> 1; }   /* un
 /* ---- l'objet entier ---- */
 void boite(void) {                 /* bm, dec, rayon : sur les sommets dont une face se sert */
     int i, j, v, bas, haut, e;
+    if (!nc) {                     /* objet vide : comme une sphère de 60 mm de rayon */
+        bm[0] = bm[1] = bm[2] = 0;
+        dec = 3;
+        rayon = 4800;
+        return;
+    }
     e = 1;
     for (i = 0; i < 3; i++) {
         bas = BORNE; haut = -BORNE;
@@ -107,5 +113,29 @@ void boite(void) {                 /* bm, dec, rayon : sur les sommets dont une 
         for (i = 0; i < 3; i++) { v = vue(C[j], i); ajoute(v, v); }
         v = racine();
         if (v > rayon) rayon = v;
+    }
+}
+void compte_aretes(void) {         /* une arête : ses deux coins ; fermé : chacune revient une fois, dans l'autre sens */
+    int i, k, g, h, m;
+    unsigned a, b, *t;
+    t = (unsigned *)tampon;
+    for (k = i = 0; k < nf; k++)
+        for (; i < FD[k + 1]; i++) t[i] = C[i] << 8 | C[i + 1 < FD[k + 1] ? i + 1 : FD[k]];
+    for (g = 364; g; g /= 3)       /* triées (Shell), pour chercher chacune en 10 pas au plus */
+        for (i = g; i < nc; i++) {
+            a = t[i];
+            for (k = i; k >= g && t[k - g] > a; k -= g) t[k] = t[k - g];
+            t[k] = a;
+        }
+    na = 0;
+    ferme = 1;
+    for (i = 0; i < nc; i++) {
+        a = t[i];
+        if (i && t[i - 1] == a) { ferme = 0; continue; }
+        b = a << 8 | a >> 8;
+        for (g = 0, h = nc; g < h; ) { m = g + h >> 1; if (t[m] < b) g = m + 1; else h = m; }
+        h = g < nc && t[g] == b;
+        if (!h || a == b) ferme = 0;
+        if (!h || a <= b) na++;
     }
 }

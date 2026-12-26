@@ -9,6 +9,7 @@ char *nombre(char *d, unsigned n) {
 }
 void redessine(void) { sale = 1; images(f, 1); }
 void refuse(char *m) { if (!erreur[0]) strcpy(erreur, m); }
+void dit(char *m) { erreur[0] = 0; refuse(m); refus = 1; redessine(); }   /* un refus, au bandeau jusqu'au geste suivant */
 void bandeau(char *a, char *b) {
     rect(f, 0, YB, L, H - YB, GRIS);
     rect(f, 0, YB, L, 1, NOIR);

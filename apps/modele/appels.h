@@ -6,7 +6,25 @@ void montre_liste(void);
 void choisit(int i);
 void touche_liste(int t);
 void dessine_liste(void);
+int tape(int t, int signe, int entier);
+int tapee(int entier);
+int ouvre_outil(int t);                  /* la touche ouvre-t-elle un outil ? */
+void touche_outil(int t);          /* une touche pendant un outil */
+void dessine_outil(void);          /* son bandeau, et le contour */
+int extrude(int t);                /* les faces choisies à t de leur départ ; 0 : refusé */
+void commence(void);               /* avant un changement de faces, et après */
+void finit(void);
+void contour_clic(int x, int y);
+void contour_bouge(int x, int y);
 /* vers la banque 1 */
 void prepare(int k);
 void boite(void);
 void depart(void);
+void compte(void);
+void ancre(void);
+void refaire(int tout);
+int face_choisie(int k);
+void compte_aretes(void);
+void supprime(void);
+void empile(void);
+void depile(void);

@@ -2,11 +2,6 @@
 
 int ne, rang;                      /* noms dans tampon ; celui qui est choisi */
 
-const int teintes[36] = {          /* rouge, vert, bleu de la face la plus sombre, puis ce qu'ajoute chacun des 31 pas */
-    30, 70, 40, 4, 5, 4,    60, 60, 64, 5, 5, 5,    80, 25, 25, 5, 3, 3,
-    30, 50, 90, 3, 4, 5,    90, 80, 20, 5, 5, 3,    90, 50, 20, 5, 4, 2
-};
-
 void montre_liste(void) {          /* les 60 premiers .OBJ du dossier courant, triés */
     char n[14], *p;
     int t[3], i, k, r;
@@ -34,11 +29,13 @@ void ouvre(void) {                 /* nom -> l'objet ; un refus montre la liste 
     char *d;
     int i;
     mes[0] = 0;
+    objet = pos = bas = haut = 0;
     if (lit_objet(nom)) {
+        objet = 1;
         for (i = 0; i < nf; i++) ordre[i] = i;
         cat(cat(lig, "Modele - "), nom);
         titre(f, lig);
-        liste = tourne = nsel = pos = bas = haut = refus = 0;
+        liste = tourne = nsel = refus = 0;
         axe = -1;
         for (i = 0; i < 256; i++) sel[i] = 0;
         depart();
@@ -60,9 +57,10 @@ void touche_liste(int t) {
     int s;
     if (t == T_ENTREE) { choisit(rang); return; }
     if (t == T_ECHAP || t == 'o' || t == 'O') {
-        if (nf) { liste = 0; redessine(); }
+        if (objet) { liste = 0; redessine(); }
         return;
     }
+    if (ouvre_outil(t)) return;
     s = rang + (t == T_BAS ? 1 : t == T_HAUT ? -1 : t == T_DROITE ? 20 : t == T_GAUCHE ? -20 : 0);
     if (s >= 0 && s < ne && s != rang) { rang = s; redessine(); }
 }
@@ -79,12 +77,9 @@ void dessine_liste(void) {
     bandeau(mes, "clic, ou fl\xE8ches puis Entr\xE9e : ouvrir     \xC9chap : retour");
 }
 
-void debut(void) {                 /* les couleurs, puis l'objet donné au Terminal, ou la liste */
+void debut(void) {                 /* l'objet donné au Terminal, ou la liste */
     char *p;
-    int i, j, *q, pt;
-    q = teintes;
-    for (i = 0; i < 6; i++, q += 6)
-        for (j = 0; j < 32; j++) ramp[i * 32 + j] = rvb(q[0] + j * q[3], q[1] + j * q[4], q[2] + j * q[5]);
+    int i, pt;
     /* le nom, en majuscules ; .OBJ s'il n'a pas de point */
     lig[0] = 0;
     lire_arguments(lig, 64);

@@ -3,6 +3,7 @@
      relie.py tetes B       appels.h -> B/banque1.s et B/banque2.s : passages, table des fonctions, relais
      relie.py adresses B    vars.h, B/modele.sym, B/modele2.s -> B/adresses.s ; écrit aussi l'adresse des variables propres à la banque 2
      relie.py verifie B     contrôle les deux banques et signe MODELE.BK2 : son premier mot = la somme du code de MODELE.IRX"""
+import glob
 import re
 import sys
 A = 'apps/modele/'
@@ -22,6 +23,12 @@ t = open(A + 'appels.h').read().split('/* vers la banque ')
 vers = {int(x[0]): re.findall(r'(\w+)\([^)]*\);', x) for x in t[1:]}
 
 if quoi == 'tetes':
+    place = int(re.search(r'erreur\[(\d+)\]', open(A + 'vars.h').read()).group(1))
+    for n in glob.glob(A + '*.c'):       # refuse() ne vérifie pas la longueur
+        for x in re.findall(r'(?:dit|refuse)\([^;]*;', open(n).read()):
+            for m in re.findall(r'"([^"]*)"', x):
+                if len(re.sub(r'\\x..', '.', m)) >= place:
+                    sys.exit('%s : message trop long pour erreur : %s' % (n, m))
     for b in (1, 2):
         s = '; fait par relie.py\n' + ('        B    izdep\n' if b == 1 else '        HALT\n') + '        .include "passage.s"\n'
         s += ''.join('        .word _%s\n' % n for n in vers[b])

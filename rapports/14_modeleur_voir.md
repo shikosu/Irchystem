@@ -59,7 +59,7 @@ Vue de départ, reprise à chaque ouverture d'un objet : a = 236, b = 12, dx = d
 
 | Rendu | Touche (avec ou sans Maj) | Image |
 |---|---|---|
-| opaque | 1 | faces vues seulement, du fond vers l'avant (peintre, rapport 12 §4), arêtes noires de ces faces |
+| opaque | 1 | faces vues seulement, du fond vers l'avant (peintre, rapport 12 §4), arêtes noires de ces faces ; objet ouvert : l'intérieur aussi ([rapport 17](17_modeleur_creer.md) §12) |
 | transparent | 2 | toutes les faces, mélangées à 50 %, puis toutes les arêtes en noir |
 | fil de fer | 3 | toutes les arêtes en noir, aucune face |
 

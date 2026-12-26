@@ -62,27 +62,6 @@ int couleur(void) {
 }
 
 /* ---- l'objet entier ---- */
-void compte_aretes(void) {         /* une arête : ses deux coins ; fermé : chacune revient une fois, dans l'autre sens */
-    int i, j, k, a, b, meme, autre, avant;
-    for (k = i = 0; k < nf; k++)
-        for (; i < FD[k + 1]; i++) tampon[i] = C[i] << 8 | C[i + 1 < FD[k + 1] ? i + 1 : FD[k]];
-    na = 0;
-    ferme = 1;
-    for (i = 0; i < nc; i++) {
-        a = tampon[i];
-        b = a << 8 | a >> 8 & 255;
-        meme = autre = avant = 0;
-        for (j = 0; j < nc; j++) {
-            k = tampon[j];
-            if (k == a) meme++;
-            else if (k == b) autre++;
-            else continue;
-            if (j < i) avant = 1;
-        }
-        if (!avant) na++;
-        if (meme != 1 || autre != 1) ferme = 0;
-    }
-}
 int face_lue(void) {               /* les coins d'une ligne « f » */
     int n;
     if (nf == NFMAX) { refuse("trop de faces"); return 0; }

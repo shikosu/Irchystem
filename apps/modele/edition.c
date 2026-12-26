@@ -1,6 +1,6 @@
 /* edition.c : choisir et déplacer (rapport 15). La sélection est un ensemble de sommets ; arêtes et faces choisies s'en déduisent. */
 
-const int grilles[5] = { 1, 5, 10, 50, 100 }, couls[3] = { 0xF800, 0x0560, 0x001F };
+const int grilles[5] = { 1, 5, 10, 50, 100 }, couls[4] = { 0xF800, 0x0560, 0x001F, 0xE600 };
 
 /* ---- à l'écran ---- */
 int ecran(int *v, int l, int f) {  /* v en unités de la vue ; l = 0 : décalage en x, 3 : en y (vers le haut) ; fois f / tz */
@@ -71,7 +71,7 @@ void choisit_ici(int x, int y, int maj) {
     touchee = -1;
     for (i = nf - 1; i >= 0; i--) {
         k = ordre[i];
-        devant = regard(FN + k * 3) < 0;
+        devant = !ferme || regard(FN + k * 3) < 0;      /* ouvert : l'intérieur se voit, donc se choisit */
         if (rendu == OPAQUE && !devant) continue;
         c = C + FD[k];
         n = FD[k + 1] - FD[k];
@@ -107,16 +107,18 @@ void fleches(void) {               /* gx, gy, fx, fy, fl */
     for (i = 0; i < 3; i++) v[i] = (smin[i] + smax[i] - bm[i]) << dec >> 1;
     v[2] = -v[2];
     point(v, &gx, &gy);
-    for (i = 0; i < 3; i++) {
-        x = muldiv(m[i], 60, 16384);
-        y = -muldiv(m[3 + i], 60, 16384);
-        if (i == 2) { x = -x; y = -y; }
+    for (i = 0; i < 4; i++) {
+        if (i < 3) { v[0] = v[1] = v[2] = 0; v[i] = i == 2 ? -16384 : 16384; }
+        else for (x = 0; x < 3; x++) v[x] = dir[x];
+        x = muldiv(prod3(m, v), 60, 16384);
+        y = -muldiv(prod3(m + 3, v), 60, 16384);
         fx[i] = x; fy[i] = y;
         acl = ach = 0;
         ajoute(x, x); ajoute(y, y);
         fl[i] = gx < 0 || gx >= L || gy < 0 || gy >= YB ? 0 : racine();
     }
 }
+int active(int i) { return mode ? mode == EXTRUDE && i == 3 : i < 3; }      /* cette flèche se montre-t-elle ? */
 void marques(void) {               /* les sommets choisis, puis les flèches */
     int i, x, y, t;
     for (i = 0; i < ns; i++) {
@@ -125,8 +127,8 @@ void marques(void) {               /* les sommets choisis, puis les flèches */
         if (x >= 2 && x < L - 2 && y >= 2 && y < YB) rect(f, x - 2, y - 2, 5, 5, CHOISI);
     }
     fleches();
-    for (i = 0; i < 3; i++) {
-        if (fl[i] < 15) continue;
+    for (i = 0; i < 4; i++) {
+        if (fl[i] < 15 || !active(i)) continue;
         x = gx + fx[i]; y = gy + fy[i];
         ligne(f, gx, gy, x, y, couls[i]);
         if (abs(fx[i]) > abs(fy[i])) ligne(f, gx, gy + 1, x, y + 1, couls[i]);
@@ -138,7 +140,7 @@ void marques(void) {               /* les sommets choisis, puis les flèches */
 
 /* ---- annuler : NIVEAUX + 1 états en rond dans banque(1) à banque(13), trois par banque ; banque(0) est la banque 2 du code ---- */
 void etat_banque(int n, int ecrit) {
-    int b, a;
+    int b, a, t[3];
     n %= NIVEAUX + 1;
     b = banque(n / 3 + 1);
     a = n % 3 * ETAT;
@@ -147,15 +149,24 @@ void etat_banque(int n, int ecrit) {
         ecrire_banque(b, a + 768, C, 1024);
         ecrire_banque(b, a + 1792, FD, 257);
         ecrire_banque(b, a + 2049, FC, 256);
-        ecrire_banque(b, a + 2305, &ns, 3);
+        t[0] = ns; t[1] = nf; t[2] = nc;
+        ecrire_banque(b, a + 2305, t, 3);
     } else {
         lire_banque(b, a, S, 768);
         lire_banque(b, a + 768, C, 1024);
         lire_banque(b, a + 1792, FD, 257);
         lire_banque(b, a + 2049, FC, 256);
-        lire_banque(b, a + 2305, &ns, 3);
+        lire_banque(b, a + 2305, t, 3);
+        ns = t[0]; nf = t[1]; nc = t[2];
     }
 }
+void empile(void) {                /* avant un changement : garde l'état présent, un niveau de plus */
+    haut0 = haut;
+    etat_banque(pos, 1);
+    haut = ++pos;
+    if (pos - bas > NIVEAUX) bas = pos - NIVEAUX;
+}
+void depile(void) { etat_banque(--pos, 0); haut = haut0; }     /* le changement n'a pas lieu */
 
 /* ---- la vue suit l'objet : ce qui ne bouge pas reste à sa place à l'écran ---- */
 void ancre(void) {
@@ -183,8 +194,13 @@ void recadre(void) {
     dx = borne(adx + glisse(v, 0, s), PANMAX);
     dy = borne(ady - glisse(v, 3, s), PANMAX);
 }
-void refaire(int tout) {           /* des sommets ont bougé */
+void refaire(int tout) {           /* 0 : les sommets choisis ont bougé ; 1 : tout a pu bouger ; 2 : les faces ne sont plus les mêmes */
     int k, p, *c, *fin;
+    if (tout == 2) {
+        nt = 0;
+        for (k = 0; k < 256; k++) { ordre[k] = k; FT[k] = -1; }
+        compte_aretes();
+    }
     for (k = 0; k < nf; k++) {
         fin = C + FD[k + 1];
         c = C + FD[k];
@@ -200,11 +216,9 @@ void refaire(int tout) {           /* des sommets ont bougé */
 void deplace(int t) {              /* la sélection à t (1/10 de mm) de son départ, sur l'axe actif */
     int i;
     if (t == fait) return;
+    if (axe == 3) { if (!extrude(t)) geste = 0; return; }
     if (!pousse) {
-        haut0 = haut;
-        etat_banque(pos, 1);
-        haut = ++pos;
-        if (pos - bas > NIVEAUX) bas = pos - NIVEAUX;
+        empile();
         pousse = 1;
     }
     for (i = 0; i < ns; i++) if (sel[i]) S[i * 3 + axe] += t - fait;
@@ -213,13 +227,16 @@ void deplace(int t) {              /* la sélection à t (1/10 de mm) de son dé
 }
 void fin_tirage(void) {
     if (pousse && !fait) { pos--; haut = haut0; }
+    if (axe == 3 && fait) { mode = 0; axe = -1; }  /* à zéro, l'outil reste ouvert */
     pousse = fait = 0;
     redessine();
 }
 void tire(int x, int y) {          /* le pointeur est à (x, y) de l'appui */
-    int ux, uy, l, r, e, g, a, b;
-    ux = m[axe] >> 6; uy = -m[3 + axe] >> 6;       /* l'axe à l'écran, 256 s'il est dans son plan */
-    if (axe == 2) { ux = -ux; uy = -uy; }
+    int ux, uy, l, r, e, g, a, b, v[3];
+    v[0] = v[1] = v[2] = 0;
+    if (axe == 3) for (e = 0; e < 3; e++) v[e] = dir[e];
+    else v[axe] = axe == 2 ? -16384 : 16384;
+    ux = prod3(m, v) >> 6; uy = -prod3(m + 3, v) >> 6;     /* l'axe à l'écran, 256 s'il est dans son plan */
     acl = ach = 0;
     ajoute(ux, ux); ajoute(uy, uy);
     l = racine();
@@ -232,8 +249,9 @@ void tire(int x, int y) {          /* le pointeur est à (x, y) de l'appui */
     g = grilles[grille];
     r = borne(r, 20000);
     r = (r < 0 ? r - (g >> 1) : r + (g >> 1)) / g * g;
-    a = -BORNE - smin[axe] + fait;                 /* smin et smax ont déjà bougé de fait */
-    b = BORNE - smax[axe] + fait;
+    a = axe == 3 ? 0 : -BORNE - smin[axe] + fait;  /* smin et smax ont déjà bougé de fait */
+    b = axe == 3 ? 0 : BORNE - smax[axe] + fait;
+    if (axe == 3) { a = tmin; b = tmax; }
     deplace(r < a ? a : r > b ? b : r);
 }
 void appui(int x, int y, int maj) {
@@ -242,8 +260,8 @@ void appui(int x, int y, int maj) {
     refus = 0;
     if (nsel) {
         fleches();
-        for (i = 0; i < 3; i++)
-            if (fl[i] >= 15 && segment(x, y, gx, gy, fx[i], fy[i]) <= 5 && le_long >= 10) {
+        for (i = 0; i < 4; i++)
+            if (active(i) && fl[i] >= 15 && segment(x, y, gx, gy, fx[i], fy[i]) <= 5 && le_long >= 10) {
                 axe = i;
                 geste = TIRER;
                 nsais = fait = pousse = 0;
@@ -252,20 +270,12 @@ void appui(int x, int y, int maj) {
                 return;
             }
     }
-    choisit_ici(x, y, maj);
+    if (!mode) choisit_ici(x, y, maj);
 }
 void valeur(void) {                /* Entrée : la valeur tapée */
-    int i, n, neg, v;
-    neg = sais[0] == '-';
-    n = v = 0;
-    for (i = neg; i < nsais; i++) {
-        if (sais[i] == ',') n = 1;
-        else { v = v * 10 + sais[i] - '0'; if (n) n = 2; }
-    }
-    if (n < 2) v *= 10;
-    if (neg) v = -v;
-    nsais = 0;
-    if (smin[axe] + v < -BORNE || smax[axe] + v > BORNE) { refus = 1; return; }
+    int v;
+    v = tapee(0);
+    if (smin[axe] + v < -BORNE || smax[axe] + v > BORNE) { dit("au-del\xE0 de 999,9 mm"); return; }
     ancre();
     pousse = fait = 0;
     deplace(v);
@@ -274,10 +284,11 @@ void valeur(void) {                /* Entrée : la valeur tapée */
 int touche_edition(int t, int mods) {   /* 1 : la touche est pour l'édition */
     int i, k, e;
     if (geste == TIRER) {
-        if (t == T_ECHAP) { deplace(0); fin_tirage(); geste = 0; }
+        if (t == T_ECHAP) { deplace(0); fin_tirage(); geste = mode = 0; if (axe == 3) axe = -1; }
         return 1;
     }
     if (refus) { refus = 0; redessine(); }
+    if (mode) { touche_outil(t); return 1; }
     if (mods & 0x11) {             /* Ctrl */
         t |= 32;
         k = pos;
@@ -286,8 +297,14 @@ int touche_edition(int t, int mods) {   /* 1 : la touche est pour l'édition */
         if (k != pos) {
             ancre();
             pos = k;
+            i = ns; e = nf; k = nc;
             etat_banque(pos, 0);
-            refaire(1);
+            if (i != ns || e != nf || k != nc) {
+                for (i = 0; i < 256; i++) sel[i] = 0;
+                axe = -1;
+                nsais = 0;
+                refaire(2);
+            } else refaire(1);
         }
         return 1;
     }
@@ -308,17 +325,8 @@ int touche_edition(int t, int mods) {   /* 1 : la touche est pour l'édition */
         return 1;
     }
     if (axe < 0) return 0;
-    if (t == '.') t = ',';
-    for (i = e = 0, k = -1; i < nsais; i++) {      /* e : chiffres avant la virgule ; k : sa place */
-        if (sais[i] == ',') k = i;
-        else if (sais[i] != '-' && k < 0) e++;
-    }
-    if (t == T_ENTREE) { if (e) valeur(); }
-    else if (t == T_ARRIERE) { if (nsais) nsais--; }
-    else if (t >= '0' && t <= '9') { if (k < 0 ? e < 3 : nsais == k + 1) sais[nsais++] = t; }
-    else if (t == ',') { if (e && k < 0) sais[nsais++] = t; }
-    else if (t == '-') { if (!nsais) sais[nsais++] = t; }
-    else return 0;
+    if (t == T_ENTREE) { if (nsais && sais[nsais - 1] != '-') valeur(); }
+    else if (!tape(t, 1, 0)) return 0;
     redessine();
     return 1;
 }
@@ -347,4 +355,36 @@ void infos_choix(void) {
         cat(d, " mm");
     }
     lig[78] = 0;
+}
+
+/* ---- supprimer ---- */
+void supprime(void) {
+    int i, j, k, n, d, tout, *c;
+    if (!nsel) { dit("choisis d'abord quelque chose"); return; }
+    tout = 0;
+    for (k = 0; k < nf; k++) if (face_choisie(k)) tout = 1;        /* des faces entières : elles seules */
+    for (k = 0; k < nf; k++) {
+        d = tout ? face_choisie(k) : 0;
+        if (!tout) for (i = FD[k]; i < FD[k + 1]; i++) d |= sel[C[i]];
+        tampon[256 + k] = d;
+    }
+    commence();
+    for (i = 0; i < 256; i++) tampon[i] = -1;
+    for (n = i = j = k = 0; k < nf; k++) {         /* i lit les coins, j les récrit */
+        d = FD[k + 1];
+        if (tampon[256 + k]) { i = d; continue; }
+        for (; i < d; i++) { tampon[C[i]] = 0; C[j++] = C[i]; }
+        FC[n++] = FC[k];
+        FD[n] = j;                 /* n <= k : FD[k + 1] est déjà lu */
+    }
+    nf = n;
+    nc = j;
+    for (n = i = 0; i < ns; i++) {
+        if (tampon[i]) continue;
+        for (j = 0; j < 3; j++) S[n * 3 + j] = S[i * 3 + j];
+        tampon[i] = n++;
+    }
+    ns = n;
+    for (c = C, i = 0; i < nc; i++, c++) *c = tampon[*c];
+    finit();
 }

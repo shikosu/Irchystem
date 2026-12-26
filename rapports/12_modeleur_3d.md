@@ -79,7 +79,7 @@ La pièce, relevée sur la capture : un contour de 16 points, répété sur 4 ni
 | 0 | corriger l'attente de l'émulateur (**fait**) ; essayer le prototype sur les vraies cartes ([fiche](fiche_essai_modele.md), `apps/proto3d/`) : **fait le 26/12**, les trois contrôles sont OK | la pièce tourne sur ton écran |
 | 1 **Voir** | `MODELE.IRX` : lire un objet dans un fichier, tourner, déplacer, zoomer ; vues opaque, transparente, fil de fer. **Fait le 26/12**, sur les cartes aussi ([fiche](fiche_essai_voir.md)) | la pièce s'ouvre depuis la microSD et se tourne à la souris |
 | 2 **Choisir et déplacer** | clic sur un sommet, une arête ou une face ; déplacement bloqué sur X, Y ou Z ; grille aimantée ; annuler | on déforme un cube, puis on revient en arrière. **Écrit** ([rapport 15](15_modeleur_editer.md)), essai sur les cartes à faire ([fiche](fiche_essai_editer.md)) |
-| 3 **Créer** | boîte, prisme ; dessiner un contour ; extruder ; chanfreiner un contour ; supprimer | **la pièce de référence est refaite** : 64 sommets, 112 arêtes, 50 faces |
+| 3 **Créer** | boîte, prisme ; dessiner un contour ; extruder ; chanfreiner un contour ; supprimer | **la pièce de référence est refaite** : 64 sommets, 112 arêtes, 50 faces. **Écrit** ([rapport 17](17_modeleur_creer.md)), essayé sur les vraies cartes par Téo le 26/12 : tout est bon ([fiche](fiche_essai_creer.md)) |
 | 4 **Garder** | enregistrer, rouvrir, demander avant de fermer (`arret()`, rapport 11) ; export selon Q2 | fichier rouvert identique |
 | 5 **Confort** | plusieurs objets, couleurs, symétrie, copie | à décider après l'étape 4 |
 

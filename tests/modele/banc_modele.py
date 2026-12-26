@@ -429,7 +429,9 @@ def g_rendu():
 
     def vues(so, fa, e):
         p = projeter(so, e)
-        return p, [q for q in fa if normale_z(p, q) > 1e-6]
+        dirs = {(a, b) for q in fa for a, b in zip(q, q[1:] + q[:1])}
+        ouvert = any((b, a) not in dirs for a, b in dirs)               # son intérieur se voit aussi (rapport 17 §12)
+        return p, [q for q in fa if ouvert and abs(normale_z(p, q)) > 1e-6 or normale_z(p, q) > 1e-6]
 
     def silhouette(titre, so, fa, e):
         p, v = vues(so, fa, e)
@@ -492,7 +494,8 @@ def g_rendu():
         s.car('1')
         s.glisser(2, 256, 0)                       # 128 pas : le carré vu de dos
         s.b.images(10)
-        s.juger('opaque, carré vu de dos : rien', (s.vue() == FOND).all(), boite(s.vue() != FOND))
+        z = int(s.vue()[200, 300])                 # objet ouvert : le dos se voit, plus sombre (rapport 17 §12)
+        s.juger('opaque, carré vu de dos : montré, plus sombre', z != FOND and rvb(z).sum() < rvb(op).sum(), 'de face %04X, de dos %04X' % (op, z))
         s.car('2')
         s.b.images(10)
         s.juger('transparent, carré vu de dos : montré', (s.vue() != FOND).any())

@@ -5,7 +5,8 @@ enum { L = 640, H = 480, YB = 444, CX = 320, CY = 222, MAXE = 60, OPAQUE = 1, VE
 enum { MAJ = 0x22, PANMAX = 900 };
 enum { NSMAX = 256, NFMAX = 256, NCMAX = 1024, NTMAX = 256, NCF = 64, BORNE = 9999 };
 enum { CHOISI = 0xFA00, TIRER = 3, NIVEAUX = 38, ETAT = 2730 };
-enum { ZONE2 = 288 };              /* mots laissés aux variables propres à la banque 2 */
+enum { BOITE = 1, CYLINDRE, CHANFREIN, CONTOUR, EXTRUDE };
+enum { ZONE2 = 304 };              /* mots laissés aux variables propres à la banque 2 */
 
 /* l'objet (objet.c, lecture.c) */
 G int ns, nf, nc, nt, na, ferme;   /* sommets, faces, coins, triangles des faces concaves, arêtes, volume fermé */
@@ -19,7 +20,7 @@ G int T[512];                      /* un triangle : a, puis b << 8 | c (coins de
 G int bm[3], rayon, dec;           /* unités de la vue : 4 096 à 17 320 du milieu au sommet le plus loin (rayon).
                                       bm : le double du milieu de la boîte ; dec : le décalage à gauche */
 G int tampon[1024];                /* ne sert qu'un instant : arêtes comptées ici, ou noms de la liste, 13 mots chacun */
-G char erreur[32];                 /* vide : tout va bien. Une copie : le message peut être dans l'une ou l'autre banque */
+G char erreur[44];                 /* vide : tout va bien. Une copie : le message peut être dans l'une ou l'autre banque */
 
 /* la vue et la fenêtre (modele.c, liste.c) */
 G int f, m[9];
@@ -34,9 +35,14 @@ G char nom[68], lig[120], mes[100];
 G int sel[256], nsel;              /* 1 : sommet choisi ; leur nombre */
 G int smin[3], smax[3];            /* la boîte de la sélection, 1/10 de mm */
 G int axe, grille, geste;          /* axe actif (-1 : aucun) ; rang dans grilles ; geste en cours : 1 tourne, 2 déplace la vue, 3 TIRER */
-G int gx, gy, fx[3], fy[3], fl[3]; /* départ des flèches à l'écran ; chacune : vecteur et longueur */
+G int gx, gy, fx[4], fy[4], fl[4]; /* départ des flèches à l'écran ; chacune : vecteur et longueur ; la 4e : extruder */
 G int fait, pousse;                /* déplacement déjà appliqué par le tirage ; il a son niveau d'annulation */
-G int refus, nsais;
+G int refus, nsais;                /* le bandeau montre erreur ; caractères tapés dans sais */
 G char sais[8];
 G int pos, bas, haut, haut0;       /* annuler : l'état présent, le plus ancien, le plus récent */
 G int abm[3], adec, arayon, ap, adx, ady, atz, afoc;   /* la vue au début du geste */
+
+/* créer (outils.c, contour.c) */
+G int mode;                        /* l'outil en cours : 0, BOITE, CYLINDRE, CHANFREIN, CONTOUR, EXTRUDE */
+G int dir[3];                      /* extruder : la direction, longueur 16 384, repère de la vue (z vers le fond) */
+G int tmin, tmax;                  /* extruder : les valeurs permises */

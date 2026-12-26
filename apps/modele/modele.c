@@ -21,6 +21,11 @@ int zone2[ZONE2];                  /* les variables propres à la banque 2 : ell
 #include "objet.c"
 
 const int zooms[17] = { 50, 59, 71, 84, 100, 119, 141, 168, 200, 238, 283, 336, 400, 476, 566, 673, 800 };
+const int teintes[36] = {          /* rouge, vert, bleu de la face la plus sombre, puis ce qu'ajoute chacun des 31 pas */
+    30, 70, 40, 4, 5, 4,    60, 60, 64, 5, 5, 5,    80, 25, 25, 5, 3, 3,
+    30, 50, 90, 3, 4, 5,    90, 80, 20, 5, 5, 3,    90, 50, 20, 5, 4, 2
+};
+
 /* ---- la vue ---- */
 void depart(void) { cap = 236; site = 12; dx = dy = 0; p4 = P100; }
 int borne(int v, int b) { return v > b ? b : v < -b ? -b : v; }
@@ -57,7 +62,9 @@ void pose(void) {
 int regard(int *v) { return mulh(m[6], v[0]) + mulh(m[7], v[1]) + mulh(m[8], v[2]); }   /* v le long du regard : > 0 vers le fond */
 
 /* Du fond vers l'avant, d'après le coin le plus PROCHE de chaque face : aucune erreur sur la pièce et quatre prismes concaves, alors que
-   la moyenne des coins se trompait dans une vue sur onze (rapport 14 §7). L'ordre de l'image d'avant est déjà presque bon. */
+   la moyenne des coins se trompait dans une vue sur onze (rapport 14 §7). L'ordre de l'image d'avant est déjà presque bon.
+   Objet ouvert : on voit aussi l'intérieur. Une face vue de dos passe d'après son coin le plus LOIN : elle est alors toujours dessinée avant
+   une face de devant qui la cache (rapport 17 §12). */
 void trier(void) {
     int i, j, k, p, *v, *c, *fin, d, x, y, z;
     d = dec;
@@ -69,6 +76,8 @@ void trier(void) {
     for (i = 0; i < nf; i++) {
         p = 32767;
         for (fin = C + FD[i + 1]; c != fin; c++) if (fond[*c] < p) p = fond[*c];
+        if (!ferme && regard(FN + i * 3) >= 0)
+            for (c = C + FD[i]; c != fin; c++) if (fond[*c] > p) p = fond[*c];
         prof[i] = p;
     }
     for (i = 1; i < nf; i++) {
@@ -125,7 +134,10 @@ void scene(void) {
         for (i = 0; i < nf; i++) {
             k = ordre[i];
             v = regard(FN + k * 3);
-            if (rendu == OPAQUE && v >= 0) continue;
+            if (rendu == OPAQUE && v >= 0) {
+                if (ferme) continue;
+                v >>= 1;           /* l'intérieur, plus sombre */
+            }
             v = abs(v) >> 8;
             face(k, 1, face_choisie(k) ? 0xFDEC : ramp[FC[k] * 32 + (v > 31 ? 31 : v)], rendu == OPAQUE);
         }
@@ -144,7 +156,7 @@ void infos(void) {
     d = nombre(cat(d, "   "), ns);
     d = nombre(cat(d, " sommets  "), na);
     d = nombre(cat(d, " ar\xEAtes  "), nf);
-    d = cat(cat(d, " faces  "), ferme ? "ferm\xE9   " : "ouvert   ");
+    d = cat(cat(d, " faces  "), !nf ? "vide   " : ferme ? "ferm\xE9   " : "ouvert   ");
     d = cat(nombre(d, p4 >> 3), " %");
     if (tourne && ips) cat(nombre(cat(d, "   "), ips), " images/s");
     lig[78] = 0;
@@ -154,9 +166,13 @@ void dessine(void) {
     if (!liste) {
         scene();
         if (nsel) marques();
-        infos();
-        bandeau(lig, refus ? "au-del\xE0 de 999,9 mm" : nsel ?
-                "tirer une fl\xE8che, ou clic et valeur  G grille  A tout  Ctrl+Z annuler  \xC9chap" : "droit tourner  milieu d\xE9placer  molette zoom  1 2 3 rendu  Espace  D  O ouvrir");
+        if (mode) dessine_outil();
+        else {
+            infos();
+            bandeau(lig, refus ? erreur : nsel ?
+                    "fl\xE8ches, ou clic et valeur  E extruder  K chanfrein  X supprimer  G  A  \xC9chap" :
+                    "N nouveau  B bo\xEEte  C cylindre  P contour  O ouvrir  D  1 2 3  Espace");
+        }
     } else {
         dessine_liste();
     }
@@ -168,6 +184,7 @@ void touche(int t) {
     int r;
     if (liste) { touche_liste(t); return; }
     r = t == '1' || t == '&' ? OPAQUE : t == '2' || t == 0xE9 ? VERRE : t == '3' || t == '"' ? FIL : 0;    /* AZERTY : avec ou sans Maj */
+    if (ouvre_outil(t)) return;
     if (r) { rendu = r; redessine(); }
     else if (t == '+' || t == '=') zoom(1);
     else if (t == '-') zoom(-1);
@@ -195,6 +212,14 @@ int banque2(void) {                /* MODELE.BK2 -> banque(0) ; 0 : bon, 1 : abs
     return k && !n ? 0 : 2;
 }
 
+void couleurs_vues(void) {          /* ramp : 32 teintes par couleur */
+    const int *q;
+    int i, j;
+    q = teintes;
+    for (i = 0; i < 6; i++, q += 6)
+        for (j = 0; j < 32; j++) ramp[i * 32 + j] = rvb(q[0] + j * q[3], q[1] + j * q[4], q[2] + j * q[5]);
+}
+
 int main(void) {
     struct evt e;
     int i, bouton, bx, by, a0, b0, t, n;
@@ -213,7 +238,9 @@ int main(void) {
     grille = 2;
     axe = -1;
     depart();
+    couleurs_vues();
     debut();
+    mode = 0;
     geste = bouton = bx = by = a0 = b0 = n = 0;
     t = ms();
     while (evenement(f, &e) != FERMER) {
@@ -229,9 +256,10 @@ int main(void) {
             else if (e.boutons == B_GAUCHE) {
                 if (e.y < YB) appui(e.x, e.y, TOUCHES[7] & MAJ);
                 if (geste) { bouton = B_GAUCHE; bx = e.x; by = e.y; }
+                else if (mode == CONTOUR && e.y < YB) contour_clic(e.x, e.y);
             } else {
                 bouton = e.boutons;
-                geste = bouton == B_MILIEU || TOUCHES[7] & MAJ ? 2 : 1;
+                geste = bouton == B_MILIEU || TOUCHES[7] & MAJ ? 2 : mode == CONTOUR ? 4 : 1;      /* 4 : rien */
                 bx = e.x; by = e.y;
                 a0 = geste == 1 ? cap : dx;
                 b0 = geste == 1 ? site : dy;
@@ -241,8 +269,8 @@ int main(void) {
         else if (e.type == BOUGE && geste) {
             if (geste == TIRER) tire(e.x - bx, e.y - by);
             else if (geste == 1) penche(a0 + (e.x - bx >> 1), b0 + (e.y - by >> 1));
-            else { dx = borne(a0 + e.x - bx, PANMAX); dy = borne(b0 + e.y - by, PANMAX); redessine(); }
-        }
+            else if (geste == 2) { dx = borne(a0 + e.x - bx, PANMAX); dy = borne(b0 + e.y - by, PANMAX); redessine(); }
+        } else if (e.type == BOUGE && mode == CONTOUR) contour_bouge(e.x, e.y);
         if (e.type != IMAGE) continue;
         if (!tourne) { t = ms(); n = 0; if (!sale) continue; }
         else {
