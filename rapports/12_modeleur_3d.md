@@ -1,6 +1,6 @@
 # Rapport 12 : un mini modeleur 3D sur l'IM-1
 
-> Statut : **v0.3 — 26/12/2026, plan et choix du §6 validés par Téo. Étape 0 finie : le contrôle du prototype est juste sur les vraies cartes. Étape 1 écrite ([rapport 14](14_modeleur_voir.md)), essayée dans l'émulateur, pas encore sur les cartes.**
+> Statut : **v0.3 — 26/12/2026, plan et choix du §6 validés par Téo. Étape 0 finie : le contrôle du prototype est juste sur les vraies cartes. Étape 1 écrite ([rapport 14](14_modeleur_voir.md)), essayée sur les vraies cartes le 26/12 : tout est bon.**
 > But : créer et modifier de petits objets 3D à la souris, dans une fenêtre d'Irchystem. Pièce de référence : la plaque verte à deux pointes (capture de Téo).
 > Fini quand : **la pièce de référence est refaite de zéro sur l'IM-1, enregistrée, puis rouverte à l'identique.**
 
@@ -49,7 +49,7 @@ La pièce, relevée sur la capture : un contour de 16 points, répété sur 4 ni
 
 | Limite | Valeur | Conséquence |
 |---|---|---|
-| Code d'un programme | 8 192 mots | **la plus gênante.** `EDIT` fait 4 197 mots pour 666 lignes, soit 6,3 mots par ligne : environ 1 300 lignes de C au plus. Si ça déborde : sortir l'export dans un programme à part, ou ajouter au noyau une 2e banque de code |
+| Code d'un programme | 8 192 mots | **la plus gênante.** `EDIT` fait 4 197 mots pour 666 lignes, soit 6,3 mots par ligne : environ 1 300 lignes de C au plus. Si ça déborde : sortir l'export dans un programme à part, ou ajouter au noyau une 2e banque de code. **Atteinte à l'étape 2** : 7 837 mots, il en reste 355 ([rapport 15](15_modeleur_editer.md) §7) |
 | Variables et pile | 8 192 mots | assez pour un objet ; `banque()` en donne 14 × 8 192 de plus (autres objets, annulations) |
 | Sommets dans la carte | 256 à la fois | un objet plus gros part en paquets. Une couleur par face oblige à répéter des sommets : la pièce en prend 160, arêtes noires comprises (méthode du peintre) |
 | Mémoire d'images | 2,02 M mots pour toutes les fenêtres | 640 × 480 avec 3 images cachées passe (1,23 M) ; **1000 × 620 avec 3 images cachées ne passe pas** (2,48 M, essayé) |
@@ -77,8 +77,8 @@ La pièce, relevée sur la capture : un contour de 16 points, répété sur 4 ni
 | Étape | Contenu | Fini quand |
 |---|---|---|
 | 0 | corriger l'attente de l'émulateur (**fait**) ; essayer le prototype sur les vraies cartes ([fiche](fiche_essai_modele.md), `apps/proto3d/`) : **fait le 26/12**, les trois contrôles sont OK | la pièce tourne sur ton écran |
-| 1 **Voir** | `MODELE.IRX` : lire un objet dans un fichier, tourner, déplacer, zoomer ; vues opaque, transparente, fil de fer. **Écrit**, essai sur les cartes à faire ([fiche](fiche_essai_voir.md)) | la pièce s'ouvre depuis la microSD et se tourne à la souris |
-| 2 **Choisir et déplacer** | clic sur un sommet, une arête ou une face ; déplacement bloqué sur X, Y ou Z ; grille aimantée ; annuler | on déforme un cube, puis on revient en arrière |
+| 1 **Voir** | `MODELE.IRX` : lire un objet dans un fichier, tourner, déplacer, zoomer ; vues opaque, transparente, fil de fer. **Fait le 26/12**, sur les cartes aussi ([fiche](fiche_essai_voir.md)) | la pièce s'ouvre depuis la microSD et se tourne à la souris |
+| 2 **Choisir et déplacer** | clic sur un sommet, une arête ou une face ; déplacement bloqué sur X, Y ou Z ; grille aimantée ; annuler | on déforme un cube, puis on revient en arrière. **Écrit** ([rapport 15](15_modeleur_editer.md)), essai sur les cartes à faire ([fiche](fiche_essai_editer.md)) |
 | 3 **Créer** | boîte, prisme ; dessiner un contour ; extruder ; chanfreiner un contour ; supprimer | **la pièce de référence est refaite** : 64 sommets, 112 arêtes, 50 faces |
 | 4 **Garder** | enregistrer, rouvrir, demander avant de fermer (`arret()`, rapport 11) ; export selon Q2 | fichier rouvert identique |
 | 5 **Confort** | plusieurs objets, couleurs, symétrie, copie | à décider après l'étape 4 |

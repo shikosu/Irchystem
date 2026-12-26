@@ -2,6 +2,8 @@
 
 Compte dix minutes. Le programme n'écrit aucun fichier. Aucun bitstream à changer, `build/carte_sd` n'est pas refait.
 
+> **Passée par Téo sur les vraies cartes le 26/12 : « tout est bon ».** Les images/s n'ont pas été relevées.
+
 ## 0. Copier trois fichiers
 
 `MODELE.IRX` remplace le prototype. microSD dans le Mac (remplace `IM1` si besoin) :

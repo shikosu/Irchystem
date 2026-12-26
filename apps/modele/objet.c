@@ -6,7 +6,7 @@ int ns, nf, nc, nt, na, ferme;     /* sommets, faces, coins, triangles des faces
 int S[768];                        /* x, y, z en 1/10 de mm, repère du fichier */
 int C[1024];                       /* les coins : numéros de sommets, face après face */
 int FD[257];                       /* premier coin de la face ; FD[nf] = nc */
-int FT[256];                       /* son premier triangle dans T, -1 si elle est convexe (éventail) */
+int FT[256];                       /* éventail depuis son coin 0 (-1) ou 1 (-2) ; sinon sa place dans T, gardée tant que l'objet est ouvert */
 int FC[256];                       /* sa couleur : 0 à 5 */
 int FN[768];                       /* sa normale, longueur 32 256, dans le repère de la vue (z vers le fond) */
 int T[512];                        /* un triangle : a, puis b << 8 | c (coins de la face) */
@@ -131,7 +131,7 @@ int oreille(int *c, int *r, int n, int i) {   /* le coin r[i] peut-il être coup
     return 1;
 }
 void triangule(int k) {            /* FT[k] : -1 si la face est convexe, sinon ses triangles dans T */
-    int r[64], *c, *m, n, i, j, x, y, z;
+    int r[64], *c, *m, *t, n, i, j, x, y, z;
     c = C + FD[k];
     n = FD[k + 1] - FD[k];
     m = FN + k * 3;
@@ -140,21 +140,30 @@ void triangule(int k) {            /* FT[k] : -1 si la face est convexe, sinon s
     axu = i == 2 ? 0 : i + 1;
     axv = i ? i - 1 : 2;
     if (m[i] < 0) { x = axu; axu = axv; axv = x; }
-    FT[k] = -1;
-    for (i = 0; i < n; i++) if (cote(c[i], c[i + 1 < n ? i + 1 : 0], c[i + 2 < n ? i + 2 : i + 2 - n]) < 0) break;
-    if (i == n) return;
-    if (nt + n - 2 > NTMAX) { refuse("trop de faces concaves"); return; }
-    FT[k] = nt * 2;
+    if (FT[k] < 0) {
+        FT[k] = -1;
+        for (i = 0; i < n; i++) if (cote(c[i], c[i + 1 < n ? i + 1 : 0], c[i + 2 < n ? i + 2 : i + 2 - n]) < 0) break;
+        if (i == n) return;
+        if (n == 4) { if ((i & 1) == 0) FT[k] = -2; return; }     /* le coin rentrant, i + 1, est sur la bonne diagonale */
+        if (nt + n - 2 > NTMAX) { refuse("trop de faces concaves"); return; }
+        FT[k] = nt * 2;
+        nt += n - 2;
+    }
+    t = T + FT[k];
     for (i = 0; i < n; i++) r[i] = i;
     while (n > 2) {
         for (i = 0; i < n && !oreille(c, r, n, i); i++) ;
         if (i == n) i = 1;         /* face qui se coupe, ou coins alignés : on avance quand même */
-        T[nt * 2] = r[i ? i - 1 : n - 1];
-        T[nt * 2 + 1] = r[i] << 8 | r[i + 1 < n ? i + 1 : 0];
-        nt++;
+        *t++ = r[i ? i - 1 : n - 1];
+        *t++ = r[i] << 8 | r[i + 1 < n ? i + 1 : 0];
         n--;
         for (j = i; j < n; j++) r[j] = r[j + 1];
     }
+}
+void prepare(int k) {
+    normale(k);
+    triangule(k);
+    FN[k * 3 + 2] = -FN[k * 3 + 2];    /* la carte compte z vers le fond */
 }
 int vue(int s, int i) { return (S[s * 3 + i] * 2 - bm[i]) << dec >> 1; }   /* une coordonnée, en unités de la vue */
 
@@ -231,7 +240,7 @@ int lit_objet(char *nom) {         /* 1 : ouvert ; 0 : refusé, erreur est écri
                 ns++;
             }
         } else if (!strcmp(mot, "f")) {
-            if (face_lue()) { FC[nf] = c; FD[nf + 1] = nc; normale(nf); triangule(nf); nf++; }
+            if (face_lue()) { FC[nf] = c; FD[nf + 1] = nc; FT[nf] = -1; prepare(nf); nf++; }
         } else if (!strcmp(mot, "usemtl")) c = couleur();
         if (erreur) { nf = 0; return 0; }
         while (car >= 0 && car != 10) suite();
@@ -242,7 +251,6 @@ int lit_objet(char *nom) {         /* 1 : ouvert ; 0 : refusé, erreur est écri
     if (!erreur) {
         boite();
         compte_aretes();
-        for (i = 0; i < nf; i++) FN[i * 3 + 2] = -FN[i * 3 + 2];   /* la carte compte z vers le fond */
     }
     if (erreur) { nolig = nf = 0; return 0; }
     return 1;

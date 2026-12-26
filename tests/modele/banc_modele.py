@@ -164,10 +164,10 @@ class Session:
             chemins[n] = '%s/%s_%s' % (SORTIE, nom, n)
             open(chemins[n], 'wb').write(t.encode('latin-1'))
         if terminal:
-            chemins['TERMINAL.IRX'] = R + '/build/os/TERMINAL.IRX'
+            chemins['TERMINAL.IRX'] = R + '/build/carte_sd/TERMINAL.IRX'
         self.noms = sorted(n for n in fichiers if n.endswith('.OBJ'))
         self.nom, self.k, self.p = nom, int(terminal), (640, 360)
-        self.b = BA.Banc(R + '/build/os/IRCHYS.IMX', chemins, ['TERMINAL.IRX' if terminal else 'MODELE.IRX'], nom)
+        self.b = BA.Banc(R + '/build/carte_sd/IRCHYS.IMX', chemins, ['TERMINAL.IRX' if terminal else 'MODELE.IRX'], nom)
         self.b.souris(0, 0, 0)
         self.b.demarrer()
         self.b.images(60)
@@ -567,11 +567,12 @@ def g_gestes():
     s.glisser(2, 40, 20, maj='apres')
     v('Maj enfoncée après l\'appui du droit : tourne', a=0, b=22)
     d()
-    avant = s.vue()
-    s.glisser(1, 80, 50)
-    s.clic(200, 200)
+    s.glisser(1, 80, 50)                       # rapport 15 : le gauche choisit ; il ne tourne ni ne déplace la vue
+    s.clic(5, 5)                               # dans le vide : plus de sélection
     s.garer()
-    s.juger('bouton gauche dans la vue : rien', (s.vue() == avant).all(), ecart(s.vue() == NOIR, avant == NOIR)[1])
+    for i in range(3):
+        s.touche(ECHAP)
+    v('glisser et clic gauches : la vue ne bouge pas')
     for hid, t, e in ((DROITE, '→ : a + 8', dict(a=244)), (BAS, '↓ : b + 8', dict(a=244, b=20)), (GAUCHE, '← : a - 8', dict(b=20)), (HAUT, '↑ : b - 8', {})):
         s.touche(hid)
         v('flèche ' + t, **e)

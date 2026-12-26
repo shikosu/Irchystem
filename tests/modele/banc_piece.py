@@ -28,7 +28,7 @@ def ok(nom, c, info=''):
 
 
 def lancer(dem, plus={}):
-    b = BA.Banc(R + '/build/os/IRCHYS.IMX', dict(FI, **plus), dem, 'piece')
+    b = BA.Banc(R + '/build/carte_sd/IRCHYS.IMX', dict(FI, **plus), dem, 'piece')
     b.demarrer()
     b.images(60)
     return b
@@ -97,8 +97,8 @@ for ligne in range(7):                                       # site 12, 28, 44, 
 ok('PIECE.OBJ : %d vues, chaque face visible d\'une seule couleur' % n, not mauvais, str(mauvais[:6]))
 
 
-BIN = {n: R + '/build/os/BIN/' + n for n in ('MKDIR.IRX', 'CP.IRX')}
-b = lancer(['Terminal=TERMINAL.IRX'], dict(BIN, **{'TERMINAL.IRX': R + '/build/os/TERMINAL.IRX'}))
+BIN = {n: R + '/build/carte_sd/BIN/' + n for n in ('MKDIR.IRX', 'CP.IRX')}
+b = lancer(['Terminal=TERMINAL.IRX'], dict(BIN, **{'TERMINAL.IRX': R + '/build/carte_sd/TERMINAL.IRX'}))
 
 
 

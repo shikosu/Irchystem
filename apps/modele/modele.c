@@ -1,25 +1,28 @@
-/* modele.c : le modeleur, étape 1 « Voir » (rapport 14). Ouvre un objet .OBJ et le montre ; n'écrit aucun fichier.
+/* modele.c : le modeleur, étapes 1 « Voir » (rapport 14) et 2 « Choisir et déplacer » (rapport 15). N'écrit aucun fichier.
 
    Bouton droit : tourner     milieu, ou Maj + droit : déplacer     molette, + - : zoom     Espace : rotation seule
    1 opaque, 2 transparent, 3 fil de fer     D : vue de départ     O : la liste des objets
 
-   objet.c : la lecture et la préparation (normales, triangles) ; calcul.c : l'arithmétique sur 32 bits.
+   Gauche : choisir, ou tirer une flèche     A : tout     G : grille     Ctrl+Z, Ctrl+Y     Échap
+
+   edition.c : la sélection, les flèches, annuler ; objet.c : la lecture et la préparation (normales, triangles) ; calcul.c : l'arithmétique sur 32 bits.
    La carte graphique fait la rotation et la projection ; le tri des faces (peintre) se fait ici. */
 #include "irx.h"
 #include "im1.h"
-#include "trois_d.h"
+#include "banques.h"
 #include "calcul.c"
 #include "objet.c"
 
-enum { L = 640, H = 480, YB = 444, CX = 320, CY = 222, MAXE = 60, OPAQUE = 1, VERRE, FIL };
-enum { T_MOLETTE = 9, MAJ = 0x22, PANMAX = 900, ZMAX = 16 };   /* T_MOLETTE : MOLETTE d'irx.h, absente avant 0x0C01 */
+enum { L = 640, H = 480, YB = 444, CX = 320, CY = 222, MAXE = 60, OPAQUE = 1, VERRE, FIL, P100 = 800, PMAX = 3200 };
+enum { MAJ = 0x22, PANMAX = 900 };
 
 int f, m[9];
-int cap, site, dx, dy, niv, rendu, tourne;     /* la vue (§3) ; niv : 0 à 16, 8 = 100 % */
-int liste, ne, sel;                /* la liste est affichée ; ses noms sont dans tampon, 13 mots chacun */
+int cap, site, dx, dy, p4, rendu, tourne;      /* la vue (§3) ; p4 : le rayon P en quarts de pixel */
+int foc, tz;                       /* P / R = foc / tz */
+int liste, ne, rang;                /* la liste est affichée ; ses noms sont dans tampon, 13 mots chacun */
 int sale;                          /* il faut redessiner */
 int ordre[256], prof[256], fond[256], ramp[192], ips;
-char nom[68], lig[100], mes[100];
+char nom[68], lig[120], mes[100];
 int zooms[17] = { 50, 59, 71, 84, 100, 119, 141, 168, 200, 238, 283, 336, 400, 476, 566, 673, 800 };
 int teintes[36] = {                /* rouge, vert, bleu de la face la plus sombre, puis ce qu'ajoute chacun des 31 pas */
     30, 70, 40, 4, 5, 4,    60, 60, 64, 5, 5, 5,    80, 25, 25, 5, 3, 3,
@@ -37,17 +40,17 @@ char *nombre(char *d, unsigned n) {
 void redessine(void) { sale = 1; images(f, 1); }
 
 /* ---- la vue ---- */
-void depart(void) { cap = 236; site = 12; dx = dy = 0; niv = 8; }
+void depart(void) { cap = 236; site = 12; dx = dy = 0; p4 = P100; }
 int borne(int v, int b) { return v > b ? b : v < -b ? -b : v; }
 void zoom(int n) {
-    int p;
-    n += niv;
-    n = n < 0 ? 0 : n > ZMAX ? ZMAX : n;
-    if (n == niv) return;
-    p = zooms[niv];
-    dx = borne(muldiv(dx, zooms[n], p), PANMAX);
-    dy = borne(muldiv(dy, zooms[n], p), PANMAX);
-    niv = n;
+    int p, i;
+    p = p4;
+    for (; n > 0; n--) { for (i = 0; i < 16 && zooms[i] * 4 <= p; i++) ; if (zooms[i] * 4 > p) p = zooms[i] * 4; }
+    for (; n < 0; n++) { for (i = 16; i > 0 && zooms[i] * 4 >= p; i--) ; if (zooms[i] * 4 < p) p = zooms[i] * 4; }
+    if (p == p4) return;
+    dx = borne(muldiv(dx, p, p4), PANMAX);
+    dy = borne(muldiv(dy, p, p4), PANMAX);
+    p4 = p;
     redessine();
 }
 void penche(int a, int b) {        /* un geste de rotation */
@@ -57,14 +60,14 @@ void penche(int a, int b) {        /* un geste de rotation */
     redessine();
 }
 
-void pose(void) {                  /* M = Rx(-site) · Ry(-cap), sans perspective : ze = tz partout ; P/R = foc/tz */
-    int r[9], foc, tz;
-    td_rx(m, -site);
-    td_ry(r, -cap);
-    composer(m, m, r);
+void angle(void) {                 /* M = Rx(-site) · Ry(-cap), sans perspective : ze = tz partout */
+    vue_de(m, cap, site);
     tz = 16384;
-    foc = muldiv(zooms[niv], tz, rayon);
+    foc = muldiv(p4, tz >> 2, rayon);
     while (foc > 1023) { foc = foc + 1 >> 1; tz >>= 1; }
+}
+void pose(void) {
+    angle();
     place(19);
     gfx(0x1200, CX + dx << 4, CY + dy << 4, foc, 20000, 1);
     gfx(0x1100, m[0], m[1], m[2], m[3], m[4], m[5], 0, 0, 0, 0, 0, tz);
@@ -94,10 +97,12 @@ void trier(void) {
     }
 }
 
+#include "edition.c"
+
 /* Une face : ses coins en noir (sommets 0 à 63 de la carte), puis ses triangles, puis ses arêtes. Un triangle a la couleur de son
    premier sommet : le sommet 64 est ce coin, répété en couleur. */
 void face(int k, int plein, int teinte, int aretes) {   /* plein : ses triangles, de cette teinte */
-    int i, n, t, j, *c, *s, *q, x, y, z, d;
+    int i, n, t, j, *c, *s, *q, x, y, z, d, o;
     c = C + FD[k];
     n = FD[k + 1] - FD[k];
     d = dec;
@@ -105,12 +110,13 @@ void face(int k, int plein, int teinte, int aretes) {   /* plein : ses triangles
     place(n * 5);
     for (i = 0; i < n; i++) {
         s = S + c[i] * 3;
-        gfx(0x1300 | i, (s[0] * 2 - x) << d >> 1, (s[1] * 2 - y) << d >> 1, (z - s[2] * 2) << d >> 1, 0);
+        o = nsel && sel[c[i]] && sel[c[i + 1 < n ? i + 1 : 0]] ? CHOISI : 0;     /* l'arête de ce coin au suivant */
+        gfx(0x1300 | i, (s[0] * 2 - x) << d >> 1, (s[1] * 2 - y) << d >> 1, (z - s[2] * 2) << d >> 1, o);
     }
     if (plein) {
         place(n * 7);
         t = FT[k];
-        j = 0;
+        j = t == -2;
         for (i = 0; i < n - 2; i++) {
             if (t >= 0) { j = T[t]; q = T + t + 1; t += 2; }
             if (i == 0 || t >= 0) {
@@ -118,7 +124,7 @@ void face(int k, int plein, int teinte, int aretes) {   /* plein : ses triangles
                 gfx(0x1340, (s[0] * 2 - x) << d >> 1, (s[1] * 2 - y) << d >> 1, (z - s[2] * 2) << d >> 1, teinte);
             }
             if (t >= 0) gfx(0x1440, *q);
-            else gfx(0x1440, i + 1 << 8 | i + 2);
+            else gfx(0x1440, i + 1 + j << 8 | (i + 2 + j < n ? i + 2 + j : 0));
         }
     }
     if (aretes) {
@@ -139,7 +145,7 @@ void scene(void) {
             v = regard(FN + k * 3);
             if (rendu == OPAQUE && v >= 0) continue;
             v = abs(v) >> 8;
-            face(k, 1, ramp[FC[k] * 32 + (v > 31 ? 31 : v)], rendu == OPAQUE);
+            face(k, 1, face_choisie(k) ? 0xFDEC : ramp[FC[k] * 32 + (v > 31 ? 31 : v)], rendu == OPAQUE);
         }
     }
     if (rendu != OPAQUE) for (i = 0; i < nf; i++) face(i, 0, 0, 1);
@@ -156,11 +162,14 @@ void bandeau(char *a, char *b) {
 }
 void infos(void) {
     char *d;
-    d = nombre(cat(cat(lig, nom), "   "), ns);
+    if (nsel) { infos_choix(); return; }
+    d = cat(lig, nom);
+    if (pos) d = cat(d, " *");
+    d = nombre(cat(d, "   "), ns);
     d = nombre(cat(d, " sommets  "), na);
     d = nombre(cat(d, " ar\xEAtes  "), nf);
     d = cat(cat(d, " faces  "), ferme ? "ferm\xE9   " : "ouvert   ");
-    d = cat(nombre(d, zooms[niv] >> 1), " %");
+    d = cat(nombre(d, p4 >> 3), " %");
     if (tourne && ips) cat(nombre(cat(d, "   "), ips), " images/s");
     lig[78] = 0;
 }
@@ -170,15 +179,17 @@ void dessine(void) {
     effacer(f, liste ? BLANC : 0xE73C);
     if (!liste) {
         scene();
+        if (nsel) marques();
         infos();
-        bandeau(lig, "droit tourner  milieu d\xE9placer  molette zoom  1 2 3 rendu  Espace  D  O ouvrir");
+        bandeau(lig, refus ? "au-del\xE0 de 999,9 mm" : nsel ?
+                "tirer une fl\xE8che, ou clic et valeur  G grille  A tout  Ctrl+Z annuler  \xC9chap" : "droit tourner  milieu d\xE9placer  molette zoom  1 2 3 rendu  Espace  D  O ouvrir");
     } else {
         s = cat(lig, "Objets de ");
         dossier_courant(s, 64);
         texte(f, 8, 8, lig, NOIR, TRANSPARENT);
         for (i = 0; i < ne; i++) {
-            if (i == sel) rect(f, 208 * (i / 20), 30 + 20 * (i % 20), 208, 20, SOMBRE);
-            texte(f, 8 + 208 * (i / 20), 32 + 20 * (i % 20), (char *)tampon + i * 13, i == sel ? BLANC : NOIR, TRANSPARENT);
+            if (i == rang) rect(f, 208 * (i / 20), 30 + 20 * (i % 20), 208, 20, SOMBRE);
+            texte(f, 8 + 208 * (i / 20), 32 + 20 * (i % 20), (char *)tampon + i * 13, i == rang ? BLANC : NOIR, TRANSPARENT);
         }
         bandeau(mes, "clic, ou fl\xE8ches puis Entr\xE9e : ouvrir     \xC9chap : retour");
     }
@@ -190,7 +201,7 @@ void montre_liste(void) {          /* les 60 premiers .OBJ du dossier courant, t
     char n[14], *p;
     int t[3], i, k, r;
     p = tampon;
-    ne = sel = tourne = 0;
+    ne = rang = tourne = 0;
     liste = 1;
     for (k = 0; (r = lister(".", k, n, t)) > 0; k++) {
         i = strlen(n) - 4;
@@ -217,7 +228,9 @@ void ouvre(void) {                 /* nom -> l'objet ; un refus montre la liste 
         for (i = 0; i < nf; i++) ordre[i] = i;
         cat(cat(lig, "Modele - "), nom);
         titre(f, lig);
-        liste = tourne = 0;
+        liste = tourne = nsel = pos = bas = haut = refus = 0;
+        axe = -1;
+        for (i = 0; i < 256; i++) sel[i] = 0;
         depart();
         redessine();
         return;
@@ -235,13 +248,13 @@ void choisit(int i) {
 }
 void touche_liste(int t) {
     int s;
-    if (t == T_ENTREE) { choisit(sel); return; }
+    if (t == T_ENTREE) { choisit(rang); return; }
     if (t == T_ECHAP || t == 'o' || t == 'O') {
         if (nf) { liste = 0; redessine(); }
         return;
     }
-    s = sel + (t == T_BAS ? 1 : t == T_HAUT ? -1 : t == T_DROITE ? 20 : t == T_GAUCHE ? -20 : 0);
-    if (s >= 0 && s < ne && s != sel) { sel = s; redessine(); }
+    s = rang + (t == T_BAS ? 1 : t == T_HAUT ? -1 : t == T_DROITE ? 20 : t == T_GAUCHE ? -20 : 0);
+    if (s >= 0 && s < ne && s != rang) { rang = s; redessine(); }
 }
 
 /* ---- les gestes ---- */
@@ -264,8 +277,8 @@ void touche(int t) {
 int main(void) {
     struct evt e;
     char *p;
-    int i, j, *q, geste, bouton, bx, by, a0, b0, t, n, z, vieux, pt;
-    if (version() < 0x0902) return 1;
+    int i, j, *q, bouton, bx, by, a0, b0, t, n, pt;
+    if (version() < 0x0C01) { puts("MODELE : noyau 0x0C01 attendu"); return 1; }
     f = fenetre("Modele", L, H);
     if (f < 0) return 1;
     if ((carte() & 1) == 0) {
@@ -279,6 +292,8 @@ int main(void) {
     for (i = 0; i < 6; i++, q += 6)
         for (j = 0; j < 32; j++) ramp[i * 32 + j] = rvb(q[0] + j * q[3], q[1] + j * q[4], q[2] + j * q[5]);
     rendu = OPAQUE;
+    grille = 2;
+    axe = -1;
     depart();
     /* le nom, en majuscules ; .OBJ s'il n'a pas de point */
     lig[0] = 0;
@@ -292,39 +307,36 @@ int main(void) {
     nom[i] = 0;
     if (i) { if (!pt) strcpy(nom + i, ".OBJ"); ouvre(); }
     else montre_liste();
-    vieux = version() < 0x0C01;    /* noyau sans MOLETTE : on lit SOU_Z à chaque image (toujours 0 sur l'ancienne carte E/S) */
-    if (vieux) images(f, 1);
-    z = *(int *)0xF006;
     geste = bouton = bx = by = a0 = b0 = n = 0;
     t = ms();
     while (evenement(f, &e) != FERMER) {
-        if (e.type == TOUCHE) touche(e.touche);
-        else if (e.type == T_MOLETTE) { if (!liste) zoom(e.touche); }
+        if (e.type == TOUCHE) { if (liste || !touche_edition(e.touche, e.mods)) touche(e.touche); }
+        else if (e.type == MOLETTE) { if (!liste && geste != TIRER) zoom(e.touche); }
         else if (e.type == APPUI) {
             if (liste) {
                 if (e.boutons == B_GAUCHE && e.y >= 30 && e.y < 430) {
                     i = e.x / 208;
                     if (i < 3) choisit(i * 20 + (e.y - 30) / 20);
                 }
-            } else if (!geste && e.boutons != B_GAUCHE) {
+            } else if (geste) ;
+            else if (e.boutons == B_GAUCHE) {
+                if (e.y < YB) appui(e.x, e.y, TOUCHES[7] & MAJ);
+                if (geste) { bouton = B_GAUCHE; bx = e.x; by = e.y; }
+            } else {
                 bouton = e.boutons;
                 geste = bouton == B_MILIEU || TOUCHES[7] & MAJ ? 2 : 1;
                 bx = e.x; by = e.y;
                 a0 = geste == 1 ? cap : dx;
                 b0 = geste == 1 ? site : dy;
             }
-        } else if (e.type == LACHE) { if (e.boutons == bouton) geste = 0; }
+        } else if (e.type == LACHE) { if (geste && e.boutons == bouton) { if (geste == TIRER) fin_tirage(); geste = 0; } }
         else if (liste) geste = 0;
         else if (e.type == BOUGE && geste) {
-            if (geste == 1) penche(a0 + (e.x - bx >> 1), b0 + (e.y - by >> 1));
+            if (geste == TIRER) tire(e.x - bx, e.y - by);
+            else if (geste == 1) penche(a0 + (e.x - bx >> 1), b0 + (e.y - by >> 1));
             else { dx = borne(a0 + e.x - bx, PANMAX); dy = borne(b0 + e.y - by, PANMAX); redessine(); }
         }
         if (e.type != IMAGE) continue;
-        if (vieux) {
-            i = *(int *)0xF006 - z;
-            z += i;
-            if (i && !liste) { souris(f, &j, &pt); if (j >= 0 && j < L && pt >= 0 && pt < H) zoom(i); }
-        }
         if (!tourne) { t = ms(); n = 0; if (!sale) continue; }
         else {
             cap = cap + 1 & 255;
@@ -334,7 +346,7 @@ int main(void) {
         }
         sale = 0;
         dessine();
-        if (!tourne && !vieux) images(f, 0);
+        if (!tourne) images(f, 0);
     }
     return 0;
 }

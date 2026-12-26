@@ -1,6 +1,6 @@
 # Rapport 14 : le modeleur, étape 1 « Voir »
 
-> Contrat. Statut : **v0.1 — 26/12/2026**, d'après les choix de Téo du même jour (§1). Plan général : [rapport 12](12_modeleur_3d.md).
+> Contrat. Statut : **v0.1 — 26/12/2026, essayé sur les vraies cartes le même jour : tout est bon**. Écrit d'après les choix de Téo du même jour (§1). Plan général : [rapport 12](12_modeleur_3d.md).
 > But : `MODELE.IRX` ouvre un objet `.OBJ` de la microSD et le montre ; on tourne, déplace et zoome à la souris. Il **n'écrit aucun fichier**.
 > Fini quand : la pièce de référence s'ouvre depuis la microSD et se tourne à la souris, sur les vraies cartes.
 
@@ -78,7 +78,7 @@ Une face est d'autant plus claire qu'elle regarde vers nous.
 | O | la liste |
 | bouton gauche dans la vue | rien (étape 2) |
 
-La molette est l'événement 9 du rapport 13. Avec un noyau d'avant `0x0C01`, le programme lit `SOU_Z` lui-même.
+La molette est l'événement `MOLETTE` du rapport 13. Depuis l'étape 2, le programme demande le noyau `0x0C01` ou plus récent ; avec un plus ancien, il l'écrit dans le Terminal et finit (code 1).
 
 Rien n'est redessiné tant que rien ne change : le programme ne prend alors ni processeur ni carte graphique.
 
@@ -110,7 +110,7 @@ Pendant l'ouverture, tout le bureau attend.
 
 **Tri des faces.** Le prototype triait par la moyenne des coins. Contre un tampon Z calculé sur le Mac, cette clé se trompe sur la pièce dans 50 vues sur 544 (au pire 174 pixels sur 26 016). Trier par le coin **le plus proche** de nous : 0 sur 544, et 0 aussi sur quatre prismes concaves (L, L long, U, étoile ; 288 vues chacun). Ce n'est pas une preuve : des faces très longues, ou qui se traversent, peuvent encore se tromper.
 
-**Bancs** : `tests/modele/banc_modele.py`, écrit d'après ce contrat sans lire le code (208 cas) ; `tests/modele/banc_piece.py`, la vraie pièce sur 112 vues, un sous-dossier, une carte SD illisible. ECHECS : 0. L'événement `MOLETTE` a été essayé avec une copie du noyau `0x0C01` encore en cours d'écriture.
+**Bancs** : `tests/modele/banc_modele.py`, écrit d'après ce contrat sans lire le code (208 cas) ; `tests/modele/banc_piece.py`, la vraie pièce sur 112 vues, un sous-dossier, une carte SD illisible. ECHECS : 0. L'événement `MOLETTE` a été essayé avec une copie du noyau `0x0C01` encore en cours d'écriture ; Téo a vérifié depuis que sa souris envoie sa molette, 1 par cran.
 
 **Limites**
 - Zoom de 400 % au plus : au-delà, des sommets sortiraient des ± 2 047 pixels de la carte, qui refuse alors leurs triangles.
