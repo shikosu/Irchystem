@@ -1,6 +1,6 @@
 # Rapport 10 : le Terminal confortable, et de la place dans le noyau
 
-> Statut : **v1.1 — 23/12/2026 (1.1 : `cp` et `mv` demandent avant de remplacer), fait dans l'émulateur, essayé sur la carte le 26/12 : tout est bon.** Résultats : [fiche_essai_terminal.md](fiche_essai_terminal.md) §6. À valider par Téo : les choix N1 à N9 (§5).
+> Statut : **v1.1 — 23/12/2026 (1.1 : `cp` et `mv` demandent avant de remplacer), fait dans l'émulateur, essayé sur la carte le 26/12 : tout est bon.** Résultats : [fiche_essai_terminal.md](fiche_essai_terminal.md) §6. Choix N1 à N9 validés par Téo le 26/12 (§5).
 
 ## 0. Ce que Téo a décidé le 23/12
 
@@ -91,7 +91,7 @@ Le dernier mot tapé est complété :
 | N8 | `head`, `tail`, `hexdump`, `cc` et `edit` ne prennent pas les jokers | ils n'acceptent qu'un fichier | message « introuvable » | — |
 | N9 | `rm` et `aide` sont lus sur la microSD | de la place dans le Terminal | ils ne marchent plus si `/BIN` manque ; avec `>`, les erreurs de `rm` vont dans le fichier | — |
 
-Mon conseil : tout garder.
+**Validés par Téo le 26/12** : tous gardés, N7 dans sa nouvelle forme.
 
 ## 6. Vérifications
 

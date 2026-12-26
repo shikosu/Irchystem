@@ -67,12 +67,14 @@ Ce que tu dois voir : aucune erreur, une ligne `… bytes per cluster` (la taill
 
 ## 1. Mettre les fichiers de la phase 4
 
+*Au 26/12, les fichiers sont déjà sur la carte (version du Terminal confortable, rapport 10) : passe à la §2.*
+
 Remonte la carte (débranche et rebranche-la, ou `diskutil mountDisk /dev/diskN`). Elle apparaît sous un nom (ici `IM1` : remplace-le par le vrai nom).
 
 Les fichiers de la phase 4 sont dans `build/carte_sd/`, avec leurs empreintes dans `build/carte_sd.sha256` (Claude les fait avec `sh os/faire.sh` puis `sh os/carte_mac.sh`). Par rapport à la phase 2, il y a en plus :
 - un dossier `BIN/` avec `WC`, `HEAD`, `TAIL`, `GREP`, `HEXDUMP`, `DF`, `CP`, `MV`, `HEURE`, `AIDE`, et ce que Claude y ajoute (`MKDIR`, `RMDIR`, `PS`, `KILL`, `MEM`, `UPTIME`, `VERSION`, `CARTE`, `BUREAU`) ; tous en `.IRX` ;
 - `EDIT.IRX` et `AIDE.TXT` à la racine ;
-- le noyau `IRCHYS.IMX` qui rend la version `0x0802`.
+- le noyau `IRCHYS.IMX` qui rend la version `0x0902` (`0x0802` avant les médias, rapport 09).
 
 Vérifie les empreintes, puis copie **à la racine** (`BIN` est un dossier : `cp -R` ; `-X` pour ne pas copier les attributs du Mac), sans toucher aux fichiers que tu as déjà sur la carte :
 
