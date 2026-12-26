@@ -173,6 +173,8 @@ lune &
 @run
 run PROG.IMX [ARG...]
   Lance un programme du moniteur en plein écran, puis revient au bureau.
+  Un programme qui écrit tout seul dans les banques 32 à 40 de la SDRAM
+  efface Irchystem, mis de côté là : l'IM-1 redémarre.
 @edit
 edit FICHIER
   Ouvre l'éditeur de texte sur FICHIER. Ctrl+S enregistre, Ctrl+Q quitte,

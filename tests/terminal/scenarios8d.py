@@ -12,7 +12,7 @@ Les scénarios :
   S88c   cc dans un dossier (cd /P puis cc x.c ; cc /P/Y.C ; p/x depuis la racine)                  S88d   /BIN (T21) : l'ordre de recherche, le menu du fond
   S88e   les commandes avec des chemins (ls, cat, wc, head, grep, hexdump, > et >>)                 S88f   dossier courant hérité, DEMARRE.TXT avec un chemin, API8 lancé depuis /P
   S88g   « Quitter Irchystem » : FS_ROOT, LS du moniteur                                              S88h   un dossier qui grandit (200 fichiers, 8 secteurs par cluster ; puis 1 secteur)
-  S88i   les fonctions 53 à 56 par API8 : tous les codes du §2.4, les chemins (64 caractères, 9 niveaux), FS_ROOT après CHAQUE appel, version 0x0C01
+  S88i   les fonctions 53 à 56 par API8 : tous les codes du §2.4, les chemins (64 caractères, 9 niveaux), FS_ROOT après CHAQUE appel, version 0x0C02
   S88j   lancer et lancer_avec avec des chemins ; l'ordre de recherche par l'API                      S88k   des centaines d'opérations au hasard contre le modèle (modeles8d.ModeleFS)
   S88m   T22 : cp sur une carte presque pleine : l'ancien fichier intact, aucun cluster perdu          S88n   T22 : > et >> et un programme redirigé sur une carte presque pleine
   S88o   T22 : l'éditeur (Ctrl+S) sur une carte presque pleine : « erreur : carte pleine »            S88p   T22 : l'écriture ratée par l'API (creer, ecrire, fermer) : rien n'est remplacé
@@ -52,7 +52,7 @@ S8.SORTIE = os.path.join(SD8.BUILD, 'd_' + CARTE_ID)        # les images des car
 os.makedirs(S8.SORTIE, exist_ok=True)
 Bloque = S8.Bloque
 CFG = T.CFG
-VERSION_D = int(os.environ.get('IRCH_VERSION_ATTENDUE', '0x0C01'), 0)          # 0x0C01 : rapport 13 §2
+VERSION_D = int(os.environ.get('IRCH_VERSION_ATTENDUE', '0x0C02'), 0)          # 0x0C02 : rapport 13 §2
 MODE = {'images': False}
 S8.CMD_FONCTION.update({'CD': 53, 'DC': 54, 'MK': 55, 'RD': 56, 'FL': 49, 'RL': 51})
 S8.NOM_FONCTION.update({53: 'changer_dossier', 54: 'dossier_courant', 55: 'creer_dossier', 56: 'enlever_dossier'})

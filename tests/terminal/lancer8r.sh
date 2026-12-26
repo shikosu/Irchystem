@@ -21,7 +21,7 @@
 #   CARTES="9 10 v2 v2lv" sh tests/terminal/lancer8r.sh build/os/IRCHYS.IMX     (ou : lancer8r.sh build/os/IRCHYS.IMX 9 10 v2 v2lv)
 #   SUITES="noyau os apps 3d s8 s8t s8e s8d s9 s10 s11 s12" : ne lancer que certaines suites (défaut : toutes ; « mac » = mac_essai.py).
 # Variables : PYTHON (défaut : le Python d'IM-1), IM1_V2 (défaut : build/v2_lignev/im1k_v2 d'IM-1-irchystem), IM1_K (défaut : build/im1k de la copie : les outils des cartes 9 et 10 pour tests/noyau),
-#   IRCH_VERSION_ATTENDUE (défaut 0x0C01), FAIRE=1 (refaire outils/faire.sh et os/faire.sh avant), LOGS.
+#   IRCH_VERSION_ATTENDUE (défaut 0x0C02), FAIRE=1 (refaire outils/faire.sh et os/faire.sh avant), LOGS.
 NOYAU=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 shift
 RACINE=$(cd "$(dirname "$0")/../.." && pwd)
@@ -33,7 +33,7 @@ CARTES=${*:-${CARTES:-10 v2lv}}
 SUITES=${SUITES:-"mac noyau os apps 3d s8 s8t s8e s8d s9 s10 s11 s12"}
 LOGS=${LOGS:-$RACINE/tests/terminal/sortie/regression}
 export PYTHONDONTWRITEBYTECODE=1
-export IRCH_VERSION_ATTENDUE=${IRCH_VERSION_ATTENDUE:-0x0C01}
+export IRCH_VERSION_ATTENDUE=${IRCH_VERSION_ATTENDUE:-0x0C02}
 rc=0
 RESUME=""
 PREMIERE=1

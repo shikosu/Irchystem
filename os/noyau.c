@@ -54,7 +54,7 @@ void changer(int *de, int *vers) { (void)de; (void)vers; }   /* sur le Mac : pas
 int mien(int f) { return f >= 0 && f < NFEN && fens[f].prise && fens[f].place == courante; }
 
 /* ---- les fonctions de la table (§6) ---- */
-int n_version(void) { return 0x0C01; }   /* l'événement MOLETTE (rapport 13 §2) */
+int n_version(void) { return 0x0C02; }   /* l'événement MOLETTE (rapport 13 §2) */
 
 int n_fenetre(char *t, int l, int h) {
     int f;

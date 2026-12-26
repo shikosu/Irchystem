@@ -34,6 +34,30 @@ asm(".include \"relais.s\"");
 #define LIGNE_M ((unsigned *)0x0F10)   /* la ligne tapée : « run cc.imx … », un caractère par mot */
 #define ECRAN_T ((unsigned *)0x8000)   /* 80 x 30 ; octet bas = caractère */
 
+/* GIF.IMX range ses images à partir de la banque écrite après le nom du fichier, ou de la banque 32 : là où le noyau se met
+   de côté, qui n'aurait plus rien à remettre (l'IM-1 redémarrait, vu le 26/12). l : la ligne ; i : juste après « gif.imx ».
+   Banque absente, ou trop basse pour les programmes ouverts : la première après la dernière place prise (rapport 09 §4).
+   Rend 0 si la ligne devient trop longue. */
+int banque_gif(char *l, int i) {
+    int a, n, m;
+    while (l[i] == ' ') i++;
+    if (!l[i]) return 1;           /* pas de fichier : GIF.IMX le dira */
+    while (l[i] && l[i] != ' ') i++;
+    a = i;
+    while (l[i] == ' ') i++;
+    for (n = 0; l[i] >= '0' && l[i] <= '9' && n < 1000; i++) n = 10 * n + l[i] - '0';
+    for (m = NPLACE - 1; m > 0 && etat[m] == LIBRE; m--) ;
+    m = 80 + 16 * m;
+    if (n >= m) return 1;
+    if (a + 4 > LIGNE_MAX) return 0;
+    l[a++] = ' ';
+    l[a++] = '0' + m / 100;
+    l[a++] = '0' + m / 10 % 10;
+    l[a++] = '0' + m % 10;
+    l[a] = 0;
+    return 1;
+}
+
 int n_outil(char *ligne, char *sortie, int max) {
     char l[LIGNE_MAX + 1], nom[NOMFIC + 1];
     int i, k, n, t, b1, code, lig, col, x, t0;
@@ -47,9 +71,12 @@ int n_outil(char *ligne, char *sortie, int max) {
         if (nom[k] >= 'a' && nom[k] <= 'z') nom[k] -= 32;
     }
     nom[k] = 0;
+    x = i;                         /* dans l, juste après le nom */
     for (i = 0; nom[i] && nom[i] != '.'; i++) ;
     if (!nom[i] && k + 4 <= NOMFIC) strcpy(nom + k, ".IMX");
     if (max > 0) sortie[0] = 0;
+    for (i = strlen(nom); i > 0 && nom[i - 1] != '/'; i--) ;
+    if (!strcmp(nom + i, "GIF.IMX") && !banque_gif(l, x)) return -1;
     if (!k || MRAM[X_WON] || fa_dossier("", 1)) return -1;   /* un fichier en cours d'écriture : l'outil l'écraserait */
     dh = rs_h; dl = rs_l;          /* le dossier courant : 4 entrées libres (§6.4) */
     if (!fa_cherche(dh, dl, 0) && nlibres < 4) fa_agrandit();

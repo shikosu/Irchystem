@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scenarios9.py : les bancs S90 (gif), S91 (play : PLAY.IMX et FILM.IMX), S92 (run, erreurs), S93 (le bureau revient tel qu'il était) et S94 (Médias, le GIF en fenêtre) du contrat 09 (rapports/09_medias.md §6 et §9).
+"""scenarios9.py : les bancs S90 (gif), S91 (play : PLAY.IMX et FILM.IMX), S92 (run, erreurs, la banque des images d'un GIF), S93 (le bureau revient tel qu'il était) et S94 (Médias, le GIF en fenêtre) du contrat 09 (rapports/09_medias.md §6 et §9).
 
     python3 scenarios9.py [--noyau IRCHYS.IMX] [--apps DIR] [--medias DIR] [S90 | S93 ...]
 
@@ -232,6 +232,52 @@ def S92_run_erreurs(noyau):
     e.ok('run play pyra.imv (sans .IMX) : la vidéo paraît', k is not None)
     r = e.arret('run play pyra.imv')
     e.bureau_revenu('run play', r, '(arrete)')
+    return e
+
+
+def S92b_banque_du_gif(noyau):
+    """S92b : GIF.IMX lancé sans banque, ou avec une banque interdite, par le Terminal ou par un programme : le noyau choisit la banque ; il survit et les programmes ouverts ne changent pas."""
+    T.P8.compiler('PLEIN8', open(os.path.join(T.P8.SRC, 'PLEIN8.c')).read())
+    e = Essai9('S92b', noyau, [('f', 'FEMME.IMA', octets(FEMME)), ('f', 'PLEIN8.IRX', octets(os.path.join(T.P8.GEN, 'PLEIN8.IRX')))])
+    e.boot_t()
+    e.deplacer_terminal(300, 260)
+    e.ouvrir(('carre', 'carre'))
+
+    def photo():                                           # les programmes des places 1 et 2
+        return np.array(np.frombuffer(e.banc.cpu._sdram, dtype=np.uint16)[(80 << 13):(112 << 13)])
+
+    def images_en(b):                                      # combien de mots non nuls à partir de la banque b (2 banques par image)
+        return np.count_nonzero(np.frombuffer(e.banc.cpu._sdram, dtype=np.uint16)[(b << 13):(b + 48 << 13)])
+    e.banc.images(30)
+    s0 = photo()
+    e.ok('deux programmes ouverts, banque 320 vide au départ', np.count_nonzero(s0) > 100 and images_en(320) == 0)
+    for cmd, titre in (('run /gif.imx femme.ima', 'un chemin, sans banque'), ('run /gif.imx femme.ima 32', 'un chemin, banque 32'), ('run gif femme.ima', 'sans .IMX ni banque'),
+                       ('plein8 a', 'plein() sans banque'), ('plein8 b', 'plein() avec un chemin, des espaces et la banque 32'), ('plein8 c', 'plein() avec la banque 320'),
+                       ('plein8 d', 'outil() sans banque')):
+        n = len(e.banc.uart())
+        if cmd == 'plein8 d':                              # outil() garde l'écran d'Irchystem : on laisse le GIF charger et jouer
+            e.taper_t(cmd)
+            e.entree_t()
+            e.banc.images(150)
+            k = 0
+        else:
+            k = e.lance(cmd, 0)
+        e.ok('%s : le GIF joue' % titre, k is not None and 'femme.ima : chargement' in e.banc.uart()[n:].lower(), e.banc.uart()[n:][-200:])
+        r = e.arret(cmd)
+        u = e.banc.uart()[n:]
+        e.ok('%s : le bureau revient, sans redémarrage' % titre, r.ok and e.disp() == 1 and 'Moniteur' not in u, '%s %s' % (r.lignes[:4], u[-200:]))
+        if cmd.startswith('plein8'):
+            e.ok('%s : le programme reprend après l\'appel' % titre, '@PLEIN8 %s ' % cmd[-1] in u, u[-200:])
+        e.ok('%s : les programmes ouverts n\'ont pas changé' % titre, np.array_equal(s0, photo()))
+        if cmd == 'plein8 b':
+            e.ok('jusqu\'ici, rien dans les banques 320 et suivantes', images_en(320) == 0)
+        if cmd == 'plein8 c':
+            e.ok('la banque 320, permise, est gardée : les images y sont', images_en(320) > 10000, str(images_en(320)))
+        e.efface()
+    n = len(e.banc.uart())
+    r = e.cmd('plein8 e')
+    e.ok('ligne trop longue pour y ajouter la banque : -1, rien n\'est lancé', '@PLEIN8 e -1' in e.banc.uart()[n:] and e.disp() == 1, e.banc.uart()[n:][-200:])
+    e.essai('le Terminal répond encore', 'echo fini', ['fini'], 0)
     return e
 
 
@@ -531,7 +577,7 @@ def S94d_longue_liste(noyau):
     return e
 
 
-SCENARIOS = [S94a_medias_gif, S94b_gif_long_dossier, S94c_video_terminal, S94d_longue_liste, S90a_gif_court, S90b_gif_long, S91a_play, S91b_film, S91c_play_son, S92_run_erreurs, S93_bureau_intact]
+SCENARIOS = [S94a_medias_gif, S94b_gif_long_dossier, S94c_video_terminal, S94d_longue_liste, S90a_gif_court, S90b_gif_long, S91a_play, S91b_film, S91c_play_son, S92_run_erreurs, S92b_banque_du_gif, S93_bureau_intact]
 
 
 def main():

@@ -281,14 +281,6 @@ int lance_media(char *prog) {
     return 0;
 }
 
-/* Ajoute à tmp la 1re banque de SDRAM après la dernière place prise : GIF.IMX y met ses images (§4). */
-void ajoute_banque(void) {
-    char b[14];
-    int p, t[5];
-    for (p = 15; p > 0 && !info_place(p, b, t); p--) ;
-    nombre(cat(tmp + strlen(tmp), " "), 80 + 16 * p, 0);
-}
-
 /* gif (quoi = 2) ou play (3) sur le fichier u du dossier courant ; sa marque dit le programme : .IMV est fait pour PLAY ou pour FILM */
 int media_ici(char *u, int quoi) {
     char m[5], *prog;
@@ -303,24 +295,20 @@ int media_ici(char *u, int quoi) {
     else if (!strcmp(m, "IMV2")) prog = "FILM.IMX";
     if (!prog) { faute_txt(u, quoi == 2 ? "ce n'est pas un GIF (.IMA)" : "ce n'est pas une vid\xE9o (.IMV)"); return 1; }
     cat(cat(cat(tmp, prog), " "), u);
-    if (quoi == 2) ajoute_banque();
     return lance_media(prog);
 }
 
 int c_run(int n, char **a) {           /* run PROG[.IMX] [ARG...] */
     char *p;
-    int i, gif;
+    int i;
     if (n < 2) { erreur_arg(a[0], 0); return 2; }
     p = tmp;
     majuscules(a[1]);
-    gif = !strcmp(a[1], "GIF") || !strcmp(a[1], "GIF.IMX");
-    if (gif && n > 3) n = 3;           /* sa banque, c'est ajoute_banque() qui la choisit : une autre écraserait des programmes */
     for (i = 1; i < n; i++) {
         if (p - tmp + strlen(a[i]) > 80) { faute_txt(a[0], "ligne trop longue"); return 2; }
         if (i > 1) p = cat(p, " ");
         p = cat(p, a[i]);
     }
-    if (gif && n == 3) ajoute_banque();
     return lance_media(a[1]);
 }
 
