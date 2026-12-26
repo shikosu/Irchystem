@@ -91,5 +91,6 @@ cp *.txt sauve
 | §2 Page haut | on remonte jusqu'en haut ; une lettre tapée ramène en bas |
 | §3 Tab | bon ; environ une demi-seconde (estimée à l'œil) avant la réponse |
 | §4 Jokers, `rm`, `cp` | bon, les fichiers se créent et s'effacent bien |
+| §3 bis Flèches ← et → (version 1.2, même jour) | « tout marche » |
 
 `TRASHE~4/` dans une liste : c'est `.Trashes`, un dossier caché du Mac. Il ne gêne pas.

@@ -1,6 +1,6 @@
 # Rapport 10 : le Terminal confortable, et de la place dans le noyau
 
-> Statut : **v1.2 — 26/12/2026.** 1.0 et 1.1 (`cp` et `mv` demandent avant de remplacer) : essayées sur la carte le 26/12, tout est bon ([fiche_essai_terminal.md](fiche_essai_terminal.md) §6). **1.2 (flèches ← et →, §2 bis) : faite dans l'émulateur, à essayer sur la carte** (fiche §3 bis). Choix N1 à N9 validés par Téo le 26/12 (§5).
+> Statut : **v1.2 — 26/12/2026.** 1.0 et 1.1 (`cp` et `mv` demandent avant de remplacer) : essayées sur la carte le 26/12, tout est bon ([fiche_essai_terminal.md](fiche_essai_terminal.md) §6). 1.2 (flèches ← et →, §2 bis) : essayée sur la carte le 26/12, tout marche. Choix N1 à N9 validés par Téo le 26/12 (§5).
 
 ## 0. Ce que Téo a décidé le 23/12
 
