@@ -74,3 +74,16 @@ cp *.txt sauve
 5) jokers, rm, cp :  6) quelque chose de lent ou de bizarre :
 7) choix N1 à N9 du rapport 10 (N7 est fait) :
 ```
+
+## 6. Résultats du 26/12, sur la vraie machine
+
+| Essai | Résultat |
+|---|---|
+| Version sur la microSD | `aide cp` montre `cp [-f] SOURCE DEST` : c'est la 1.1 |
+| §1 Bureau | textes nets |
+| §1 `mem` | 2 133 mots de pile jamais touchés (3 programmes, 4 fenêtres) |
+| §2 Page haut | on remonte jusqu'en haut ; une lettre tapée ramène en bas |
+| §3 Tab | bon ; environ une demi-seconde (estimée à l'œil) avant la réponse |
+| §4 Jokers, `rm`, `cp` | bon, les fichiers se créent et s'effacent bien |
+
+`TRASHE~4/` dans une liste : c'est `.Trashes`, un dossier caché du Mac. Il ne gêne pas.
