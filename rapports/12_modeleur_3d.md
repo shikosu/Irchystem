@@ -1,12 +1,12 @@
 # Rapport 12 : un mini modeleur 3D sur l'IM-1
 
-> Statut : **v0.2 — 26/12/2026, plan et choix du §6 validés par Téo. Émulateur corrigé (§2) ; le modeleur lui-même n'est pas commencé.**
+> Statut : **v0.3 — 26/12/2026, plan et choix du §6 validés par Téo. Étape 0 finie : le contrôle du prototype est juste sur les vraies cartes. Étape 1 écrite ([rapport 14](14_modeleur_voir.md)), essayée dans l'émulateur, pas encore sur les cartes.**
 > But : créer et modifier de petits objets 3D à la souris, dans une fenêtre d'Irchystem. Pièce de référence : la plaque verte à deux pointes (capture de Téo).
 > Fini quand : **la pièce de référence est refaite de zéro sur l'IM-1, enregistrée, puis rouverte à l'identique.**
 
 ## 1. Réponse courte
 
-**Oui, c'est possible, avec le processeur et la carte graphique actuels.** Un prototype jetable affiche la pièce à 60 images/s et retrouve la face cliquée. Il a tourné **dans l'émulateur seulement**, avec la carte v2 + `LINE_V` ; rien n'a été essayé sur les vraies cartes.
+**Oui, c'est possible, avec le processeur et la carte graphique actuels.** Un prototype jetable affiche la pièce à 60 images/s et retrouve la face cliquée. Il a tourné dans l'émulateur, puis sur les vraies cartes (26/12) : les trois sommes de contrôle de l'image sont les mêmes.
 
 ![Six angles, faces opaques](../maquettes/modeleur_essai_opaque.png)
 ![Faces transparentes, toutes les arêtes visibles](../maquettes/modeleur_essai_transparent.png)
@@ -61,7 +61,7 @@ La pièce, relevée sur la capture : un contour de 16 points, répété sur 4 ni
 
 | Solution | Pour | Contre |
 |---|---|---|
-| **A. Peintre** : trier les faces, dessiner du fond vers l'avant, chaque face suivie de ses arêtes | aucun changement matériel ; pas de tampon Z ; juste sous les 6 angles essayés (contrôle à l’œil) | peut se tromper avec des faces très longues ou qui se traversent |
+| **A. Peintre** : trier les faces, dessiner du fond vers l'avant, chaque face suivie de ses arêtes | aucun changement matériel ; pas de tampon Z ; juste sous les 6 angles essayés (contrôle à l’œil), puis chiffré : [rapport 14](14_modeleur_voir.md) §7 | peut se tromper avec des faces très longues ou qui se traversent |
 | B. `LINE_V` avec test Z dans la carte graphique | juste dans presque tous les cas | Verilog, bancs, synthèse ; il reste 560 cases sous le plafond de 65 % (13 478 − 12 918), coût inconnu |
 
 **Choix : A**, B seulement si A gêne en pratique.
@@ -76,8 +76,8 @@ La pièce, relevée sur la capture : un contour de 16 points, répété sur 4 ni
 
 | Étape | Contenu | Fini quand |
 |---|---|---|
-| 0 | corriger l'attente de l'émulateur (**fait**) ; essayer le prototype sur les vraies cartes ([fiche](fiche_essai_modele.md), `apps/proto3d/`, `build/proto3d/MODELE.IRX`) | la pièce tourne sur ton écran |
-| 1 **Voir** | `MODELE.IRX` : lire un objet dans un fichier, tourner, déplacer, zoomer ; vues opaque, transparente, fil de fer | la pièce s'ouvre depuis la microSD et se tourne à la souris |
+| 0 | corriger l'attente de l'émulateur (**fait**) ; essayer le prototype sur les vraies cartes ([fiche](fiche_essai_modele.md), `apps/proto3d/`) : **fait le 26/12**, les trois contrôles sont OK | la pièce tourne sur ton écran |
+| 1 **Voir** | `MODELE.IRX` : lire un objet dans un fichier, tourner, déplacer, zoomer ; vues opaque, transparente, fil de fer. **Écrit**, essai sur les cartes à faire ([fiche](fiche_essai_voir.md)) | la pièce s'ouvre depuis la microSD et se tourne à la souris |
 | 2 **Choisir et déplacer** | clic sur un sommet, une arête ou une face ; déplacement bloqué sur X, Y ou Z ; grille aimantée ; annuler | on déforme un cube, puis on revient en arrière |
 | 3 **Créer** | boîte, prisme ; dessiner un contour ; extruder ; chanfreiner un contour ; supprimer | **la pièce de référence est refaite** : 64 sommets, 112 arêtes, 50 faces |
 | 4 **Garder** | enregistrer, rouvrir, demander avant de fermer (`arret()`, rapport 11) ; export selon Q2 | fichier rouvert identique |
