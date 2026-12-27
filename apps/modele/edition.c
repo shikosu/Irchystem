@@ -219,6 +219,7 @@ void refaire(int tout) {           /* 0 : les sommets choisis ont bougé ; 1 : t
         for (p = sel[*c]; c != fin && sel[*c] == p; c++) ;
         if (tout || c != fin) prepare(k);      /* tous ses coins ensemble, ou aucun : même direction, mêmes triangles */
     }
+    traits(tout);                  /* avant boite() : fond y sert encore */
     boite();
     recadre();
     compte();

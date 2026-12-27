@@ -8,6 +8,7 @@
 #include "appels.h"
 #include "commun.c"
 #include "calcul.c"
+#include "traits.c"
 #include "lecture.c"
 void ouvre(void);                  /* liste.c */
 #include "garder.c"

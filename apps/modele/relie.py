@@ -70,12 +70,16 @@ else:
     dit = 'banque 1 : %d mots de code, %d de variables' % (len(m[1]), s1['__end'] - 0xA000)
     for b, s in syms.items():
         zone = 0 if b == 1 else int(re.search(r'ZONE%d = (\d+)' % b, open(A + 'vars.h').read()).group(1))
+        if b == 3:                          # le bout de la zone est à la table des traits
+            zone_libre = zone - int(re.search(r'TRAITS = (\d+)', open(A + 'vars.h').read()).group(1))
+        else:
+            zone_libre = zone
         propres = s['__end'] - s['__bss']
         for nom, bon in [
                 ('passages différents', s['tab'] == s1['tab'] and m[b][1:n] == m[1][1:n]),
                 ('un relais a été allongé', s['fintete'] - s['tab'] == len(vers[b]) + 5 * relais[b]),
                 ('une variable a une valeur de départ (mettre const)', b == 1 or s['__bss'] == s['__data']),
-                ('ZONE%d est trop petit : %d mots' % (b, propres), b == 1 or propres <= zone),
+                ('ZONE%d est trop petit : %d mots' % (b, propres), b == 1 or propres <= zone_libre),
                 ('plus de 8 192 mots de code : %d' % len(m[b]), len(m[b]) <= 8192 - zone)]:
             if not bon:
                 sys.exit('banque de code %d : %s' % (b, nom))
@@ -84,5 +88,5 @@ else:
         o = bytearray(open(B + 'MODELE.BK%d' % b, 'rb').read())
         o[2:4] = bytes([somme >> 8, somme & 255])
         open(B + 'MODELE.BK%d' % b, 'wb').write(o)
-        dit += ' ; banque %d : %d mots, %d de variables dans zone%d (%d)' % (b, len(m[b]), propres, b, zone)
+        dit += ' ; banque %d : %d mots, %d de variables dans zone%d (%d)' % (b, len(m[b]), propres, b, zone_libre)
     print(dit)

@@ -112,6 +112,7 @@ int lit_objet(char *nom, int suite_) {         /* suite_ : à la suite de l'obje
     if (!erreur[0]) {
         boite();
         compte_aretes();
+        traits(2);
     }
     if (erreur[0]) { nolig = nf = 0; return 0; }
     return 1;

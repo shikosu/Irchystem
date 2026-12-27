@@ -63,6 +63,7 @@ void colore(int c) {               /* puis plus rien n'est choisi : une face cho
     if (ch) {
         empile();
         for (k = 0; k < nf; k++) if (prof[k]) FC[k] = c;
+        traits(1);
     }
     for (i = 0; i < NSMAX; i++) sel[i] = 0;
     mode = 0;

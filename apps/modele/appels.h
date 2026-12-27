@@ -25,6 +25,7 @@ void dessine_garde(void);
 int libre(int a);                  /* peut-on fermer l'objet ? Sinon la question est posée */
 int touche_outil_ou_question(int t);
 void montre_etat(void);
+void traits(int tout);             /* refaire les marques des traits */
 /* vers la banque 1 */
 void prepare(int k);
 void boite(void);
@@ -39,5 +40,6 @@ void tasse(int tout);
 void empile(void);
 void depile(void);
 int ouvre_outil(int t);                  /* de la banque 3 à la 2 : la banque 1 relaie ; tape et tapee aussi */
+void traits(int tout);             /* de la banque 2 à la 3, pareil */
 int tape(int t, int signe, int entier);
 int tapee(int entier);

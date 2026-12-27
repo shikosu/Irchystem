@@ -1,6 +1,6 @@
 # 24. Le modeleur : ne garder que les traits utiles
 
-**v0.2, 27/12/2026**, accepté par Téo. Contrat, écrit avant le code. Étape C du [rapport 22](22_plus_de_faces.md). Choix de Téo : le modeleur choisit seul, une touche réaffiche tout.
+**v1.0, 27/12/2026** : fait (§5), essayé par Téo sur les vraies cartes (« tout est bon »). Le contrat (§1 à 4) a été écrit avant le code et accepté par Téo. Étape C du [rapport 22](22_plus_de_faces.md). Choix de Téo : le modeleur choisit seul, une touche réaffiche tout.
 
 **Fini quand** un cylindre de 64 côtés s'affiche sans ses 64 traits verticaux, avec son contour, et que le personnage reste lisible.
 
@@ -35,3 +35,29 @@ Un cylindre de 9 côtés et plus paraît donc lisse (pli de 40° ou moins) ; à 
 ## 4. Bancs
 
 Chaque condition seule ; pli de 39° et de 41° ; contour sous 32 vues ; objet ouvert ; F, sélection et clic sur un trait caché ; après extruder, couleur, annuler. Bancs d'avant : repassés avec tous les traits, puis un passage avec les traits choisis.
+
+## 5. Réalisé
+
+| Fichier | Rôle |
+|---|---|
+| `apps/modele/traits.c` | nouveau, banque 3 : la table des voisines et des marques, 1 280 mots au bout de la banque |
+| `modele.c` | F, et `face()` qui choisit les traits à chaque image |
+| `edition.c`, `lecture.c`, `assembler.c` | refaire la table quand les faces, les normales ou les couleurs changent |
+| `relie.py` | refuse de fabriquer si les variables de la banque 3 touchent la table |
+| `tests/modele/banc_traits.py` | les bancs, 377 cas |
+
+**Place** : 300 mots de plus en banque 1 (il en reste 146), 9 en banque 2, 423 en banque 3 ; j'avais estimé 300 à 450 en tout. Pile : 164 mots au plus, 193 jamais touchés.
+
+**Le seuil** est à 40,9° et non 40° : les cotes sont au dixième de millimètre, et un cylindre de 9 côtés (40° exactement) garderait sinon des traits au hasard.
+
+**Vitesses** (émulateur, images/s)
+
+| | Avant | Après |
+|---|---|---|
+| Rotation, personnage, sphère, pièce : un tour entier | 60 | 60 |
+| Tirer un choix : pièce, personnage, sphère | 59, 44, 54 | 59, 42, 48 |
+| Tirer tout : pièce, personnage, sphère | 60, 29, 32 | 59, 25, 30 |
+
+La première écriture descendait à 53 en rotation sur le personnage. Trois corrections : le regard de chaque face n'est calculé qu'une fois, les coins partent sans appel de fonction au-delà de 255 sommets, et le cas « rien n'est choisi » a sa boucle à lui. Tirer coûte un peu plus qu'avant : les plis des faces qui bougent sont recalculés à chaque image.
+
+**Bancs** : 377 cas pour les traits, 0 échec ; chaque trait envoyé à la carte est comparé au contrat, et la table à un calcul à part. Les 50 groupes de bancs d'avant passent dans les deux modes, 0 échec. Six programmes volontairement faux sont tous attrapés.

@@ -7,7 +7,8 @@ enum { NSMAX = 384, NFMAX = 256, NCMAX = 1280, NTMAX = 256, NCF = 64, BORNE = 99
 enum { CHOISI = 0xFA00, TIRER = 3, NIVEAUX = 35, ETAT = 2730 };
 enum { BOITE = 1, CYLINDRE, CHANFREIN, CONTOUR, EXTRUDE, COULEUR, MIROIR, NOMMER, QUESTION, TOURNER, TAILLE };      /* mode ; à partir de NOMMER : banque 3 */
 enum { FIN = 1, TOUCHER, OUVRIR };  /* ce qui attend la réponse à une question */
-enum { ZONE2 = 48, ZONE3 = 576 };  /* mots laissés aux variables propres aux banques 2 et 3, à la fin de leur banque de code (rapport 23) */
+enum { TRAITS = 1280, BORD = 0x100, LIMITE = 0x200, PLI = 0x400, FAIT = 0x800 };      /* les marques des traits (traits.c), après les variables de ZONE3 */
+enum { ZONE2 = 48, ZONE3 = 1856 };  /* mots laissés aux variables propres aux banques 2 et 3, à la fin de leur banque de code (rapport 23) */
 
 /* l'objet (objet.c, lecture.c) */
 G int ns, nf, nc, nt, na, ferme;   /* sommets, faces, coins, triangles des faces concaves, arêtes, volume fermé */
@@ -27,6 +28,7 @@ G char erreur[44];                 /* vide : tout va bien. Une copie : le messag
 G int f, m[9];
 G int cap, site, dx, dy, p4, rendu, tourne;    /* la vue (rapport 14 §3) ; p4 : le rayon P en quarts de pixel */
 G int foc, tz;                     /* P / R = foc / tz */
+G int tous;                        /* F : 1, tous les traits ; 0, les utiles (rapport 24) */
 G int objet;                       /* un objet est ouvert, même vide */
 enum { INSERER = 2 };              /* liste : celle de I */
 G int liste;                       /* la liste est affichée (1 : ouvrir, 2 : insérer) ; ses noms sont dans tampon */

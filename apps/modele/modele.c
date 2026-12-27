@@ -1,6 +1,7 @@
 /* modele.c : le modeleur, étapes 1 « Voir » (rapport 14) et 2 « Choisir et déplacer » (rapport 15). Étapes 3 « Créer » (rapport 17), 4 « Garder » (rapport 19).
 
    Bouton droit : tourner     milieu, ou Maj + droit : déplacer     molette, + - : zoom     Espace : rotation seule
+   F : les traits utiles, ou tous (rapport 24)
    1 opaque, 2 transparent, 3 fil de fer     D : vue de départ     O : la liste des objets
 
    Gauche : choisir, ou tirer une flèche     A : tout     G : grille     Ctrl+Z, Ctrl+Y     Ctrl+S     Échap
@@ -8,7 +9,7 @@
 
    Trois banques de code (rapports 16 et 19). Ici, la banque 1, ce qui tourne à chaque image : edition.c (la sélection, les flèches, annuler),
    objet.c (normales, triangles), calcul.c (l'arithmétique sur 32 bits). Dans les autres, ce qui tourne une fois par action :
-   banque2.c, les outils ; banque3.c, les fichiers. Les variables : vars.h.
+   banque2.c, les outils ; banque3.c, les fichiers et le choix des traits. Les variables : vars.h.
    La carte graphique fait la rotation et la projection ; le tri des faces (peintre) se fait ici. */
 #include "irx.h"
 #include "im1.h"
@@ -66,7 +67,8 @@ int regard(int *v) { return mulh(m[6], v[0]) + mulh(m[7], v[1]) + mulh(m[8], v[2
    la moyenne des coins se trompait dans une vue sur onze (rapport 14 §7). Rangées par tranches de profondeur, puis en ordre exact dans chaque tranche.
    Objet ouvert : on voit aussi l'intérieur. Une face vue de dos passe d'après son coin le plus LOIN : elle est alors toujours dessinée avant
    une face de devant qui la cache (rapport 17 §12). */
-void trier(void) {                 /* prof[0 .. nvu - 1] : les faces à dessiner, du fond vers l'avant ; ordre : les listes des tranches, numéro + 1 */
+void trier(void) {                 /* prof[0 .. nvu - 1] : les faces à dessiner, du fond vers l'avant ; ordre : les listes des tranches, numéro + 1 ;
+                                      à la fin, le regard sur la face : < 0 si elle est tournée vers nous */
     int i, k, p, *v, *c, *fin, *q, d, x, y, z, r, tout;
     d = dec;
     x = bm[0]; y = bm[1]; z = bm[2];
@@ -77,7 +79,7 @@ void trier(void) {                 /* prof[0 .. nvu - 1] : les faces à dessiner
     v = FN;
     for (i = 0; i < nf; i++, v += 3) {
         r = mulh(m[6], v[0]) + mulh(m[7], v[1]) + mulh(m[8], v[2]);
-        if (r >= 0 && !tout) { prof[i] = -32768; continue; }
+        if (r >= 0 && !tout) { prof[i] = -32768; ordre[i] = 1; continue; }
         c = C + FD[i]; fin = C + FD[i + 1];
         p = fond[*c++];
         if (ferme || r < 0) { for (; c != fin; c++) if (fond[*c] < p) p = fond[*c]; }
@@ -93,7 +95,12 @@ void trier(void) {                 /* prof[0 .. nvu - 1] : les faces à dessiner
         *q = i + 1;
     }
     nvu = 0;
-    for (i = 143; i >= 0; i--) for (k = fond[i]; k; k = ordre[k - 1]) prof[nvu++] = k - 1;
+    for (i = 143; i >= 0; i--) for (k = fond[i]; k; k = p) {
+        p = ordre[--k];
+        ordre[k] = regard(FN + k * 3);
+        prof[nvu++] = k;
+    }
+
 }
 
 #include "edition.c"
@@ -108,15 +115,21 @@ void envoie(int e, int s, int o) {
     d = dec;
     gfx(0x1300 | e, (v[0] * 2 - bm[0]) << d >> 1, (v[1] * 2 - bm[1]) << d >> 1, (bm[2] - v[2] * 2) << d >> 1, o);
 }
-void face(int k, int plein, int teinte, int aretes) {   /* plein : ses triangles, de cette teinte */
-    int i, n, t, j, *c, *q, *r, a, b;   /* r : les coins, par leur numéro dans la carte */
+int bmarq;                         /* la banque de MARQ, traits.c */
+void face(int k, int plein, int teinte, int aretes) {   /* plein : ses triangles, de cette teinte ; aretes : 1 toutes, 2 les utiles */
+    int i, n, t, j, *c, *q, *r, a, b, d;   /* r : les coins, par leur numéro dans la carte */
     c = C + FD[k];
     n = FD[k + 1] - FD[k];
     r = c;
     if (gros) {
         r = fond;
         place(n * 5);
-        for (i = 0; i < n; i++) envoie(i, c[i], sel[c[i]] ? CHOISI : 0);
+        d = dec;
+        for (i = 0; i < n; i++) {  /* envoie(i, c[i], ...), sans l'appel : jusqu'à 1 280 coins par image */
+            t = c[i];
+            q = S + t * 3;
+            gfx(0x1300 | i, (q[0] * 2 - bm[0]) << d >> 1, (q[1] * 2 - bm[1]) << d >> 1, (bm[2] - q[2] * 2) << d >> 1, -sel[t] & CHOISI);
+        }
     }
     if (plein) {
         place(n * 7);
@@ -124,7 +137,13 @@ void face(int k, int plein, int teinte, int aretes) {   /* plein : ses triangles
         j = t == -2;
         if (t < 0) {
             envoie(255, c[j], teinte);
-            for (i = 1; i < n - 1; i++) gfx(0x14FF, r[i + j] << 8 | r[i + 1 + j < n ? i + 1 + j : 0]);
+            q = r + j + 1;
+            a = *q++;
+            for (i = n - 2; i; i--) {
+                b = i == j ? *r : *q++;        /* j = 1 : un quadrilatère, son dernier triangle revient au coin 0 */
+                gfx(0x14FF, a << 8 | b);
+                a = b;
+            }
         } else for (q = T + t, i = n - 2; i; i--) {
             envoie(255, c[*q++], teinte);
             gfx(0x14FF, r[*q >> 8] << 8 | r[*q & 255]);
@@ -133,9 +152,27 @@ void face(int k, int plein, int teinte, int aretes) {   /* plein : ses triangles
     }
     if (aretes) {
         place(n * 2 + 2);
-        if (nsel) for (i = 0; i < n; i++) {
+        if (aretes > 1) {          /* les utiles ; t : la marque de l'arête (traits.c) */
+            lire_banque(bmarq, 8192 - TRAITS + FD[k], fond + NCF, n);      /* fond : 64 à 127 sont libres après trier() */
+            j = ordre[k];
+            a = *r;
+            q = fond + NCF;
+            if (!nsel) for (; n; r++) {
+                t = *q++;
+                n--;
+                if (t & (BORD | LIMITE | PLI) || (ordre[t & 255] ^ j) < 0) { b = n ? r[1] : a; gfx(0x1F00 | *r, b << 8 | b); }
+            } else for (; n; r++, c++) {
+                t = *q++;
+                b = --n ? r[1] : a;
+                i = sel[*c];
+                if (!(t & (BORD | LIMITE | PLI)) && (ordre[t & 255] ^ j) >= 0 && !(i && sel[n ? c[1] : C[FD[k]]])) continue;
+                t = *r;
+                if (i) gfx(0x1F00 | b, t << 8 | t);      /* orange si les deux bouts sont choisis : la couleur du départ */
+                else gfx(0x1F00 | t, b << 8 | b);
+            }
+        } else if (nsel) for (i = 0; i < n; i++) {
             a = r[i]; b = r[i + 1 < n ? i + 1 : 0];
-            if (sel[c[i]]) gfx(0x1F00 | b, a << 8 | a);      /* orange si les deux bouts sont choisis : la couleur du départ */
+            if (sel[c[i]]) gfx(0x1F00 | b, a << 8 | a);
             else gfx(0x1F00 | a, b << 8 | b);
         } else for (i = 0; i < n; i += 2) gfx(0x1F00 | r[i], r[i + 1 < n ? i + 1 : 0] << 8 | r[i + 2 < n ? i + 2 : i + 2 - n]);
     }
@@ -157,12 +194,12 @@ void scene(void) {
     if (rendu != FIL) {
         for (i = 0; i < nvu; i++) {
             k = prof[i];
-            v = regard(FN + k * 3);
+            v = ordre[k];
             if (rendu == OPAQUE && v >= 0) {
                 v >>= 1;           /* l'intérieur, plus sombre */
             }
             v = abs(v) >> 8;
-            face(k, 1, face_choisie(k) ? 0xFDEC : ramp[FC[k] * 32 + (v > 31 ? 31 : v)], rendu == OPAQUE);
+            face(k, 1, face_choisie(k) ? 0xFDEC : ramp[FC[k] * 32 + (v > 31 ? 31 : v)], rendu != OPAQUE ? 0 : tous ? 1 : 2);
         }
     }
     if (rendu != OPAQUE) for (i = 0; i < nf; i++) face(i, 0, 0, 1);
@@ -218,6 +255,7 @@ void touche(int t) {
     else if (t == T_HAUT) penche(cap, site - 8);
     else if (t == ' ') { tourne = !tourne; ips = 0; redessine(); }
     else if (t == 'd' || t == 'D' || t == T_DEBUT) { depart(); redessine(); }
+    else if (t == 'f' || t == 'F') { tous = !tous; dit(tous ? "traits : tous" : "traits : les utiles"); }
     else if (t == 'o' || t == 'O') { mes[0] = 0; montre_liste(); }
 }
 
@@ -268,6 +306,7 @@ int main(void) {
         while (evenement(f, &e) != FERMER) ;
         return 2;
     }
+    bmarq = banque(1);
     rendu = OPAQUE;
     grille = 2;
     axe = -1;
