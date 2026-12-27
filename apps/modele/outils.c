@@ -396,7 +396,7 @@ int tapee(int entier) {            /* la valeur de sais, et la vide */
     nsais = 0;
     return v;
 }
-const int sans_maj[6] = { '&', 0xE9, '"', 39, '(', '-' };
+const int sans_maj[7] = { '&', 0xE9, '"', 39, '(', '-', 0xE8 };
 void touche_outil(int t) {
     int i, cotes;
     redessine();
@@ -432,7 +432,7 @@ void touche_outil(int t) {
         return;
     }
     if (mode == COULEUR) {         /* avec ou sans Maj sur AZERTY */
-        for (i = 0; i < 6; i++) if (t == '1' + i || t == sans_maj[i]) { colore(i); return; }
+        for (i = 0; i < 7; i++) if (t == '1' + i || t == sans_maj[i]) { colore(i); return; }
         return;
     }
     if (mode == MIROIR) {
@@ -488,7 +488,7 @@ void dessine_outil(void) {
         aide = "Entr\xE9e : chanfreiner   \xC9chap : abandonner";
     } else if (mode == COULEUR) {
         cat(d, palette);
-        aide = "1 \xE0 6, ou clic sur un nom     \xC9chap : abandonner";
+        aide = "1 \xE0 7, ou clic sur un nom     \xC9chap : abandonner";
     } else if (mode == MIROIR) {
         cat(d, "Sym\xE9trie   miroir en X = 0, Y = 0 ou Z = 0");
         aide = "X, Y ou Z : l'axe     \xC9chap : abandonner";

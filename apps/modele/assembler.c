@@ -55,7 +55,7 @@ void duplique(void) {                 /* Ctrl+D : à + 10 mm sur X */
 }
 
 /* ---- couleur ---- */
-const char palette[68] = "Couleur   1 vert   2 gris   3 rouge   4 bleu   5 jaune   6 orange";
+const char palette[76] = "Couleur   1 vert   2 gris   3 rouge   4 bleu   5 jaune   6 orange   7 peau";
 void colore(int c) {               /* puis plus rien n'est choisi : une face choisie est orange, on ne verrait pas sa couleur */
     int i, k, ch;
     ch = 0;
@@ -71,14 +71,14 @@ void colore(int c) {               /* puis plus rien n'est choisi : une face cho
 void clic_couleur(int x) {         /* sur un nom, ou sur le carré qui le précède : deux caractères avant son chiffre */
     int i, c;
     x = x - 8 >> 3;
-    if (x > 66) return;
-    for (i = c = 0; i <= x + 2 && palette[i]; i++) if (palette[i] >= '1' && palette[i] <= '6') c = palette[i] - '0';
+    if (x > 74) return;
+    for (i = c = 0; i <= x + 2 && palette[i]; i++) if (palette[i] >= '1' && palette[i] <= '7') c = palette[i] - '0';
     if (c) colore(c - 1);
 }
 void dessine_couleurs(void) {
     int i;
     for (i = 0; palette[i]; i++)
-        if (palette[i] >= '1' && palette[i] <= '6') rect(f, i * 8 - 8, YB + 4, 12, 12, ramp[(palette[i] - '1') * 32 + 24]);
+        if (palette[i] >= '1' && palette[i] <= '7') rect(f, i * 8 - 8, YB + 4, 12, 12, ramp[(palette[i] - '1') * 32 + 24]);
 }
 
 /* ---- symétrie : le miroir est le zéro de l'axe a ---- */

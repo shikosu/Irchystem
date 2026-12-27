@@ -56,11 +56,11 @@ void lit_mot(int fin) {            /* fin : un caractère qui l'arrête aussi, 0
     for (i = 0; !fin_mot() && car != fin; suite()) if (i < 7) mot[i++] = car >= 'A' && car <= 'Z' ? car + 32 : car;
     mot[i] = 0;
 }
-const char couleurs[6][8] = { "vert", "gris", "rouge", "bleu", "jaune", "orange" };
+const char couleurs[7][8] = { "vert", "gris", "rouge", "bleu", "jaune", "orange", "peau" };
 int couleur(void) {
     int i;
     lit_mot('.');
-    for (i = 0; i < 6; i++) if (!strcmp(mot, couleurs[i])) return i;
+    for (i = 0; i < 7; i++) if (!strcmp(mot, couleurs[i])) return i;
     perte = 1;
     return 1;
 }

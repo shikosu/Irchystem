@@ -20,7 +20,7 @@ Texte, une instruction par ligne (LF ou CR LF), mots séparés par des espaces o
 |---|---|
 | `v x y z` | un sommet. Nombres décimaux, **arrondis au 1/10 de mm** (0,05 s'éloigne de zéro). Ce qui suit z est ignoré |
 | `f a b c …` | une face, de 3 à 64 coins. Numéros à partir de 1 ; négatif : en partant du dernier sommet lu (−1). `a/t/n` : ce qui suit `/` est ignoré. Coins dans le sens inverse des aiguilles d'une montre, vus de dehors |
-| `usemtl nom` | couleur des faces suivantes : `vert` (aussi celle d'avant tout `usemtl`), `gris`, `rouge`, `bleu`, `jaune`, `orange`. Majuscules acceptées ; la suite à partir d'un point est ignorée ; nom inconnu : `gris` |
+| `usemtl nom` | couleur des faces suivantes : `vert` (aussi celle d'avant tout `usemtl`), `gris`, `rouge`, `bleu`, `jaune`, `orange`, `peau`. Majuscules acceptées ; la suite à partir d'un point est ignorée ; nom inconnu : `gris` |
 | autre chose | ignorée (`#`, `o`, `g`, `s`, `vn`, `vt`, `mtllib`, `l`, ligne vide) |
 
 Une face peut être **concave** (découpée en triangles par la méthode des oreilles). Elle doit être plane et ne pas se couper.

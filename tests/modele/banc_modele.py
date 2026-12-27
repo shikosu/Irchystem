@@ -80,7 +80,7 @@ def lire_obj(texte):
             coul.append(c)
         elif m[0] == 'usemtl':
             c = m[1].lower().split('.')[0]
-            c = c if c in ('vert', 'gris', 'rouge', 'bleu', 'jaune', 'orange') else 'gris'
+            c = c if c in ('vert', 'gris', 'rouge', 'bleu', 'jaune', 'orange', 'peau') else 'gris'
     return s, f, coul
 
 
@@ -425,7 +425,7 @@ def g_fichiers():
 
 def g_rendu():
     """§3 : les trois rendus, les couleurs."""
-    teintes = ['', 'gris', 'rouge', 'bleu', 'jaune', 'orange', 'ROUGE', 'bleu.001', 'inconnu']
+    teintes = ['', 'gris', 'rouge', 'bleu', 'jaune', 'orange', 'ROUGE', 'bleu.001', 'inconnu', 'peau']
     pal = ''.join('v %d %d 0\nv %d %d 0\nv %d %d 0\nv %d %d 0\n%sf -4 -3 -2 -1\n' % (x, y, x + 8, y, x + 8, y + 8, x, y + 8, 'usemtl %s\n' % t if t else '')
                   for i, t in enumerate(teintes) for x, y in [(10 * (i % 3), -10 * (i // 3))])
     deux = ('usemtl rouge\n' + obj([(-6, -6, 5), (6, -6, 5), (6, 6, 5), (-6, 6, 5)], [[0, 1, 2, 3]])
@@ -523,6 +523,7 @@ def g_rendu():
         s.juger('usemtl : bleu et bleu.001', b[3] > r[3] and b[3] > g[3] and v[7] == v[3], vu)
         s.juger('usemtl : jaune', r[4] > 1.5 * b[4] and g[4] > 0.8 * r[4], vu)
         s.juger('usemtl : orange', r[5] > g[5] > b[5] and g[5] < 0.8 * r[5], vu)
+        s.juger('usemtl : peau', r[9] > g[9] > b[9] > 0.6 * r[9] and max(c[9]) - min(c[9]) > 24, vu)
         s.juger('usemtl : nom inconnu = gris', v[8] == v[1], vu)
     if s.juger('DEUX.OBJ s\'ouvre', s.ouvrir('DEUX.OBJ')):
         s.face()

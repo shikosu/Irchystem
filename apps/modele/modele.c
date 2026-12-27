@@ -22,9 +22,10 @@ int zone2[ZONE2], zone3[ZONE3];    /* les variables propres aux banques 2 et 3 :
 #include "objet.c"
 
 const int zooms[17] = { 50, 59, 71, 84, 100, 119, 141, 168, 200, 238, 283, 336, 400, 476, 566, 673, 800 };
-const int teintes[36] = {          /* rouge, vert, bleu de la face la plus sombre, puis ce qu'ajoute chacun des 31 pas */
+const int teintes[42] = {          /* rouge, vert, bleu de la face la plus sombre, puis ce qu'ajoute chacun des 31 pas */
     30, 70, 40, 4, 5, 4,    60, 60, 64, 5, 5, 5,    80, 25, 25, 5, 3, 3,
-    30, 50, 90, 3, 4, 5,    90, 80, 20, 5, 5, 3,    90, 50, 20, 5, 4, 2
+    30, 50, 90, 3, 4, 5,    90, 80, 20, 5, 5, 3,    90, 50, 20, 5, 4, 2,
+    110, 75, 62, 4, 4, 4
 };
 
 /* ---- la vue ---- */
@@ -221,7 +222,7 @@ void couleurs_vues(void) {          /* ramp : 32 teintes par couleur */
     const int *q;
     int i, j;
     q = teintes;
-    for (i = 0; i < 6; i++, q += 6)
+    for (i = 0; i < 7; i++, q += 6)
         for (j = 0; j < 32; j++) ramp[i * 32 + j] = rvb(q[0] + j * q[3], q[1] + j * q[4], q[2] + j * q[5]);
 }
 

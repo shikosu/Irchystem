@@ -116,7 +116,7 @@ o : oui     n : non     Échap : non
 - La saisie du nom part vide. `n` à « Remplacer ? » rend le nom tapé, à corriger. Un dossier qui porte ce nom : `erreur : nom invalide`.
 - Fermer pendant une question ou une saisie : la question du §6 la remplace, ou le programme finit s'il n'y a rien à perdre.
 - Échap à la question : on revient à l'objet, jamais à la liste.
-- Sans perte : lignes vides, fins de ligne `\r\n`, majuscules ou suffixe (`usemtl Vert.001`) d'une des six couleurs.
+- Sans perte : lignes vides, fins de ligne `\r\n`, majuscules ou suffixe (`usemtl Vert.001`) d'une des sept couleurs.
 
 ## 10. Bancs
 

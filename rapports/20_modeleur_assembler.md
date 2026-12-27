@@ -29,8 +29,8 @@ La sélection s'étend, de face en face, à tous les sommets reliés à ceux qui
 ## 4. Couleur (T)
 
 ```
-Couleur   1 vert   2 gris   3 rouge   4 bleu   5 jaune   6 orange
-1 à 6, ou clic sur un nom     Échap : abandonner
+Couleur   1 vert   2 gris   3 rouge   4 bleu   5 jaune   6 orange   7 peau
+1 à 7, ou clic sur un nom     Échap : abandonner
 ```
 
 - Chaque nom est précédé d'un carré de sa couleur. Un clic sur le carré ou sur le nom choisit. Les chiffres marchent avec ou sans Maj (clavier AZERTY).
@@ -118,3 +118,10 @@ Défauts trouvés par ce banc et corrigés :
 
 - M enlevait aussi les sommets sans face qui venaient du fichier.
 - Depuis l'étape 2, un clic jusqu'à 8 pixels après le bout d'une arête la choisissait. Cette marge est celle des flèches (rapport 15 §3) ; `banc_editer.py` a un essai de plus pour ce cas.
+
+## 11. Une septième couleur : peau
+
+Demandée par Téo le 27/12, pour un personnage. Dans les fichiers : `usemtl peau`. T puis `7` (`è` sans Maj). Teinte : de (110, 75, 62) à (234, 199, 186).
+
+- Un modeleur d'avant le 27/12 lit `peau` comme un nom inconnu : gris, avec l'avertissement habituel.
+- Place : banque 1, 7 336 mots, **856 libres** ; banque 2, 7 918 mots, **274 libres** ; banque 3, 5 385 mots, **2 807 libres** ; variables 7 175, il reste 1 017 mots, pile comprise.

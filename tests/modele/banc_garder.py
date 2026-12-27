@@ -83,7 +83,7 @@ def perd(t):
             if any('/' in x for x in m[1:]):
                 res.append('coin a/b')
         elif m[0] == 'usemtl':
-            if len(m) != 2 or m[1].lower() not in ('vert', 'gris', 'rouge', 'bleu', 'jaune', 'orange'):
+            if len(m) != 2 or m[1].lower() not in ('vert', 'gris', 'rouge', 'bleu', 'jaune', 'orange', 'peau'):
                 res.append('couleur inconnue')
         else:
             res.append('ligne « %s »' % m[0])
@@ -117,7 +117,7 @@ def analyser(data):
         k += 1
     neuve = False
     while k < len(l):
-        m = re.fullmatch(r'usemtl (vert|gris|rouge|bleu|jaune|orange)', l[k])
+        m = re.fullmatch(r'usemtl (vert|gris|rouge|bleu|jaune|orange|peau)', l[k])
         if m:
             if neuve or m[1] == c:
                 return 'ligne %d : usemtl sans changement de couleur' % (k + 1)
@@ -196,6 +196,7 @@ def quads(n):
 
 
 SIX = ['vert', 'gris', 'rouge', 'bleu', 'jaune', 'orange']
+SEPT = SIX + ['peau']
 L256 = (plate(), quads(256), [SIX[i % 6] for i in range(256)])
 _ROND = [[int(round(800 * math.cos(2 * math.pi * i / 64))), int(round(800 * math.sin(2 * math.pi * i / 64))), -z * 10] for z in range(4) for i in range(64)]
 L64 = (_ROND, [[64 * (k % 4) + i for i in range(64)] for k in range(16)], [SIX[k % 6] for k in range(16)])

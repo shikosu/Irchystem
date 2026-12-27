@@ -23,10 +23,10 @@ import banc_garder as G                  # noqa: E402
 from banc_modele import BA, CUBE, ECHAP, ENTREE, MAJ, NOIR, aretes, ferme, chercher, ok  # noqa: E402
 from banc_editer import CTRL  # noqa: E402
 from banc_creer import normale, choisies, copie, forme_boite, ajouter, face_contour, extruder, chanfrein, limites, mm  # noqa: E402
-from banc_garder import SIX, lu_dix, attendu_texte, texte_de, meme_objet, analyser, canon, L2, PIECE  # noqa: E402
+from banc_garder import SIX, SEPT, lu_dix, attendu_texte, texte_de, meme_objet, analyser, canon, L2, PIECE  # noqa: E402
 
 AIDE = 'E extruder  K chanfrein  M miroir  R tourner  S taille  T couleur  Ctrl+D X L'     # rapport 21 §6
-T1, T2 = 'Couleur', '1 à 6, ou clic sur un nom     Échap : abandonner'
+T1, T2 = 'Couleur', '1 à 7, ou clic sur un nom     Échap : abandonner'
 M1, M2 = 'Symétrie   miroir en X = 0, Y = 0 ou Z = 0', 'X, Y ou Z : l\'axe     Échap : abandonner'
 UNE_FACE, QUELQUE = 'choisis d\'abord une face', 'choisis d\'abord quelque chose'
 TRAVERSE, DANS = 'la sélection traverse le miroir', 'tout est dans le miroir'
@@ -344,7 +344,7 @@ class Assembleur(G.Gardeur):
         self.s.b.images(10)
         if not choisies(self.faces, self.sel):
             return UNE_FACE
-        n = SIX.index(c)
+        n = SEPT.index(c)
         if moyen in ('chiffre', 'maj'):
             self.s.b.touche(0x1E + n, (MAJ,) if moyen == 'maj' else ())
         else:
@@ -580,6 +580,8 @@ def teinte(c):
         return 'bleu'
     if g == haut and g > r * 1.1:
         return 'vert'
+    if b > r * 0.52:                 # peau : 0,54 à 0,8 ; les autres : 0,5 au plus
+        return 'peau'
     if g < r * 0.53:                 # rouge : 0,31 à 0,5 ; orange : 0,56 à 0,71 (rapport 14)
         return 'rouge'
     return 'jaune' if g > r * 0.8 else 'orange'
@@ -594,16 +596,16 @@ def g_couleur():
     e.s.car('t')
     e.s.b.images(10)
     l1, l2 = e.lignes()
-    e.s.juger('T : « Couleur » et les six noms numérotés', l1.startswith(T1) and all(str(i + 1) in l1 and e.pastille(c) for i, c in enumerate(SIX)), (l1, l2))
+    e.s.juger('T : « Couleur » et les sept noms numérotés', l1.startswith(T1) and all(str(i + 1) in l1 and e.pastille(c) for i, c in enumerate(SEPT)), (l1, l2))
     e.s.juger('T : ligne 2', l2 == T2, l2)
-    for c in SIX:
+    for c in SEPT:
         p = e.pastille(c)
         e.s.juger('carré avant « %s », de sa couleur' % c, bool(p and p[1]) and teinte(p[1][2]) == c, p and p[1] and (hex(p[1][2]), teinte(p[1][2])))
-    for ch in 'abz7089e':
+    for ch in 'abz089e':
         e.s.car(ch) if ch.isalpha() else e.s.b.touche(0x1E + (int(ch) - 1) % 10)
     e.s.clic(60, 60)
     e.s.garer()
-    e.s.juger('pendant T, autres touches (dont 7 à 0) et clic dans la vue : sans effet', e.lignes()[0].startswith(T1), e.lignes())
+    e.s.juger('pendant T, autres touches (dont 8 à 0) et clic dans la vue : sans effet', e.lignes()[0].startswith(T1), e.lignes())
     avant = e.s.vue()
     e.s.glisser(2, 60, 10)
     e.s.b.images(20)
@@ -613,20 +615,20 @@ def g_couleur():
     e.verif('Échap : la sélection reste')
     e.sauver('après Échap : toujours gris')
     # chiffres avec et sans Maj, clic sur le carré et sur le nom, sur une face
-    moyens = [(c, m) for m in ('chiffre', 'maj', 'nom', 'carre') for c in SIX]
+    moyens = [(c, m) for m in ('chiffre', 'maj', 'nom', 'carre') for c in SEPT]
     e.neuf()
     e.boite()
     for c, m in moyens:
         if not e.prendre([e.face_vers((0, 0, 1))]):
             continue
         if e.coul[e.face_vers((0, 0, 1))] == c:
-            e.t(SIX[(SIX.index(c) + 1) % 6])
+            e.t(SEPT[(SEPT.index(c) + 1) % 7])
             e.prendre([e.face_vers((0, 0, 1))])
         e.t(c, m)
         e.s.juger('%s par %s : la sélection est vidée' % (c, m), e.lu() is None, e.ligne())
         e.sauver('%s par %s' % (c, m))
     # toutes les faces, à l'écran
-    for c in SIX:
+    for c in SEPT:
         e.neuf()
         e.boite()
         e.t(c)
@@ -933,7 +935,7 @@ def g_hasard():
             elif quoi == 'copie':
                 r = e.ctrl_d()
             elif quoi == 'couleur':
-                c, m = rnd.choice(SIX), rnd.choice(['chiffre', 'maj', 'nom', 'carre'])
+                c, m = rnd.choice(SEPT), rnd.choice(['chiffre', 'maj', 'nom', 'carre'])
                 faits[-1] += ' %s %s' % (c, m)
                 r = e.t(c, m)
             elif quoi == 'miroir':

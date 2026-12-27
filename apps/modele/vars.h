@@ -31,7 +31,7 @@ G int objet;                       /* un objet est ouvert, même vide */
 enum { INSERER = 2 };              /* liste : celle de I */
 G int liste;                       /* la liste est affichée (1 : ouvrir, 2 : insérer) ; ses noms sont dans tampon */
 G int sale;                        /* il faut redessiner */
-G int ordre[256], prof[256], fond[256], ramp[192], ips;
+G int ordre[256], prof[256], fond[256], ramp[224], ips;
 G char nom[68], lig[120], mes[100];
 
 /* choisir et déplacer (edition.c) */
