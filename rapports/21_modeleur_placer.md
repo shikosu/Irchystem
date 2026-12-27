@@ -31,7 +31,7 @@ clic, ou flèches puis Entrée : insérer     Échap : retour
 - Un fichier refusé (`BRAS.OBJ ligne 12 : ...`, `trop de sommets`...) laisse l'objet **intact**, sans niveau en plus, et la liste ouverte. Les limites portent sur le total.
 - Si l'objet était vide, la vue de départ se cadre sur le fichier inséré. Sinon, ce qui était là reste à sa place à l'écran.
 
-`PIECE.OBJ` a 64 sommets et 224 coins : il en tient **quatre** dans un objet (256 sommets, 200 faces, 896 coins).
+`PIECE.OBJ` a 64 sommets et 224 coins : il en tient **cinq** dans un objet (320 sommets, 250 faces, 1 120 coins) ; quatre avant le [rapport 23](23_tirer_plus_vite.md).
 
 ## 3. Tourner (R)
 

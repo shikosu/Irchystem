@@ -46,7 +46,7 @@ if quoi == 'tetes':
                 s += '_%s:\n        ADDI R6,R6,-3\n        SW   R7,0(R6)\n        LI   R7,tab+%d\n        B    %s\n' % (n, i, saut)
         s += 'fintete:\n'
         if b == 1:
-            s += ''.join('        .word _%s\n' % n for n in ['zone2', 'zone3'] + seules) + 'izdep:\n        .include "irx0.s"\n'
+            s += ''.join('        .word _%s\n' % n for n in seules) + 'izdep:\n        .include "irx0.s"\n'
         open(B + 'banque%d.s' % b, 'w').write(s)
 elif quoi == 'adresses':
     b = sys.argv[3]
@@ -59,7 +59,7 @@ elif quoi == 'adresses':
                 sys.exit('vars.h : %s sert à la banque %s, mais as l\'a enlevée de la banque 1, qui ne la cite pas' % (n, b))
             s += '.equ _%s,0x%04X\n' % (n, sym['_' + n])
     open(B + 'adresses.s', 'w').write(s)
-    print('0x%04X' % sym['_zone' + b])
+    print('0x%04X' % (0xE000 - int(re.search(r'ZONE%s = (\d+)' % b, open(A + 'vars.h').read()).group(1))))
 else:
     syms = {1: symboles('modele.sym'), 2: symboles('modele2.sym'), 3: symboles('modele3.sym')}
     m = {1: mots('MODELE.IRX'), 2: mots('MODELE.BK2'), 3: mots('MODELE.BK3')}
@@ -76,7 +76,7 @@ else:
                 ('un relais a été allongé', s['fintete'] - s['tab'] == len(vers[b]) + 5 * relais[b]),
                 ('une variable a une valeur de départ (mettre const)', b == 1 or s['__bss'] == s['__data']),
                 ('ZONE%d est trop petit : %d mots' % (b, propres), b == 1 or propres <= zone),
-                ('plus de 8 192 mots de code : %d' % len(m[b]), len(m[b]) <= 8192)]:
+                ('plus de 8 192 mots de code : %d' % len(m[b]), len(m[b]) <= 8192 - zone)]:
             if not bon:
                 sys.exit('banque de code %d : %s' % (b, nom))
         if b == 1:

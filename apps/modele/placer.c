@@ -117,7 +117,7 @@ void insere(void) {                /* le fichier voulu */
         ns = s; nf = k; nc = c;
         empile();
         ns = i; nf = bon; nc = p;
-        for (i = 0; i < 256; i++) sel[i] = i >= s && i < ns;
+        for (i = 0; i < NSMAX; i++) sel[i] = i >= s && i < ns;
         liste = 0;
     } else { ns = s; nf = k; nc = c; }
     refaire(2);                    /* avant la liste : les deux se servent de tampon */

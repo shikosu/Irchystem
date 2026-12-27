@@ -406,17 +406,18 @@ def g_fichiers():
 
     f = {'DIVERS.OBJ': divers, 'ARRONDI.OBJ': arrondi, 'GRAND.OBJ': grand,
          'S256.OBJ': obj([(i % 16, i // 16, 0) for i in range(256)], [[0, 15, 255, 240]]),
+         'S384.OBJ': obj([(i % 16, i // 16, 0) for i in range(384)], [[0, 15, 383, 368], [16, 17, 300]]),
          'F256.OBJ': obj(CARRE[0], [[0, 1, 2]] * 256),
-         'C1024.OBJ': obj(cercle(64), [list(range(64))] * 16),
+         'C1280.OBJ': obj(cercle(64), [list(range(64))] * 20),
          'CC256.OBJ': obj(cercle(64, etoile=True) + cercle(10, 500, True), [list(range(64))] * 4 + [list(range(64, 74))]),
          'OUVERT.OBJ': obj(*OUVERT), 'CUBE.OBJ': obj(*CUBE), 'INVERSE.OBJ': obj(CUBE[0], [CUBE[1][0][::-1]] + CUBE[1][1:]),
          'TRIPLE.OBJ': obj(CUBE[0], CUBE[1] + CUBE[1][:1])}
     s = Session('fichiers', f)
-    for nom in ('DIVERS.OBJ', 'CUBE.OBJ', 'OUVERT.OBJ', 'INVERSE.OBJ', 'TRIPLE.OBJ', 'ARRONDI.OBJ', 'GRAND.OBJ', 'S256.OBJ', 'F256.OBJ', 'C1024.OBJ', 'CC256.OBJ'):
+    for nom in ('DIVERS.OBJ', 'CUBE.OBJ', 'OUVERT.OBJ', 'INVERSE.OBJ', 'TRIPLE.OBJ', 'ARRONDI.OBJ', 'GRAND.OBJ', 'S256.OBJ', 'S384.OBJ', 'F256.OBJ', 'C1280.OBJ', 'CC256.OBJ'):
         if not s.juger('%s s\'ouvre (titre « Modele - %s »)' % (nom, nom), s.ouvrir(nom), 'écran : bandeau « %s »' % s.bandeau()):
             continue
         controle_bandeau(s, nom, f[nom])
-        if nom in ('DIVERS.OBJ', 'ARRONDI.OBJ', 'GRAND.OBJ', 'S256.OBJ', 'C1024.OBJ', 'CC256.OBJ'):
+        if nom in ('DIVERS.OBJ', 'ARRONDI.OBJ', 'GRAND.OBJ', 'S256.OBJ', 'S384.OBJ', 'C1280.OBJ', 'CC256.OBJ'):
             so, fa, _ = lire_obj(f[nom])
             s.car('3')
             s.voir(nom + ' : sommets et arêtes à 2 px près', so, fa, etat())
@@ -759,9 +760,9 @@ def g_erreurs():
     def etoile(k):
         return ''.join('v %.1f %.1f 0\n' % ((900 if i % 2 == 0 else 500) * math.cos(2 * math.pi * i / k), (900 if i % 2 == 0 else 500) * math.sin(2 * math.pi * i / k)) for i in range(k))
     conc = etoile(64) + etoile(11) + face(64) * 4 + face(11, 65)
-    cas = [('S257', pts(257) + face(3), 257, 'trop de sommets'),
+    cas = [('S385', pts(385) + face(3), 385, 'trop de sommets'),
            ('F257', tri + face(3) * 257, 260, 'trop de faces'),
-           ('C1025', obj(cercle(64), []) + face(64) * 15 + face(62) + face(3), 81, 'trop de coins'),
+           ('C1281', obj(cercle(64), []) + face(64) * 19 + face(62) + face(3), 85, 'trop de coins'),
            ('COINS65', pts(65) + face(65), 66, 'une face a de 3 à 64 coins'),
            ('COINS2', tri + 'f 1 2\n', 4, 'une face a de 3 à 64 coins'),
            ('CONC257', conc, 80, 'trop de faces concaves'),

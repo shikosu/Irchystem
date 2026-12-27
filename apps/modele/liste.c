@@ -39,10 +39,9 @@ void ouvre(void) {                 /* nom -> l'objet ; un refus montre la liste 
     etat = -1;
     if (lit_objet(nom, 0)) {
         objet = 1;
-        for (i = 0; i < nf; i++) ordre[i] = i;
         liste = tourne = nsel = refus = 0;
         axe = -1;
-        for (i = 0; i < 256; i++) sel[i] = 0;
+        for (i = 0; i < NSMAX; i++) sel[i] = 0;
         depart();
         redessine();
         return;

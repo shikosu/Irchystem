@@ -1,5 +1,5 @@
 /* banque2.c : la deuxième banque de code du modeleur (rapport 16) : les outils.
-   Ses variables propres sont dans zone2 de la banque 1 ; aucune n'a de valeur de départ : const, ou rien. */
+   Ses variables propres sont au bout de cette banque (ZONE2) ; aucune n'a de valeur de départ : const, ou rien. */
 #include "irx.h"
 #include "im1.h"
 #define G extern

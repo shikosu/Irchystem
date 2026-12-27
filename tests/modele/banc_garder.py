@@ -190,16 +190,17 @@ def texte_de(v, f, coul=None):
     return attendu_texte(v, f, coul or ['vert'] * len(f)).decode()
 
 
-def quads(n):
-    cellules = [(x + 16 * y) for y in range(15) for x in range(15)]
+def quads(n, rangs=15):
+    cellules = [(x + 16 * y) for y in range(rangs) for x in range(15)]
     return [[c, c + 1, c + 17, c + 16] for c in (cellules * 2)[:n]]
 
 
 SIX = ['vert', 'gris', 'rouge', 'bleu', 'jaune', 'orange']
 SEPT = SIX + ['peau']
 L256 = (plate(), quads(256), [SIX[i % 6] for i in range(256)])
+L384 = (plate(384), quads(256, 23), [SIX[i % 6] for i in range(256)])
 _ROND = [[int(round(800 * math.cos(2 * math.pi * i / 64))), int(round(800 * math.sin(2 * math.pi * i / 64))), -z * 10] for z in range(4) for i in range(64)]
-L64 = (_ROND, [[64 * (k % 4) + i for i in range(64)] for k in range(16)], [SIX[k % 6] for k in range(16)])
+L64 = (_ROND, [[64 * (k % 4) + i for i in range(64)] for k in range(20)], [SIX[k % 6] for k in range(20)])
 
 # Un fichier qui ne perd rien, écrit autrement que le modeleur : commentaires, zéros en trop, entiers, faces avant usemtl, numéros négatifs,
 # usemtl répété, majuscules, sommet qui ne sert à rien, valeurs entre -1 et 0, ± 999,9.
@@ -532,7 +533,7 @@ def g_interne():
         d = attendu_texte(v, f, c)
         ok('%s : écrit puis relu, identique' % nom, analyser(d) == (v, f, c) and lu_dix(d.decode()) == (v, f, c) and meme_objet(d, v, f, c)[0], analyser(d) if isinstance(analyser(d), str) else '')
     ok('FORMAT ne perd rien, CUBE non plus', perd(FORMAT) == [] and perd(CUBE_T) == [], perd(FORMAT))
-    ok('256 sommets, 256 faces, 1 024 coins', (len(L256[0]), len(L256[1]), sum(map(len, L256[1]))) == (256, 256, 1024) and (len(L64[0]), sum(map(len, L64[1]))) == (256, 1024))
+    ok('256 sommets, 256 faces, 1 024 coins ; 1 280 coins', (len(L256[0]), len(L256[1]), sum(map(len, L256[1]))) == (256, 256, 1024) and (len(L64[0]), sum(map(len, L64[1]))) == (256, 1280))
     for t in PERTES.values():
         ok('perte vue : %r' % t[1], perd(CUBE_T + t[1]) != [])
     for t in SANS_PERTE.values():
@@ -1473,11 +1474,11 @@ def g_pleine():
 
 # ---------------------------------------------------------------- les limites
 def g_limites():
-    fichiers = {'L256.OBJ': texte_de(*L256), 'L64.OBJ': texte_de(*L64)}
+    fichiers = {'L256.OBJ': texte_de(*L256), 'L384.OBJ': texte_de(*L384), 'L64.OBJ': texte_de(*L64)}
     v = grille()
     fichiers['SOM.OBJ'] = texte_de(v, [[0, 15, 255]])        # 253 sommets ne servent à aucune face
     e = Gardeur('limites', fichiers)
-    for nom, (v, f, c) in (('L256.OBJ', L256), ('L64.OBJ', L64), ('SOM.OBJ', (v, [[0, 15, 255]], ['vert']))):
+    for nom, (v, f, c) in (('L256.OBJ', L256), ('L384.OBJ', L384), ('L64.OBJ', L64), ('SOM.OBJ', (v, [[0, 15, 255]], ['vert']))):
         e.ouvrir(nom)
         e.fil()
         att = attendu_texte(v, f, c)

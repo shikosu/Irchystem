@@ -7,7 +7,7 @@ int nds, ndf, ndc;                 /* ce que les faces choisies utilisent : somm
 int choisies(void) {
     int i, k;
     nds = ndf = ndc = 0;
-    for (i = 0; i < 256; i++) fond[i] = 0;
+    for (i = 0; i < NSMAX; i++) fond[i] = 0;
     for (k = 0; k < nf; k++) {
         if (!(prof[k] = face_choisie(k))) continue;
         ndf++;
@@ -64,7 +64,7 @@ void colore(int c) {               /* puis plus rien n'est choisi : une face cho
         empile();
         for (k = 0; k < nf; k++) if (prof[k]) FC[k] = c;
     }
-    for (i = 0; i < 256; i++) sel[i] = 0;
+    for (i = 0; i < NSMAX; i++) sel[i] = 0;
     mode = 0;
     compte();
 }
@@ -149,7 +149,7 @@ void symetrie(int a) {
     }
     nf = n;
     /* Les sommets du miroir au milieu d'une ligne droite, partout où ils servent : ordre = 1 ; 2 : ils restent */
-    for (i = 0; i < 256; i++) ordre[i] = 0;
+    for (i = 0; i < NSMAX; i++) ordre[i] = 0;
     for (k = 0; k < nf; k++)
         for (i = FD[k]; i < FD[k + 1]; i++) {
             v = tampon[i];

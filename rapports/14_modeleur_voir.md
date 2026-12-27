@@ -27,9 +27,9 @@ Une face peut être **concave** (découpée en triangles par la méthode des ore
 
 | Limite | Valeur | Message |
 |---|---|---|
-| Sommets | 256 | `trop de sommets` |
+| Sommets | 384 (256 avant le [rapport 23](23_tirer_plus_vite.md)) | `trop de sommets` |
 | Faces | 256 | `trop de faces` |
-| Coins de faces, en tout | 1 024 | `trop de coins` |
+| Coins de faces, en tout | 1 280 (1 024 avant) | `trop de coins` |
 | Coins d'une face | 3 à 64 | `une face a de 3 à 64 coins` |
 | Triangles des faces concaves | 256 | `trop de faces concaves` |
 | Coordonnée | ± 999,9 mm | `au-delà de 999,9 mm` |

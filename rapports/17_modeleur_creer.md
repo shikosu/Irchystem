@@ -70,7 +70,7 @@ Chanfrein  largeur 1,0 mm
 
 ## 7. Limites
 
-256 sommets, 256 faces, 1 024 coins, 64 coins par face, 999,9 mm. Une opération qui les dépasse est refusée **en entier** : `trop de sommets`, `trop de faces`, `trop de coins`, `au-delà de 999,9 mm`.
+384 sommets, 256 faces, 1 280 coins (256, 256 et 1 024 avant le [rapport 23](23_tirer_plus_vite.md)), 64 coins par face, 999,9 mm. Une opération qui les dépasse est refusée **en entier** : `trop de sommets`, `trop de faces`, `trop de coins`, `au-delà de 999,9 mm`.
 
 Pas à cette étape : percer un trou, chanfreiner une arête seule, souder deux formes, dessiner sur une face penchée.
 

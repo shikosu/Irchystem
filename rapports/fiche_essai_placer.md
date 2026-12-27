@@ -40,7 +40,7 @@ diskutil eject /Volumes/IM1
 
 ## 3. Trop de pièces
 
-Dans `montage` : **I**, `PIECE.OBJ`, trois fois. Les deux premières passent (`256 sommets`), la troisième est refusée : `PIECE.OBJ ligne 2 : trop de sommets`. Échap : l'objet est toujours là, intact.
+(Depuis le [rapport 23](23_tirer_plus_vite.md), les limites ont changé : ici, les trois passent.) Dans `montage` : **I**, `PIECE.OBJ`, trois fois. Les deux premières passent (`256 sommets`), la troisième est refusée : `PIECE.OBJ ligne 2 : trop de sommets`. Échap : l'objet est toujours là, intact.
 
 ## 4. À me renvoyer
 

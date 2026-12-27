@@ -83,6 +83,7 @@ La pièce, relevée sur la capture : un contour de 16 points, répété sur 4 ni
 | 4 **Garder** | enregistrer, rouvrir, demander avant de fermer (`arret()`, rapport 11) ; export selon Q2 | fichier rouvert identique. **Écrit** ([rapport 19](19_modeleur_garder.md)), essayé sur les vraies cartes par Téo le 26/12 : tout est bon ([fiche](fiche_essai_garder.md)) |
 | 5a **Assembler** | morceau relié, copie, couleur, symétrie ([rapport 20](20_modeleur_assembler.md)) | la pièce refaite à partir d'une demi-pièce ; essayé sur les vraies cartes par Téo le 27/12 : tout est bon ([fiche](fiche_essai_assembler.md)) |
 | 5b **Placer** | insérer un `.OBJ`, tourner, agrandir | fait, essayé sur les vraies cartes le 27/12 : [rapport 21](21_modeleur_placer.md) |
+| 6 **Plus gros** | tirer plus vite, 384 sommets | fait, essayé sur les vraies cartes le 27/12 : [rapport 23](23_tirer_plus_vite.md). Suite dans le [rapport 22](22_plus_de_faces.md) |
 
 La pièce à l'étape 3 : contour de 16 points → extrusion → chanfrein devant → chanfrein derrière. Trois opérations suffisent.
 

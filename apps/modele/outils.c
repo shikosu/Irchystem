@@ -14,7 +14,7 @@ void commence(void) {
     ancre();
     empile();
     vide = !nc;
-    for (i = 0; i < 256; i++) sel[i] = 0;
+    for (i = 0; i < NSMAX; i++) sel[i] = 0;
 }
 void sommet_neuf(int x, int y, int z) {        /* il est choisi */
     int *p;
@@ -75,7 +75,7 @@ void nouveau(void) {
         commence();
         ns = nf = nc = 0;
     }
-    for (i = 0; i < 256; i++) sel[i] = 0;
+    for (i = 0; i < NSMAX; i++) sel[i] = 0;
     objet = 1;
     liste = refus = nsais = 0;
     strcpy(nom, "SANS NOM");
@@ -110,7 +110,7 @@ void ecart(int *d, int a, int b) { /* du sommet a au sommet b */
 int interne(int a, int b, int n) { /* l'arête a -> b est-elle dans une des faces choisies, parmi les n premières ? */
     int k, i, fin;
     for (k = 0; k < n; k++) {
-        if (!tampon[512 + k]) continue;
+        if (!tampon[NSMAX * 2 + k]) continue;
         fin = FD[k + 1];
         for (i = FD[k]; i < fin; i++) if (C[i] == a && C[i + 1 < fin ? i + 1 : FD[k]] == b) return 1;
     }
@@ -121,9 +121,9 @@ int interne(int a, int b, int n) { /* l'arête a -> b est-elle dans une des face
    Un morceau à bord qui ne touche rien (2 sans 1) est isolé : il laisse sa copie retournée, et se retourne lui-même si t < 0. */
 int construit(int neg) {
     int *dup, *mar, *reg, i, j, k, a, b, o, n, nb, nd, nk, ck, nf0, iso, ch;
-    dup = tampon; mar = tampon + 256; reg = tampon + 512;
+    dup = tampon; mar = tampon + NSMAX; reg = tampon + NSMAX * 2;
     nf0 = nf;
-    for (i = 0; i < 256; i++) mar[i] = 0;
+    for (i = 0; i < NSMAX; i++) mar[i] = 0;
     for (k = 0; k < nf; k++) {
         reg[k] = face_choisie(k);
         if (!reg[k]) for (i = FD[k]; i < FD[k + 1]; i++) mar[C[i]] = 9;
@@ -358,7 +358,7 @@ int ouvre_outil(int t) {
     else if (t == 'C') forme(CYLINDRE, 16, 100);
     else if (t == 'P') {
         if (!objet || liste) nouveau();
-        for (t = 0; t < 256; t++) sel[t] = 0;
+        for (t = 0; t < NSMAX; t++) sel[t] = 0;
         compte();
         contour_debut();
     }

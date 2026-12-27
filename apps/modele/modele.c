@@ -15,7 +15,6 @@
 #include "banques.h"
 #define G
 #include "vars.h"
-int zone2[ZONE2], zone3[ZONE3];    /* les variables propres aux banques 2 et 3 : elles seules s'en servent (banque1.s les cite) */
 #include "appels.h"
 #include "commun.c"
 #include "calcul.c"
@@ -64,80 +63,102 @@ void pose(void) {
 int regard(int *v) { return mulh(m[6], v[0]) + mulh(m[7], v[1]) + mulh(m[8], v[2]); }   /* v le long du regard : > 0 vers le fond */
 
 /* Du fond vers l'avant, d'après le coin le plus PROCHE de chaque face : aucune erreur sur la pièce et quatre prismes concaves, alors que
-   la moyenne des coins se trompait dans une vue sur onze (rapport 14 §7). L'ordre de l'image d'avant est déjà presque bon.
+   la moyenne des coins se trompait dans une vue sur onze (rapport 14 §7). Rangées par tranches de profondeur, puis en ordre exact dans chaque tranche.
    Objet ouvert : on voit aussi l'intérieur. Une face vue de dos passe d'après son coin le plus LOIN : elle est alors toujours dessinée avant
    une face de devant qui la cache (rapport 17 §12). */
-void trier(void) {
-    int i, j, k, p, *v, *c, *fin, d, x, y, z;
+void trier(void) {                 /* prof[0 .. nvu - 1] : les faces à dessiner, du fond vers l'avant ; ordre : les listes des tranches, numéro + 1 */
+    int i, k, p, *v, *c, *fin, *q, d, x, y, z, r, tout;
     d = dec;
     x = bm[0]; y = bm[1]; z = bm[2];
     v = S;
     for (i = 0; i < ns; i++, v += 3)
         fond[i] = mulh(m[6], (v[0] * 2 - x) << d >> 1) + mulh(m[7], (v[1] * 2 - y) << d >> 1) + mulh(m[8], (z - v[2] * 2) << d >> 1);
-    c = C;
-    for (i = 0; i < nf; i++) {
-        p = 32767;
-        for (fin = C + FD[i + 1]; c != fin; c++) if (fond[*c] < p) p = fond[*c];
-        if (!ferme && regard(FN + i * 3) >= 0)
-            for (c = C + FD[i]; c != fin; c++) if (fond[*c] > p) p = fond[*c];
+    tout = !ferme || rendu != OPAQUE;
+    v = FN;
+    for (i = 0; i < nf; i++, v += 3) {
+        r = mulh(m[6], v[0]) + mulh(m[7], v[1]) + mulh(m[8], v[2]);
+        if (r >= 0 && !tout) { prof[i] = -32768; continue; }
+        c = C + FD[i]; fin = C + FD[i + 1];
+        p = fond[*c++];
+        if (ferme || r < 0) { for (; c != fin; c++) if (fond[*c] < p) p = fond[*c]; }
+        else for (; c != fin; c++) if (fond[*c] > p) p = fond[*c];
         prof[i] = p;
     }
-    for (i = 1; i < nf; i++) {
-        k = ordre[i];
-        p = prof[k];
-        for (j = i; j > 0 && prof[ordre[j - 1]] < p; j--) ordre[j] = ordre[j - 1];
-        ordre[j] = k;
+    for (i = 0; i < 144; i++) fond[i] = 0;
+    for (i = 0; i < nf; i++) {
+        p = prof[i];
+        if (p == -32768) continue;
+        for (q = fond + (p + 4608 >> 6); (k = *q) && prof[k - 1] > p; q = ordre + k - 1) ;
+        ordre[i] = k;
+        *q = i + 1;
     }
+    nvu = 0;
+    for (i = 143; i >= 0; i--) for (k = fond[i]; k; k = ordre[k - 1]) prof[nvu++] = k - 1;
 }
 
 #include "edition.c"
 
-/* Une face : ses coins en noir (sommets 0 à 63 de la carte), puis ses triangles, puis ses arêtes. Un triangle a la couleur de son
-   premier sommet : le sommet 64 est ce coin, répété en couleur. */
+/* Les sommets sont en noir dans la carte (choisis : en orange). Jusqu'à 255, ils y sont tous, sous leur numéro. Au-delà (gros), chaque face
+   envoie ses coins, de 0 à 63 ; fond contient alors 0, 1, 2... Un triangle a la couleur de son premier sommet : le sommet 255 est ce coin,
+   répété en couleur. */
+int gros;
+void envoie(int e, int s, int o) {
+    int *v, d;
+    v = S + s * 3;
+    d = dec;
+    gfx(0x1300 | e, (v[0] * 2 - bm[0]) << d >> 1, (v[1] * 2 - bm[1]) << d >> 1, (bm[2] - v[2] * 2) << d >> 1, o);
+}
 void face(int k, int plein, int teinte, int aretes) {   /* plein : ses triangles, de cette teinte */
-    int i, n, t, j, *c, *s, *q, x, y, z, d, o;
+    int i, n, t, j, *c, *q, *r, a, b;   /* r : les coins, par leur numéro dans la carte */
     c = C + FD[k];
     n = FD[k + 1] - FD[k];
-    d = dec;
-    x = bm[0]; y = bm[1]; z = bm[2];
-    place(n * 5);
-    for (i = 0; i < n; i++) {
-        s = S + c[i] * 3;
-        o = nsel && sel[c[i]] && sel[c[i + 1 < n ? i + 1 : 0]] ? CHOISI : 0;     /* l'arête de ce coin au suivant */
-        gfx(0x1300 | i, (s[0] * 2 - x) << d >> 1, (s[1] * 2 - y) << d >> 1, (z - s[2] * 2) << d >> 1, o);
+    r = c;
+    if (gros) {
+        r = fond;
+        place(n * 5);
+        for (i = 0; i < n; i++) envoie(i, c[i], sel[c[i]] ? CHOISI : 0);
     }
     if (plein) {
         place(n * 7);
         t = FT[k];
         j = t == -2;
-        for (i = 0; i < n - 2; i++) {
-            if (t >= 0) { j = T[t]; q = T + t + 1; t += 2; }
-            if (i == 0 || t >= 0) {
-                s = S + c[j] * 3;
-                gfx(0x1340, (s[0] * 2 - x) << d >> 1, (s[1] * 2 - y) << d >> 1, (z - s[2] * 2) << d >> 1, teinte);
-            }
-            if (t >= 0) gfx(0x1440, *q);
-            else gfx(0x1440, i + 1 + j << 8 | (i + 2 + j < n ? i + 2 + j : 0));
+        if (t < 0) {
+            envoie(255, c[j], teinte);
+            for (i = 1; i < n - 1; i++) gfx(0x14FF, r[i + j] << 8 | r[i + 1 + j < n ? i + 1 + j : 0]);
+        } else for (q = T + t, i = n - 2; i; i--) {
+            envoie(255, c[*q++], teinte);
+            gfx(0x14FF, r[*q >> 8] << 8 | r[*q & 255]);
+            q++;
         }
     }
     if (aretes) {
-        place(n + 1);
-        for (i = 0; i < n; i += 2) gfx(0x1F00 | i, (i + 1 < n ? i + 1 : 0) << 8 | (i + 2 < n ? i + 2 : i + 2 - n));
+        place(n * 2 + 2);
+        if (nsel) for (i = 0; i < n; i++) {
+            a = r[i]; b = r[i + 1 < n ? i + 1 : 0];
+            if (sel[c[i]]) gfx(0x1F00 | b, a << 8 | a);      /* orange si les deux bouts sont choisis : la couleur du départ */
+            else gfx(0x1F00 | a, b << 8 | b);
+        } else for (i = 0; i < n; i += 2) gfx(0x1F00 | r[i], r[i + 1 < n ? i + 1 : 0] << 8 | r[i + 2 < n ? i + 2 : i + 2 - n]);
     }
 }
 void scene(void) {
     int i, k, v;
+    angle();
+    if (rendu != FIL) trier();
+    effacer(f, 0xE73C);
     cible(f);
     pose();
     place(2);
     gfx(0x0900, rendu == VERRE ? 0x0020 : 0);
+    if (gros = ns > 255) for (i = 0; i < NCF; i++) fond[i] = i;
+    else for (i = 0; i < ns; i++) {
+        if ((i & 31) == 0) place(160);
+        envoie(i, i, sel[i] ? CHOISI : 0);
+    }
     if (rendu != FIL) {
-        trier();
-        for (i = 0; i < nf; i++) {
-            k = ordre[i];
+        for (i = 0; i < nvu; i++) {
+            k = prof[i];
             v = regard(FN + k * 3);
             if (rendu == OPAQUE && v >= 0) {
-                if (ferme) continue;
                 v >>= 1;           /* l'intérieur, plus sombre */
             }
             v = abs(v) >> 8;
@@ -164,7 +185,7 @@ void infos(void) {
     lig[78] = 0;
 }
 void dessine(void) {
-    effacer(f, liste ? BLANC : 0xE73C);
+    if (liste) effacer(f, BLANC);
     if (!liste) {
         scene();
         if (nsel) marques();
@@ -213,6 +234,11 @@ int charge(int no) {               /* MODELE.BK<no> -> banque(no - 2) ; 0 : bon,
         if (n > 8192 - k) return 2;
         ecrire_banque(banque(no - 2), k, tampon, n);
     }
+    for (n = 0; n < 1024; n++) tampon[n] = 0;      /* le reste à zéro : ses variables propres sont au bout */
+    for (; k < 8192; k += n) {
+        n = k & 1023 ? 1024 - (k & 1023) : 1024;
+        ecrire_banque(banque(no - 2), k, tampon, n);
+    }
     lire_banque(banque(no - 2), 0, &n, 1);         /* son premier mot : la somme des miens */
     for (p = (int *)0xC000; p != _ldata; p++) n -= *p;
     return k && !n ? 0 : 2;
@@ -228,7 +254,7 @@ void couleurs_vues(void) {          /* ramp : 32 teintes par couleur */
 
 int main(void) {
     struct evt e;
-    int i, bouton, bx, by, a0, b0, t, n;
+    int i, bouton, bx, by, a0, b0, t, n, ax, ay, attente;
     if (version() < 0x0C01) { puts("MODELE : noyau 0x0C01 attendu"); return 1; }
     f = fenetre("Modele", L, H);
     if (f < 0) return 1;
@@ -250,7 +276,7 @@ int main(void) {
     debut();
     mode = quitte = 0;
     etat = -1;
-    geste = bouton = bx = by = a0 = b0 = n = 0;
+    attente = geste = bouton = bx = by = a0 = b0 = n = 0;
     t = ms();
     while (!quitte) {
         i = pos == enreg ? 0 : nc ? 3 : 1;
@@ -261,6 +287,7 @@ int main(void) {
             if (libre(FIN)) break;
             continue;
         }
+        if (attente && e.type != BOUGE) { attente = 0; if (geste == TIRER) tire(ax, ay); }     /* une fois par image, avant tout autre événement */
         if (e.type == TOUCHE) { if (liste || !touche_edition(e.touche, e.mods)) touche(e.touche); }
         else if (e.type == MOLETTE) { if (!liste && geste != TIRER) zoom(e.touche); }
         else if (e.type == APPUI) {
@@ -285,12 +312,12 @@ int main(void) {
         } else if (e.type == LACHE) { if (geste && e.boutons == bouton) { if (geste == TIRER) fin_tirage(); geste = 0; } }
         else if (liste) geste = 0;
         else if (e.type == BOUGE && geste) {
-            if (geste == TIRER) tire(e.x - bx, e.y - by);
+            if (geste == TIRER) { ax = e.x - bx; ay = e.y - by; attente = 1; images(f, 1); }
             else if (geste == 1) penche(a0 + (e.x - bx >> 1), b0 + (e.y - by >> 1));
             else if (geste == 2) { dx = borne(a0 + e.x - bx, PANMAX); dy = borne(b0 + e.y - by, PANMAX); redessine(); }
         } else if (e.type == BOUGE && mode == CONTOUR) contour_bouge(e.x, e.y);
         if (e.type != IMAGE) continue;
-        if (!tourne) { t = ms(); n = 0; if (!sale) continue; }
+        if (!tourne) { t = ms(); n = 0; if (!sale) { if (!geste) images(f, 0); continue; } }
         else {
             cap = cap + 1 & 255;
             n++;
@@ -299,7 +326,7 @@ int main(void) {
         }
         sale = 0;
         dessine();
-        if (!tourne) images(f, 0);
+        if (!tourne && !geste) images(f, 0);
     }
     return 0;
 }
