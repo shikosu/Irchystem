@@ -1,7 +1,7 @@
-/* voir.c : montrer un gros objet 3D (rapport 25).   voir NOM   ouvre NOM.V3D, préparé sur le Mac par v3d.py.
+/* voir.c : montrer un gros objet 3D (rapport 25).   voir NOM   ouvre NOM.V3D, préparé sur le Mac par v3d.py, sinon NOM.OBJ (rapport 27, obj.c).
 
    Bouton droit : tourner     milieu, ou Maj + droit : déplacer     molette, + - : zoom     flèches : tourner
-   Espace : rotation seule     D : vue de départ     O : la liste des .V3D du dossier (sans nom, VOIR commence par elle)
+   Espace : rotation seule     D : vue de départ     O : la liste des .V3D et .OBJ du dossier (sans nom, VOIR commence par elle)
 
    L'objet est une liste de commandes (VERTEX, TRI) rangée une fois dans la carte graphique, derrière la fenêtre. Une image : effacer la
    couleur et la profondeur, envoyer la matrice, puis CALL ; la carte lit la liste, tourne, projette et peint avec son tampon Z.
@@ -21,7 +21,10 @@ unsigned ah, al;                              /* où j'écris */
 unsigned tete[ENTETE], perdus, inconnus, nim;
 int tampon[1024];                             /* un morceau de fichier, ou les noms de la liste, 13 caractères chacun */
 int liste, ne, rang;                          /* la liste est montrée ; ses noms ; celui qui est choisi */
-char nom[64], voulu[64], lig[100], mes[100];  /* l'objet montré ; celui qu'on demande ; le bandeau ; un refus */
+int som[1280];                                /* obj.c : les sommets d'un paquet, commandes VERTEX */
+char raison[48];                              /* obj.c : un refus avec son numéro de ligne */
+int der;                                      /* l'heure du dernier tour() */
+char nom[64], voulu[64], lig[120], mes[120];  /* l'objet montré ; celui qu'on demande ; le bandeau ; un refus */
 
 char *cat(char *d, char *s) { while (*s) *d++ = *s++; *d = 0; return d; }
 char *nombre(char *d, unsigned n) {
@@ -32,7 +35,26 @@ char *nombre(char *d, unsigned n) {
 }
 void redessine(void) { sale = 1; images(f, 1); }
 
-/* ---- le fichier vers la carte ---- */
+void bandeau(void) {                          /* lig, au bas de la fenêtre */
+    rect(f, 0, YB, L, H - YB, GRIS);
+    rect(f, 0, YB, L, 1, NOIR);
+    texte(f, 8, YB + 2, lig, NOIR, TRANSPARENT);
+    montrer(f);
+}
+int tour(void) {                              /* rendre la main jusqu'à l'image suivante ; rend 1 si Échap a été tapé */
+    struct evt e;
+    int t, r;
+    r = 0;
+    images(f, 1);
+    while ((t = evenement(f, &e)) != IMAGE) {
+        if (t == FERMER) quitter(0);
+        if (t == TOUCHE && e.touche == T_ECHAP) r = 1;
+    }
+    der = ms();
+    return r;
+}
+
+/* ---- un .V3D vers la carte ---- */
 void avance(unsigned n) { al += n; if (al < n) ah++; }
 unsigned envoie(int *p, int n) {              /* n mots à {ah, al} ; rend leur somme. La fenêtre 0xE000 montre 4 096 mots de la carte */
     int *q, *fin;
@@ -51,11 +73,10 @@ unsigned envoie(int *p, int n) {              /* n mots à {ah, al} ; rend leur 
     return s;
 }
 int lit(int *d, int n) { return !apific(7, d, 0, n) && nbfic == n; }       /* n mots, tous */
-char *charge(void) {                          /* voulu -> la carte ; rend 0, ou le refus. Un en-tête refusé laisse l'objet d'avant */
-    int t[3], n;
+char *charge_v3d(int *t) {                    /* voulu -> la carte ; rend 0, ou le refus. Un en-tête refusé laisse l'objet d'avant */
+    int n;
     unsigned h, l, s, k, *e;
     e = (unsigned *)tampon;
-    if (fichier_op(4, voulu, t) || t[2] & 0x10) return "introuvable";
     if (fichier_op(1, voulu, 0)) return "ne s'ouvre pas";
     if (!lit(tampon, ENTETE) || e[0] != 0x5633) return "n'est pas un .V3D";
     if (e[1] != 0x4401) return "vient d'une autre version de v3d.py";
@@ -79,8 +100,33 @@ char *charge(void) {                          /* voulu -> la carte ; rend 0, ou 
     }
     if (s != tete[14]) return "est ab\xEEm\xE9 : mauvaise somme";
     objet = 1;
-    strcpy(nom, voulu);
     return 0;
+}
+
+#include "obj.c"
+
+int finit(char *s, char *f) {                 /* le nom s finit par f (4 caractères), et a quelque chose devant */
+    int n;
+    n = strlen(s) - 4;
+    return n > 0 && !strcmp(s + n, f);
+}
+int absent(int *t) { return fichier_op(4, voulu, t) || t[2] & 0x10; }
+char *charge(void) {                          /* sans point dans le nom : le .V3D, sinon le .OBJ */
+    int t[3];
+    char *p, *q, *r;
+    for (p = q = voulu; *p; p++) if (*p == '/') q = p + 1;
+    for (; *q && *q != '.'; q++) ;
+    if (*q) { if (absent(t)) return "introuvable"; }
+    else {
+        cat(p, ".V3D");
+        if (absent(t)) {
+            cat(p, ".OBJ");
+            if (absent(t)) { *p = 0; return "introuvable, ni en .V3D ni en .OBJ"; }
+        }
+    }
+    r = finit(voulu, ".OBJ") ? charge_obj(t) : charge_v3d(t);
+    if (!r) strcpy(nom, voulu);
+    return r;
 }
 
 /* ---- la vue ---- */
@@ -100,15 +146,14 @@ void zoom(int n) {                            /* de cran en cran ; ce qui est au
 void penche(int a, int b) { cap = a & 255; site = borne(b, 64); tourne = 0; redessine(); }
 
 /* ---- la liste ---- */
-void montre_liste(void) {                     /* les 60 premiers .V3D du dossier courant, triés ; mes : ce qu'il faut dire en bas */
+void montre_liste(void) {                     /* les 60 premiers .V3D et .OBJ du dossier courant, triés ; mes : ce qu'il faut dire en bas */
     char n[14], *p;
     int t[3], i, k, r;
     p = (char *)tampon;
     ne = rang = tourne = 0;
     liste = 1;
     for (k = 0; (r = lister(".", k, n, t)) > 0; k++) {
-        i = strlen(n) - 4;
-        if (t[2] & 0x10 || i < 1 || strcmp(n + i, ".V3D")) continue;
+        if (t[2] & 0x10 || !finit(n, ".V3D") && !finit(n, ".OBJ")) continue;
         i = ne;
         if (ne == MAXE) {
             if (strcmp(n, p + 13 * (MAXE - 1)) > 0) continue;
@@ -119,13 +164,16 @@ void montre_liste(void) {                     /* les 60 premiers .V3D du dossier
     }
     if (!mes[0]) {
         if (r < 0) strcpy(mes, "la carte ne se lit pas");
-        else if (!ne) strcpy(mes, "aucun .V3D ici : les pr\xE9parer sur le Mac avec v3d.py");
+        else if (!ne) strcpy(mes, "aucun .V3D ni .OBJ ici");
     }
     redessine();
 }
 void ouvre(void) {                            /* voulu -> l'objet montré ; un refus montre la liste */
     char *r;
     mes[0] = 0;
+    cat(cat(lig, "Lecture de "), voulu);
+    bandeau();
+    tour();                                   /* montrer() ne paraît à l'écran qu'une fois la main rendue */
     r = charge();
     if (r) { cat(cat(cat(mes, voulu), " "), r); montre_liste(); return; }
     liste = tourne = 0;
@@ -135,9 +183,6 @@ void ouvre(void) {                            /* voulu -> l'objet montré ; un r
 void choisit(int i) {
     if (i < 0 || i >= ne) return;
     strcpy(voulu, (char *)tampon + i * 13);
-    rect(f, 0, YB + 1, L, H - YB - 1, GRIS);  /* un gros fichier demande 2 à 3 secondes */
-    texte(f, 8, YB + 2, "Lecture...", NOIR, TRANSPARENT);
-    montrer(f);
     ouvre();
 }
 void touche_liste(int t) {
@@ -197,9 +242,7 @@ void dessine(void) {
         d = cat(d, " %");
         if (tourne && ips) cat(nombre(cat(d, "   "), ips), " images/s");
     }
-    rect(f, 0, YB, L, H - YB, GRIS);
-    rect(f, 0, YB, L, 1, NOIR);
-    texte(f, 8, YB + 2, lig, NOIR, TRANSPARENT);
+    bandeau();
     texte(f, 8, YB + 19, liste ? "clic, ou fl\xE8ches puis Entr\xE9e : ouvrir     \xC9chap : retour" :
           "droit : tourner  milieu : d\xE9placer  molette : zoom  Espace  D : d\xE9part  O : ouvrir", SOMBRE, TRANSPARENT);
     perdus += *(unsigned *)0xF0B3;            /* deux compteurs de la carte, remis à zéro quand on les lit */
@@ -225,20 +268,15 @@ void touche(int t) {
     else if (t == 'd' || t == 'D' || t == T_DEBUT) { depart(); redessine(); }
     else if (t == 'o' || t == 'O') { mes[0] = 0; montre_liste(); }
 }
-void debut(void) {                            /* le nom donné au Terminal, en majuscules ; .V3D s'il n'a pas de point */
+void debut(void) {                            /* le nom donné au Terminal, en majuscules */
     char *p;
-    int i, pt;
+    int i;
     lig[0] = 0;
     lire_arguments(lig, 64);
     for (p = lig; *p == ' '; p++) ;
-    for (i = pt = 0; *p && *p != ' ' && i < 58; p++) {
-        if (*p == '.') pt = 1;
-        if (*p == '/') pt = 0;
-        voulu[i++] = *p >= 'a' && *p <= 'z' ? *p - 32 : *p;
-    }
+    for (i = 0; *p && *p != ' ' && i < 58; p++) voulu[i++] = *p >= 'a' && *p <= 'z' ? *p - 32 : *p;
     voulu[i] = 0;
     if (!i) { montre_liste(); return; }
-    if (!pt) cat(voulu + i, ".V3D");
     ouvre();
 }
 
@@ -263,8 +301,6 @@ int main(void) {
     lh = zh + mulhu(L, H); ll = zl + o; if (ll < o) lh++;
     zl += 512; if (zl < 512) zh++;
     ll += 1024; if (ll < 1024) lh++;
-    texte(f, 8, 8, "Lecture...", NOIR, TRANSPARENT);
-    montrer(f);
     depart();
     debut();
     i = *(unsigned *)0xF0B3; i = *(unsigned *)0xF0B2;                         /* ce qui s'est perdu avant moi */

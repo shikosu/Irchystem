@@ -182,7 +182,7 @@ def lit_obj(nom):
                             mtl[k] = [255 * float(x) for x in z[1:4]]
             elif t[0] == 'usemtl':
                 m = ' '.join(t[1:])
-                c = mtl.get(m) or COULEURS.get(m.lower()) or (200, 200, 200)
+                c = mtl.get(m) or COULEURS.get(m.lower().split('.')[0]) or (200, 200, 200)
             elif t[0] == 'f':
                 i = [int(x.split('/')[0]) for x in t[1:]]
                 if len(i) < 3 or 0 in i or max(i) > len(V) or -min(i) > len(V):

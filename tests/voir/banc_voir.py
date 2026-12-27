@@ -186,7 +186,7 @@ class Ecran:
 
     def attend(self, texte, n=300):
         for _ in range(n):
-            if texte in self.bandeau():
+            if texte in self.bandeau() and not self.bandeau().startswith('Lecture de'):
                 self.b.images(4)
                 return True
             self.b.images(4)
@@ -387,8 +387,8 @@ def g_gestes():
 def g_liste():
     f = prepare()
     c = open(f['CUBE.V3D'], 'rb').read()
-    e = Ecran('liste', {**f, 'LISEZ.TXT': b'bonjour', 'CUBE.OBJ': CUBE.encode()})
-    ok('sans nom : la liste, triée, .V3D seulement', e.noms() == ORDRE, e.noms())
+    e = Ecran('liste', {**f, 'LISEZ.TXT': b'bonjour'})
+    ok('sans nom : la liste, triée', e.noms() == ORDRE, e.noms())
     e.touche(BAS, BAS, HAUT)
     ok('flèches', e.choisi() == [1], e.choisi())
     e.touche(HAUT, HAUT, HAUT, DROITE, GAUCHE)
@@ -418,9 +418,9 @@ def g_liste():
     e.clic(420, 30 + 20 * 19 + 10)
     ok('clic sur le soixantième', e.attend('O59.V3D'), e.bandeau())
     e = Ecran('liste0', {})
-    ok('aucun fichier : un message', 'aucun .V3D ici' in e.bandeau(), e.bandeau())
+    ok('aucun fichier : un message', 'aucun .V3D ni .OBJ ici' in e.bandeau(), e.bandeau())
     e.touche(ENTREE, BAS)
-    ok('aucun fichier : Entrée ne fait rien', 'aucun .V3D ici' in e.bandeau(), e.bandeau())
+    ok('aucun fichier : Entrée ne fait rien', 'aucun .V3D ni .OBJ ici' in e.bandeau(), e.bandeau())
 
 
 def g_refus():
@@ -464,7 +464,7 @@ def au_terminal(e):
 
 
 def g_terminal():
-    for cmd, texte in (('voir perso', 'PERSO.V3D   '), ('voir CUBE.V3D', 'CUBE.V3D   12'), ('voir /cube', '/CUBE.V3D   12'), ('voir   cube  reste', 'CUBE.V3D   12'), ('voir absent', 'ABSENT.V3D introuvable'),
+    for cmd, texte in (('voir perso', 'PERSO.V3D   '), ('voir CUBE.V3D', 'CUBE.V3D   12'), ('voir /cube', '/CUBE.V3D   12'), ('voir   cube  reste', 'CUBE.V3D   12'), ('voir absent', 'ABSENT introuvable'),
                        ('voir ' + 'a' * 40, 'introuvable')):
         e = terminal('terminal')
         e.tape(cmd + '\n', 30)
