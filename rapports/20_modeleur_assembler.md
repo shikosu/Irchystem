@@ -99,7 +99,7 @@ Estimation : 1 500 mots. Les étapes 2 et 3 ont pris plus du double de la mienne
 
 ## 10. Réalisé
 
-Essayé dans l'émulateur seulement, noyau `0x0C02`. La fiche pour les vraies cartes : [fiche_essai_assembler.md](fiche_essai_assembler.md). Image : [modele_assembler.png](../maquettes/modele_assembler.png).
+Essayé dans l'émulateur, noyau `0x0C02`, puis par Téo sur les vraies cartes le 27/12 ([fiche](fiche_essai_assembler.md)) : tout est bon. Image : [modele_assembler.png](../maquettes/modele_assembler.png).
 
 | | Avant | Après | Libre |
 |---|---|---|---|

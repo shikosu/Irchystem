@@ -48,17 +48,6 @@ void prisme(int n, int z0, int z1) {   /* sur le polygone à plat de tampon, dan
     clot(1);
     finit();
 }
-int sin16(unsigned a) {            /* 65 536 pas par tour, Q14 : la table, corrigée par ses voisins (sin(a+b), b petit) */
-    int k, b, s;
-    k = a >> 8;
-    b = (a & 255) * 201 + 64 >> 7;
-    s = sinus(k);
-    acl = 8192;
-    ach = 0;
-    ajoute(s, 16384 - mulh(b * 2, b));
-    ajoute(sinus(k + 64), b);
-    return ach << 2 | acl >> 14;
-}
 void cylindre(int n, int r, int h) {
     int i, a;
     for (i = 0; i < n; i++) {

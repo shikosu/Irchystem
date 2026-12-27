@@ -101,3 +101,5 @@ Essais, noyau `0x0C01`, dans l'émulateur : `banc_modele.py` 208 cas, `banc_edit
 **Depuis l'étape 5a** ([rapport 20](20_modeleur_assembler.md) §10) : banque 1, 7 327 mots, **865 libres** ; banque 2, 7 911 mots, **281 libres** ; banque 3, 3 519 mots, **4 673 libres**.
 
 Tirage, images par seconde : pièce 60 et 60 (un clic, tout), comme avant ; sphère de 240 faces 32 et 26, contre 26 et 20. Bureau complet avec cinq autres programmes : 30, comme avant.
+
+**Depuis l'étape 5b** ([rapport 21](21_modeleur_placer.md) §9) : banque 1, 7 330 mots, **862 libres** ; banque 2, 7 909 mots, **283 libres** ; banque 3, 5 377 mots, **2 815 libres**.

@@ -38,4 +38,6 @@ void supprime(void);
 void tasse(int tout);
 void empile(void);
 void depile(void);
-int ouvre_outil(int t);                  /* de la banque 3 à la 2 : la banque 1 relaie */
+int ouvre_outil(int t);                  /* de la banque 3 à la 2 : la banque 1 relaie ; tape et tapee aussi */
+int tape(int t, int signe, int entier);
+int tapee(int entier);

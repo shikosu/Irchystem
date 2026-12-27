@@ -11,6 +11,9 @@
 #include "lecture.c"
 void ouvre(void);                  /* liste.c */
 #include "garder.c"
+void plainte(char *n);
+int tourne_un(int c, int a, int x, int b, int y);
+#include "placer.c"
 #include "liste.c"
 asm(".include \"adresses.s\"");   /* fait par relie.py */
 int main(void) { return 0; }       /* cc en veut un ; jamais appelé */

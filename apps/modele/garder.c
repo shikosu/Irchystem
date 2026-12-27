@@ -97,8 +97,12 @@ void nomme(void) {                 /* Entrée, après le nom */
     else if (!fichier_op(4, neuf, t) && !(t[2] & 0x10)) demande(REMPLACE);
     else sauve(neuf);              /* un dossier : fichier_op(2) le refuse */
 }
+void touche_place(int t);          /* placer.c */
+void dessine_place(void);
+int ouvre_place(int t);
 void touche_garde(int t) {
     redessine();
+    if (mode >= TOURNER) { touche_place(t); return; }
     if (t >= 'a' && t <= 'z') t -= 32;
     if (mode == NOMMER) {
         if (t == T_ECHAP) abandonne();
@@ -120,11 +124,12 @@ int touche_outil_ou_question(int t) {          /* comme ouvre_outil(), mais ce q
     int k;
     k = t | 32;
     if ((k == 'n' || liste && (k == 'b' || k == 'c' || k == 'p')) && !libre(TOUCHER)) { apres_t = t; return 1; }
-    return ouvre_outil(t);
+    return ouvre_place(t) || ouvre_outil(t);
 }
 
 /* ---- ce qui se voit ---- */
 void dessine_garde(void) {
+    if (mode >= TOURNER) { dessine_place(); return; }
     if (mode == NOMMER) {
         neuf[nneuf] = 0;
         cat(cat(cat(lig, "Enregistrer sous   "), neuf), "_.OBJ");

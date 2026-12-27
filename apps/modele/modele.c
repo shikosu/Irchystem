@@ -4,6 +4,7 @@
    1 opaque, 2 transparent, 3 fil de fer     D : vue de départ     O : la liste des objets
 
    Gauche : choisir, ou tirer une flèche     A : tout     G : grille     Ctrl+Z, Ctrl+Y     Ctrl+S     Échap
+   I : insérer un fichier     R : tourner     S : agrandir (rapport 21)
 
    Trois banques de code (rapports 16 et 19). Ici, la banque 1, ce qui tourne à chaque image : edition.c (la sélection, les flèches, annuler),
    objet.c (normales, triangles), calcul.c (l'arithmétique sur 32 bits). Dans les autres, ce qui tourne une fois par action :
@@ -171,8 +172,8 @@ void dessine(void) {
         else {
             infos();
             bandeau(lig, refus ? erreur : nsel ?
-                    "fl\xE8ches ou valeur  E extruder  K chanfrein  M miroir  T couleur  Ctrl+D  X  L" :
-                    "N nouveau  B bo\xEEte  C cylindre  P contour  O ouvrir  Ctrl+S  D  1 2 3  Espace");
+                    "E extruder  K chanfrein  M miroir  R tourner  S taille  T couleur  Ctrl+D X L" :
+                    "N nouveau  B bo\xEEte  C cylindre  P contour  O ouvrir  I ins\xE9rer  Ctrl+S  Espace");
         }
     } else {
         dessine_liste();

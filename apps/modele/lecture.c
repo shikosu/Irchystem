@@ -2,6 +2,7 @@
 
 /* ---- le texte ---- */
 int car, nolig;                    /* le caractère en cours, sa ligne */
+int ns0;                           /* insérer : les sommets qui étaient déjà là */
 
 void suite(void) { car = lire(); }
 void blancs(void) { while (car == ' ' || car == 9) suite(); }
@@ -44,8 +45,8 @@ int numero(void) {                 /* un coin de face : a, a/t, a/t/n ou a//n ; 
     if (car == '/') perte = 1;
     if (car == '/') while (!fin_mot()) suite();
     if (!fin_mot()) { refuse("nombre attendu"); return 0; }
-    n = neg ? ns - n : n - 1;
-    if (n < 0 || n >= ns) { refuse("sommet inconnu"); return 0; }
+    n = neg ? ns - n : ns0 + n - 1;
+    if (n < ns0 || n >= ns) { refuse("sommet inconnu"); return 0; }
     return n;
 }
 char mot[8];                       /* le mot suivant, en minuscules, coupé à 7 lettres */
@@ -79,10 +80,11 @@ int face_lue(void) {               /* les coins d'une ligne « f » */
     nc += n;
     return 1;
 }
-int lit_objet(char *nom) {         /* 1 : ouvert ; 0 : refusé, erreur est écrite (nolig 0 : elle vaut pour tout le fichier) */
-    int r, i, c;
-    ns = nf = nc = nt = na = nolig = perte = 0;
-    c = 0;
+int lit_objet(char *nom, int suite_) {         /* suite_ : à la suite de l'objet. 1 : lu ; 0 : refusé, erreur est écrite (nolig 0 : elle vaut pour tout le fichier) */
+    int r, i, c, nf0;
+    if (!suite_) ns = nf = nc = nt = 0;
+    ns0 = ns; nf0 = nf;
+    c = nolig = perte = 0;
     erreur[0] = 0;
     plire = flire = 0;
     r = fichier_op(1, nom, 0);
@@ -106,7 +108,7 @@ int lit_objet(char *nom) {         /* 1 : ouvert ; 0 : refusé, erreur est écri
         if (car < 0) break;
     }
     if (apific(7, tlire, 1, TLIRE) || nbfic) refuse("la carte ne se lit pas");   /* lire() rend -1 aussi pour une erreur */
-    else if (!nf) refuse("aucune face");
+    else if (nf == nf0) refuse("aucune face");
     if (!erreur[0]) {
         boite();
         compte_aretes();

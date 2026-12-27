@@ -25,13 +25,19 @@ void montre_liste(void) {          /* les 60 premiers .OBJ du dossier courant, t
     }
     redessine();
 }
-void ouvre(void) {                 /* nom -> l'objet ; un refus montre la liste */
+void plainte(char *n) {            /* le refus de lire n, puis la liste */
     char *d;
+    d = cat(mes, n);
+    if (nolig) d = nombre(cat(d, " ligne "), nolig);
+    cat(cat(d, " : "), erreur);
+    montre_liste();
+}
+void ouvre(void) {                 /* nom -> l'objet ; un refus montre la liste */
     int i;
     mes[0] = 0;
     objet = pos = bas = haut = enreg = 0;
     etat = -1;
-    if (lit_objet(nom)) {
+    if (lit_objet(nom, 0)) {
         objet = 1;
         for (i = 0; i < nf; i++) ordre[i] = i;
         liste = tourne = nsel = refus = 0;
@@ -41,25 +47,23 @@ void ouvre(void) {                 /* nom -> l'objet ; un refus montre la liste 
         redessine();
         return;
     }
-    d = cat(mes, nom);
-    if (nolig) d = nombre(cat(d, " ligne "), nolig);
-    cat(cat(d, " : "), erreur);
-    montre_liste();
+    plainte(nom);
 }
 void choisit(int i) {
     if (i < 0 || i >= ne) return;
     strcpy(voulu, (char *)tampon + i * 13);
+    if (liste == INSERER) { insere(); return; }
     apres = OUVRIR;
     if (libre(OUVRIR)) poursuit();
 }
 void touche_liste(int t) {
     int s;
     if (t == T_ENTREE) { choisit(rang); return; }
-    if (t == T_ECHAP || t == 'o' || t == 'O') {
+    if (t == T_ECHAP || liste == 1 && (t == 'o' || t == 'O')) {
         if (objet) { liste = 0; redessine(); }
         return;
     }
-    if (touche_outil_ou_question(t)) return;
+    if (liste == 1 && touche_outil_ou_question(t)) return;
     s = rang + (t == T_BAS ? 1 : t == T_HAUT ? -1 : t == T_DROITE ? 20 : t == T_GAUCHE ? -20 : 0);
     if (s >= 0 && s < ne && s != rang) { rang = s; redessine(); }
 }
@@ -73,7 +77,8 @@ void dessine_liste(void) {
         if (i == rang) rect(f, 208 * (i / 20), 30 + 20 * (i % 20), 208, 20, SOMBRE);
         texte(f, 8 + 208 * (i / 20), 32 + 20 * (i % 20), (char *)tampon + i * 13, i == rang ? BLANC : NOIR, TRANSPARENT);
     }
-    bandeau(mes, "clic, ou fl\xE8ches puis Entr\xE9e : ouvrir     \xC9chap : retour");
+    if (liste == INSERER) bandeau(mes[0] ? mes : "Ins\xE9rer un objet", "clic, ou fl\xE8ches puis Entr\xE9e : ins\xE9rer     \xC9chap : retour");
+    else bandeau(mes, "clic, ou fl\xE8ches puis Entr\xE9e : ouvrir     \xC9chap : retour");
 }
 
 void debut(void) {                 /* l'objet donné au Terminal, ou la liste */

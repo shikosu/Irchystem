@@ -25,7 +25,7 @@ from banc_editer import CTRL  # noqa: E402
 from banc_creer import normale, choisies, copie, forme_boite, ajouter, face_contour, extruder, chanfrein, limites, mm  # noqa: E402
 from banc_garder import SIX, lu_dix, attendu_texte, texte_de, meme_objet, analyser, canon, L2, PIECE  # noqa: E402
 
-AIDE = 'flèches ou valeur  E extruder  K chanfrein  M miroir  T couleur  Ctrl+D  X  L'
+AIDE = 'E extruder  K chanfrein  M miroir  R tourner  S taille  T couleur  Ctrl+D X L'     # rapport 21 §6
 T1, T2 = 'Couleur', '1 à 6, ou clic sur un nom     Échap : abandonner'
 M1, M2 = 'Symétrie   miroir en X = 0, Y = 0 ou Z = 0', 'X, Y ou Z : l\'axe     Échap : abandonner'
 UNE_FACE, QUELQUE = 'choisis d\'abord une face', 'choisis d\'abord quelque chose'

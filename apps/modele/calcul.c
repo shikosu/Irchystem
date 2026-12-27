@@ -55,6 +55,17 @@ int sinus(int a) {
     k = quart[k > 64 ? 128 - k : k];
     return a & 128 ? -k : k;
 }
+int sin16(unsigned a) {            /* 65 536 pas par tour, Q14 : la table, corrigée par ses voisins (sin(a+b), b petit) */
+    int k, b, s;
+    k = a >> 8;
+    b = (a & 255) * 201 + 64 >> 7;
+    s = sinus(k);
+    acl = 8192;
+    ach = 0;
+    ajoute(s, 16384 - mulh(b * 2, b));
+    ajoute(sinus(k + 64), b);
+    return ach << 2 | acl >> 14;
+}
 int prod3(int *a, int *b) {        /* (a0·b0 + a1·b1 + a2·b2) / 16 384, au plus proche */
     acl = 8192;
     ach = 0;
