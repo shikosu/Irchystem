@@ -171,7 +171,7 @@ void dessine(void) {
         else {
             infos();
             bandeau(lig, refus ? erreur : nsel ?
-                    "fl\xE8ches, ou clic et valeur  E extruder  K chanfrein  X supprimer  G  A  \xC9chap" :
+                    "fl\xE8ches ou valeur  E extruder  K chanfrein  M miroir  T couleur  Ctrl+D  X  L" :
                     "N nouveau  B bo\xEEte  C cylindre  P contour  O ouvrir  Ctrl+S  D  1 2 3  Espace");
         }
     } else {
@@ -272,6 +272,7 @@ int main(void) {
                 if (e.y < YB) appui(e.x, e.y, TOUCHES[7] & MAJ);
                 if (geste) { bouton = B_GAUCHE; bx = e.x; by = e.y; }
                 else if (mode == CONTOUR && e.y < YB) contour_clic(e.x, e.y);
+                else if (mode == COULEUR && e.y >= YB && e.y < YB + 18) clic_couleur(e.x);
             } else {
                 bouton = e.boutons;
                 geste = bouton == B_MILIEU || TOUCHES[7] & MAJ ? 2 : mode == CONTOUR ? 4 : 1;      /* 4 : rien */

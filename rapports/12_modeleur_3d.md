@@ -80,8 +80,9 @@ La pièce, relevée sur la capture : un contour de 16 points, répété sur 4 ni
 | 1 **Voir** | `MODELE.IRX` : lire un objet dans un fichier, tourner, déplacer, zoomer ; vues opaque, transparente, fil de fer. **Fait le 26/12**, sur les cartes aussi ([fiche](fiche_essai_voir.md)) | la pièce s'ouvre depuis la microSD et se tourne à la souris |
 | 2 **Choisir et déplacer** | clic sur un sommet, une arête ou une face ; déplacement bloqué sur X, Y ou Z ; grille aimantée ; annuler | on déforme un cube, puis on revient en arrière. **Écrit** ([rapport 15](15_modeleur_editer.md)), essayé sur les vraies cartes le 26/12 : bon ([fiche](fiche_essai_editer.md)) |
 | 3 **Créer** | boîte, prisme ; dessiner un contour ; extruder ; chanfreiner un contour ; supprimer | **la pièce de référence est refaite** : 64 sommets, 112 arêtes, 50 faces. **Écrit** ([rapport 17](17_modeleur_creer.md)), essayé sur les vraies cartes par Téo le 26/12 : tout est bon ([fiche](fiche_essai_creer.md)) |
-| 4 **Garder** | enregistrer, rouvrir, demander avant de fermer (`arret()`, rapport 11) ; export selon Q2 | fichier rouvert identique. **Écrit** ([rapport 19](19_modeleur_garder.md)), essai sur les cartes à faire ([fiche](fiche_essai_garder.md)) |
-| 5 **Confort** | plusieurs objets, couleurs, symétrie, copie | à décider après l'étape 4 |
+| 4 **Garder** | enregistrer, rouvrir, demander avant de fermer (`arret()`, rapport 11) ; export selon Q2 | fichier rouvert identique. **Écrit** ([rapport 19](19_modeleur_garder.md)), essayé sur les vraies cartes par Téo le 26/12 : tout est bon ([fiche](fiche_essai_garder.md)) |
+| 5a **Assembler** | morceau relié, copie, couleur, symétrie ([rapport 20](20_modeleur_assembler.md)) | la pièce refaite à partir d'une demi-pièce ; bon dans l'émulateur, à essayer sur les vraies cartes |
+| 5b | insérer un `.OBJ`, tourner, agrandir | contrat à écrire |
 
 La pièce à l'étape 3 : contour de 16 points → extrusion → chanfrein devant → chanfrein derrière. Trois opérations suffisent.
 

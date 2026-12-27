@@ -5,7 +5,7 @@ enum { L = 640, H = 480, YB = 444, CX = 320, CY = 222, MAXE = 60, OPAQUE = 1, VE
 enum { MAJ = 0x22, PANMAX = 900 };
 enum { NSMAX = 256, NFMAX = 256, NCMAX = 1024, NTMAX = 256, NCF = 64, BORNE = 9999 };
 enum { CHOISI = 0xFA00, TIRER = 3, NIVEAUX = 35, ETAT = 2730 };
-enum { BOITE = 1, CYLINDRE, CHANFREIN, CONTOUR, EXTRUDE, NOMMER, QUESTION };      /* mode ; à partir de NOMMER : garder.c */
+enum { BOITE = 1, CYLINDRE, CHANFREIN, CONTOUR, EXTRUDE, COULEUR, MIROIR, NOMMER, QUESTION };      /* mode ; à partir de NOMMER : garder.c */
 enum { FIN = 1, TOUCHER, OUVRIR };  /* ce qui attend la réponse à une question */
 enum { ZONE2 = 48, ZONE3 = 576 };  /* mots laissés aux variables propres aux banques 2 et 3 */
 

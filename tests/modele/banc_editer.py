@@ -440,6 +440,23 @@ def g_choisir():
         e.choisir(att)
         e.verif('clic %s : %d sommet(s)' % (t, len(att)))
     e.contient('bandeau : « grille 1 mm »', r'grille\s+1 mm')
+    # dans le prolongement d'une arête, 7 à 8 px après son bout : elle n'est pas prise (les 8 px après le bout sont pour les flèches)
+    apres = []
+    for a, b in list(aretes(e.faces)) + [(b, a) for a, b in aretes(e.faces)]:
+        u = v[b] - v[a]
+        if np.linalg.norm(u) < 20:
+            continue
+        u = u / np.linalg.norm(u)
+        pt = np.round(v[b] + 7.5 * u)
+        d = pt - v[b]
+        r, net = choisi(e.verts, e.faces, e.vue, pt)
+        if net and not r and 7 < d @ u < 7.9 and abs(d[0] * u[1] - d[1] * u[0]) < 2:
+            apres.append(pt)
+    e.s.juger('il y a des points après le bout d\'une arête', len(apres) >= 2, len(apres))
+    for pt in apres:
+        e.clic(pt)
+        e.sel = set()
+        e.verif('clic %d ; %d, après le bout d\'une arête : rien' % tuple(pt))
     e.clic((30, 30))
     e.sel = set()
     e.verif('clic dans le vide : plus de sélection')

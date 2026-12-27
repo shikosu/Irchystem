@@ -10,6 +10,8 @@ int extrude(int t);                /* les faces choisies à t de leur départ ; 
 void commence(void);               /* avant un changement de faces, et après */
 void finit(void);
 void contour_clic(int x, int y);
+void clic_couleur(int x);
+void duplique(void);                  /* Ctrl+D */
 void contour_bouge(int x, int y);
 /* vers la banque 3 */
 void debut(void);
@@ -33,6 +35,7 @@ void refaire(int tout);
 int face_choisie(int k);
 void compte_aretes(void);
 void supprime(void);
+void tasse(int tout);
 void empile(void);
 void depile(void);
 int ouvre_outil(int t);                  /* de la banque 3 à la 2 : la banque 1 relaie */

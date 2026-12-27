@@ -298,8 +298,7 @@ class Session:
 
     def sans_garder(self):
         """« ... a changé. Enregistrer ? » (rapport 19 §6), si la question est posée : n."""
-        self.b.images(6)
-        if 'Enregistrer ?' in lire(self.zone(), 8, 446, 60):
+        if self.attendre(lambda: 'Enregistrer ?' in lire(self.zone(), 8, 446, 60), 30):
             self.car('n')
             self.b.images(6)
 

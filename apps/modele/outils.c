@@ -357,9 +357,10 @@ void forme(int m, int a, int b) {  /* ouvre la saisie d'une forme : a et b, ses 
     champ = 0;
     nchamps = 3;
 }
+#include "assembler.c"
 int ouvre_outil(int t) {
     if (t >= 'a' && t <= 'z') t -= 32;
-    if (t != 'N' && t != 'B' && t != 'C' && t != 'P' && (liste || t != 'E' && t != 'K' && t != 'X' && t != T_SUPPR)) return 0;
+    if (t != 'N' && t != 'B' && t != 'C' && t != 'P' && (liste || t != 'E' && t != 'K' && t != 'X' && t != 'L' && t != 'T' && t != 'M' && t != T_SUPPR)) return 0;
     tourne = nsais = refus = 0;
     erreur[0] = 0;
     axe = -1;
@@ -374,6 +375,8 @@ int ouvre_outil(int t) {
     }
     else if (t == 'E') extrude_debut();
     else if (t == 'K') chanfrein_debut();
+    else if (t == 'L') morceau();
+    else if (t == 'T' || t == 'M') { if (choisies()) mode = t == 'T' ? COULEUR : MIROIR; }
     else supprime();
     redessine();
     return 1;
@@ -404,6 +407,7 @@ int tapee(int entier) {            /* la valeur de sais, et la vide */
     nsais = 0;
     return v;
 }
+const int sans_maj[6] = { '&', 0xE9, '"', 39, '(', '-' };
 void touche_outil(int t) {
     int i, cotes;
     redessine();
@@ -436,6 +440,15 @@ void touche_outil(int t) {
         extrude(i);
         mode = pousse = fait = 0;
         axe = -1;
+        return;
+    }
+    if (mode == COULEUR) {         /* avec ou sans Maj sur AZERTY */
+        for (i = 0; i < 6; i++) if (t == '1' + i || t == sans_maj[i]) { colore(i); return; }
+        return;
+    }
+    if (mode == MIROIR) {
+        if (t >= 'a') t -= 32;
+        if (t >= 'X' && t <= 'Z') symetrie(t - 'X');
         return;
     }
     cotes = mode == CYLINDRE && !champ;
@@ -484,6 +497,12 @@ void dessine_outil(void) {
     } else if (mode == CHANFREIN) {
         cat(valeur_de(d, "Chanfrein   largeur ", 0, val[0]), " mm");
         aide = "Entr\xE9e : chanfreiner   \xC9chap : abandonner";
+    } else if (mode == COULEUR) {
+        cat(d, palette);
+        aide = "1 \xE0 6, ou clic sur un nom     \xC9chap : abandonner";
+    } else if (mode == MIROIR) {
+        cat(d, "Sym\xE9trie   miroir en X = 0, Y = 0 ou Z = 0");
+        aide = "X, Y ou Z : l'axe     \xC9chap : abandonner";
     } else if (mode == EXTRUDE) {
         d = cat(d, "Extruder   ");
         if (nsais) { champ = 0; d = valeur_de(d, "", 0, 0); }
@@ -500,4 +519,5 @@ void dessine_outil(void) {
         aide = "clic : un point   premier point : fermer   x Tab y Entr\xE9e   Retour : enlever";
     }
     bandeau(lig, refus ? erreur : aide);
+    if (mode == COULEUR) dessine_couleurs();
 }

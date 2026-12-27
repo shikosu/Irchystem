@@ -12,8 +12,8 @@ void sommet_ecran(int s, int *x, int *y) {
     v[0] = vue(s, 0); v[1] = vue(s, 1); v[2] = -vue(s, 2);
     point(v, x, y);
 }
-int le_long;                       /* pour segment() : distance depuis a, le long du segment */
-int segment(int x, int y, int ax, int ay, int vx, int vy) {     /* distance de (x, y) au segment a, a + v ; 99 : à côté */
+int le_long, trop;                 /* pour segment() : distance depuis a, le long du segment ; ce qui dépasse son bout (<= 0 : rien) */
+int segment(int x, int y, int ax, int ay, int vx, int vy) {     /* distance de (x, y) à la droite a, a + v ; 99 : avant a */
     int l, d;
     x -= ax; y -= ay;
     acl = ach = 0;
@@ -23,10 +23,11 @@ int segment(int x, int y, int ax, int ay, int vx, int vy) {     /* distance de (
     acl = ach = 0;
     ajoute(x, vx); ajoute(y, vy);
     le_long = divise(l);
+    trop = le_long - l;
     acl = ach = 0;
     ajoute(x, vy); ajoute(-y, vx);
     d = abs(divise(l));
-    return le_long < 0 || le_long > l + 8 ? 99 : d;
+    return le_long < 0 ? 99 : d;
 }
 
 /* ---- la sélection ---- */
@@ -91,7 +92,7 @@ void choisit_ici(int x, int y, int maj) {
                 if (ach < 0 != py[b] > py[a]) dedans = !dedans;
             }
             d = segment(x, y, px[a], py[a], px[b] - px[a], py[b] - py[a]);
-            if (d < da) { da = d; ar[0] = a; ar[1] = b; }
+            if (d < da && trop <= 0) { da = d; ar[0] = a; ar[1] = b; }
         }
         if (dedans && devant && touchee < 0) { touchee = k; if (rendu == OPAQUE) break; }
     }
@@ -263,7 +264,7 @@ void appui(int x, int y, int maj) {
     if (nsel) {
         fleches();
         for (i = 0; i < 4; i++)
-            if (active(i) && fl[i] >= 15 && segment(x, y, gx, gy, fx[i], fy[i]) <= 5 && le_long >= 10) {
+            if (active(i) && fl[i] >= 15 && segment(x, y, gx, gy, fx[i], fy[i]) <= 5 && le_long >= 10 && trop <= 8) {
                 axe = i;
                 geste = TIRER;
                 nsais = fait = pousse = 0;
@@ -299,6 +300,7 @@ int touche_edition(int t, int mods) {   /* 1 : la touche est pour l'édition */
     if (mods & 0x11) {             /* Ctrl */
         t |= 32;
         if (t == 's') { garde(mods & MAJ); return 1; }
+        if (t == 'd') { duplique(); return 1; }
         k = pos;
         if (t == 'z' && pos > bas) { etat_banque(pos, 1); k--; }
         if (t == 'y' && pos < haut) k++;
@@ -366,8 +368,22 @@ void infos_choix(void) {
 }
 
 /* ---- supprimer ---- */
+void tasse(int tout) {             /* enlève les sommets qui ne servent à aucune face ; tout = 0 : sauf ceux dont fond est négatif */
+    int i, j, n, *c;
+    for (i = 0; i < 256; i++) tampon[i] = -1;
+    for (c = C, i = 0; i < nc; i++) tampon[*c++] = 0;
+    for (n = i = 0; i < ns; i++) {
+        if (tampon[i] && (tout || fond[i] >= 0)) continue;
+        for (j = 0; j < 3; j++) S[n * 3 + j] = S[i * 3 + j];
+        sel[n] = sel[i];
+        tampon[i] = n++;
+    }
+    for (i = n; i < ns; i++) sel[i] = 0;
+    ns = n;
+    for (c = C, i = 0; i < nc; i++, c++) *c = tampon[*c];
+}
 void supprime(void) {
-    int i, j, k, n, d, tout, *c;
+    int i, j, k, n, d, tout;
     if (!nsel) { dit("choisis d'abord quelque chose"); return; }
     tout = 0;
     for (k = 0; k < nf; k++) if (face_choisie(k)) tout = 1;        /* des faces entières : elles seules */
@@ -377,22 +393,15 @@ void supprime(void) {
         tampon[256 + k] = d;
     }
     commence();
-    for (i = 0; i < 256; i++) tampon[i] = -1;
     for (n = i = j = k = 0; k < nf; k++) {         /* i lit les coins, j les récrit */
         d = FD[k + 1];
         if (tampon[256 + k]) { i = d; continue; }
-        for (; i < d; i++) { tampon[C[i]] = 0; C[j++] = C[i]; }
+        for (; i < d; i++) C[j++] = C[i];
         FC[n++] = FC[k];
         FD[n] = j;                 /* n <= k : FD[k + 1] est déjà lu */
     }
     nf = n;
     nc = j;
-    for (n = i = 0; i < ns; i++) {
-        if (tampon[i]) continue;
-        for (j = 0; j < 3; j++) S[n * 3 + j] = S[i * 3 + j];
-        tampon[i] = n++;
-    }
-    ns = n;
-    for (c = C, i = 0; i < nc; i++, c++) *c = tampon[*c];
+    tasse(1);
     finit();
 }

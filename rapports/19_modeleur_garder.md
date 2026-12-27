@@ -127,7 +127,7 @@ o : oui     n : non     Échap : non
 
 ## 11. Réalisé
 
-Écrit et essayé dans l'émulateur, noyau `0x0C02`. **Pas encore sur les vraies cartes** ([fiche](fiche_essai_garder.md)).
+Essayé dans l'émulateur, noyau `0x0C02`, puis par Téo sur les vraies cartes le 26/12 ([fiche](fiche_essai_garder.md)) : tout est bon.
 
 | | Avant | Après | Libre |
 |---|---|---|---|
