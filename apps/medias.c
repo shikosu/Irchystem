@@ -3,6 +3,7 @@
 
    La liste : les dossiers d'abord (« .. » remonte), puis les médias, par ordre alphabétique. Un clic (ou les flèches et Entrée) ouvre :
    un dossier, un GIF dans sa fenêtre, ou une vidéo en plein écran (plein() : PLAY.IMX ou FILM.IMX selon la marque du fichier).
+   Un GIF en 65 536 couleurs (marque IMA2, rapport 09 §10) joue en plein écran, par GIF.IMX.
    « medias NOM » dans le Terminal : ce média seul, sans la liste (ou la liste de ce dossier).
 
    Un GIF en fenêtre :
@@ -267,21 +268,20 @@ void lit_dossier(void) {
 }
 
 /* ---- plein écran ---- */
-void joue_plein(char *prog, char *nom, int gif) {
+void joue_plein(char *prog, char *nom) {
     char *p, *q, *e;
-    char b[14];
-    int k, t[5];
-    p = cat(cat(cat(tl, prog), " "), nom);
-    if (gif) {                     /* la 1re banque après la dernière place prise, comme le Terminal (§4) */
-        for (k = 15; k > 0 && !info_place(k, b, t); k--) ;
-        nombre(cat(p, " "), 80 + 16 * k);
-    }
+    int k;
+    cat(cat(cat(tl, prog), " "), nom);
     sortie[0] = 0;
     k = plein(tl, sortie, 160);
     if (k == -1 && !sortie[0]) { message2(prog, "introuvable"); return; }
     for (p = sortie; *p; p++) {    /* le bilan ; l'écran n'en montre que ce qui tient */
-        for (q = p, e = "erreur "; *e && *q == *e; q++) e++;
-        if (!*e) { message2(nom, p); return; }
+        for (q = p, e = "erreur"; *e && *q == *e; q++) e++;
+        if (!*e) {
+            if (*q == ',') message2(prog, "pas pr\xE9vu pour Irchystem");      /* le noyau n'a pas voulu d'un vieux GIF.IMX */
+            else message2(nom, p);
+            return;
+        }
     }
     message2(nom, "fini");
 }
@@ -399,9 +399,9 @@ int ouvre_media(char *nom) {
     l = FS_CL[0];
     h = FS_CL[1];
     for (n = 0; n < 256 && !apific(7, (int *)sec + n, 0, 256 - n) && nbfic; n += nbfic) ;    /* sec : hdr sert au GIF qui joue */
-    i = n == 256 && sec[0] == 0x494D ? sec[1] : 0;                 /* « IM », puis « A1 », « V1 » ou « V2 » */
-    if (i == 0x5631 || i == 0x5632) {
-        joue_plein(i == 0x5631 ? "PLAY.IMX" : "FILM.IMX", nom, 0);
+    i = n == 256 && sec[0] == 0x494D ? sec[1] : 0;                 /* « IM », puis « A1 », « A2 », « V1 » ou « V2 » */
+    if (i == 0x4132 || i == 0x5631 || i == 0x5632) {
+        joue_plein(i == 0x4132 ? "GIF.IMX" : i == 0x5631 ? "PLAY.IMX" : "FILM.IMX", nom);
         return 0;
     }
     if (i != 0x4131 || sec[3] != GL || sec[4] != GH || sec[5] < 1 || sec[5] > NIMAX) {
@@ -525,7 +525,7 @@ int main(void) {
             } else if (e.type == TOUCHE && e.touche == T_ECHAP) ferme_gif();
             else if (e.type == APPUI && gtrop) {                   /* trop long pour la fenêtre : plein écran (M2) */
                 changer_dossier(gici);
-                joue_plein("GIF.IMX", gnom, 1);
+                joue_plein("GIF.IMX", gnom);
                 if (f >= 0) changer_dossier(ici);
             }
         } else if (f >= 0 && e.f == f) {

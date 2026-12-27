@@ -1,6 +1,6 @@
 # Rapport 18 : la carte pleine sans gel
 
-> Contrat. Statut : **v0.1 — 26/12/2026**, demandé par Téo (« corrige le gel quand la carte est pleine »), choix P1.
+> Contrat. Statut : **v0.2 — 27/12/2026**, demandé par Téo (« corrige le gel quand la carte est pleine »), choix P1. Écrit et vérifié dans l'émulateur (§8) ; essai sur la carte attendu : [fiche_essai_pleine_gif.md](fiche_essai_pleine_gif.md).
 
 ## 1. Le problème
 
@@ -53,3 +53,19 @@ Un programme déjà compilé marche comme avant. Il profite déjà du point 1 po
 ## 7. Bancs : S112 et suivants
 
 Écrits d'après ce contrat, sur des cartes à petits et à gros clusters, avec une FAT aussi longue que celle de Téo au moins une fois. Au moins : les temps du §6 ; carte pleine, puis `rm`, puis une écriture qui tient ; pleine, puis remplacement par plus petit ; pleine, puis `mkdir` ; clusters libres éparpillés, un seul au tout début ou à la toute fin ; suites tirées au hasard de créations, effacements, remplacements et échecs, comparées à un modèle ; `cc` au milieu ; microSD changée après `eteindre` ; un programme d'avant (op 9) mêlé aux nouveaux ; la montre et son retour.
+
+## 8. Résultats (27/12/2026, émulateur seulement)
+
+**Écart avec le §3, accepté** : au lieu d'un compte, le noyau garde **un bit par secteur de FAT** (« ce secteur a peut-être un cluster libre »), dans la banque 45 du CPU. Un parcours ne relit donc que les secteurs utiles. Le noyau finit en `0x77EF` : environ 1 040 mots libres.
+
+| Essai, FAT de 15 100 secteurs | Avant (0x0C02) | 0x0D01 |
+|---|---|---|
+| 1er refus après un démarrage | 84 s | 13,0 s |
+| refus suivants | 84 s | 0,25 s (0,38 s par `cp`) |
+| 1re écriture qui tient, place libre au bout | 42 s | 12,9 s |
+| `cp` de 256 Ko, carte presque vide | 3,38 s | 3,40 s |
+
+- S112 à S126 (`scenarios13.py`, écrits d'après ce contrat seul) : 852/852 sur la carte 10, 849/849 sur les cartes 9, v2 et v2 avec `LINE_V`. Treize erreurs mises exprès dans le code : toutes détectées. Avec le noyau 0x0C02, les temps et la montre échouent, l'intégrité passe.
+- Régression : 105 suites sur 105 (les quatre cartes). Modeleur 3D (étape 5a) sur ce noyau : ses huit bancs à 0 échec.
+- Pas vérifié : le temps sur la vraie microSD ; une coupure de courant n'est essayée qu'avec des copies de la carte émulée.
+- Connu, comme avant : une microSD changée à chaud sans `eteindre` répond « erreur » jusqu'à S1.

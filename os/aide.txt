@@ -59,6 +59,9 @@ hexdump [-n N] FICHIER
 @df
 df
   La place libre et la taille de la carte SD, en Ko. Échap l'arrête.
+  Sur une grosse carte, le compte prend plusieurs secondes : le pointeur
+  devient une montre. Écrire sur une carte presque pleine la montre aussi,
+  la première fois : Irchystem cherche la place qui reste.
 @cd
 cd [CHEMIN]
   Change de dossier. Sans CHEMIN : la racine /. L'invite montre le
@@ -155,6 +158,7 @@ as FICHIER.S
 @gif
 gif FICHIER.IMA
   Joue un GIF en plein écran, en boucle. Une touche arrête.
+  16 couleurs, ou 65 536 couleurs jusqu'à 1280 x 720.
   Tout le reste attend pendant ce temps.
 @play
 play FICHIER.IMV
@@ -163,7 +167,8 @@ play FICHIER.IMV
 @medias
 medias [FICHIER | DOSSIER] &
   Une fenêtre avec les GIF et les vidéos d'un dossier : un clic les joue.
-  Un GIF joue dans sa fenêtre, une vidéo en plein écran.
+  Un GIF en 16 couleurs joue dans sa fenêtre ; un GIF en 65 536 couleurs
+  ou une vidéo, en plein écran.
   medias FICHIER.IMA & : ce GIF seul, dans une fenêtre.
   Molette : trois lignes de la liste par cran.
 @lune

@@ -12,7 +12,22 @@ int etat[NPLACE];                  /* LIBRE, PRET (pas encore parti, ou à repre
                                       de la place dans sa sortie), ATT_ENT (attend son entrée), FINI (enfant attaché fini, code
                                       et sortie pas encore lus par son parent) */
 int attend_f[NPLACE];              /* la fenêtre qu'il attend (-1 : n'importe laquelle des siennes) */
+/* ctx, nomp, code_fin, cpus, cpum et mots (368 mots) ne servent qu'à une place prise, et lancer_arg() les remplit : sur l'IM-1 ils sont dans
+   tdem (mots 704 à 1071), que le texte de DEMARRE.TXT n'occupe plus dès le premier programme lancé (rapport 18 : la pile du noyau
+   garde ses 1 000 mots). */
+#ifdef IM1
+asm(".equ _nomp, _police + 704");
+asm(".equ _ctx, _police + 912");
+asm(".equ _code_fin, _police + 1008");
+asm(".equ _cpus, _police + 1024");
+asm(".equ _cpum, _police + 1040");
+asm(".equ _mots, _police + 1056");
+extern
+#endif
 int ctx[NPLACE][6];                /* R4 R5 R6 R7 BANK0 BANK1 : changer.s */
+#ifdef IM1
+extern
+#endif
 char nomp[NPLACE][NOMFIC + 1];     /* nom du fichier, pour les messages */
 
 /* ---- rapport 08 §2.2 à §2.6 : arguments, sortie et entrée des programmes texte, parent ----
@@ -20,12 +35,17 @@ char nomp[NPLACE][NOMFIC + 1];     /* nom du fichier, pour les messages */
    par mot) ; les arguments (63 caractères au plus) sont dans la banque 41, en 128 p. Les index restent en RAM. */
 enum { B_ARGS = 41, B_SORTIE = 42, B_ENTREE = 43, TSORTIE = 512, TENTREE = 256, NARGS = 63 };
 int parent[NPLACE];                /* place du parent si le programme est attaché, sinon -1 (valable si etat != LIBRE) */
+#ifdef IM1
+extern int code_fin[NPLACE], mots[NPLACE];
+extern unsigned cpus[NPLACE], cpum[NPLACE];
+#else
 int code_fin[NPLACE];              /* son code, quand il est fini */
+unsigned cpus[NPLACE], cpum[NPLACE];   /* temps de processeur : secondes, et millisecondes en plus */
+int mots[NPLACE];                  /* mots de code lus au lancement */
+#endif
 int ocnt[NPLACE], orp[NPLACE];     /* sortie : caractères en attente, index de lecture */
 int icnt[NPLACE], irp[NPLACE];     /* entrée : de même */
 int ifin[NPLACE];                  /* 1 : l'entrée est finie (le parent l'a dit, ou s'est détaché) */
-unsigned cpus[NPLACE], cpum[NPLACE];   /* temps de processeur : secondes, et millisecondes en plus */
-int mots[NPLACE];                  /* mots de code lus au lancement */
 
 /* Copie de n mots entre la RAM et une banque de SDRAM (b), vue par BANK1 le temps de la copie : d et s ne sont jamais dans
    la banque de code de l'appelant (les chaînes des programmes sont recopiées avant). */
@@ -183,7 +203,7 @@ int lancer(char *nom) { return lancer_arg(nom, "", 0); }
    mots de tdem (lot 4A : les tableaux mnom, 425 mots, et mfic, 221 mots, quittent les variables du noyau : 646 mots de
    plus pour sa pile, malgré les chemins de 24 caractères) : DEMARRE.TXT est lu dans les
    1 198 premiers mots de tdem, analysé, puis seulement les programmes sont lancés (fa_ouvre se sert du début de tdem,
-   mots 0 à 703, voir fat.c ; le texte n'y sert plus). */
+   mots 0 à 703, voir fat.c, et lancer_arg() des mots 704 à 1071 ; le texte n'y sert plus). */
 enum { TDEM = 2048, NOMDEM = 24, TTEXTE = TDEM - NMENU * (NOMMENU + NOMDEM + 2) };
 extern int tdem[];                 /* TDEM mots : la place de la police, copiée en SDRAM au départ (gpolice_range(), gpu.c) */
 asm(".equ _tdem, _police");

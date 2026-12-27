@@ -107,6 +107,7 @@ struct noyau {
     int (*plein)(char *ligne, char *sortie, int max);              /* 57 : rapport 09, version 0x0901 */
     int (*cacher)(int f, int n, unsigned *adr);                    /* 58 : version 0x0902 */
     int (*arret)(int quoi);                                        /* 59 : rapport 11, version 0x0B01 ; arret() est dans arret.h */
+    int (*ecrire_carte)(int *adr, int mode, int n);                /* 60 : rapport 18, version 0x0D01 */
 };
 #define NOYAU ((struct noyau *)0x1040)
 
@@ -189,6 +190,10 @@ int cacher(int f, int n, unsigned *adr);   /* (0x0902) n images cachées sous la
                                    l'adresse de la surface dans la carte (fort, faible), pour y écrire des pixels par GWIN_BANK (im1.h).
                                    La zone utile devient blanche ; effacer(f) efface aussi les images cachées ; rend 0 si la place
                                    manque (il n'y en a alors plus) ; n = 0 les rend ; elles partent avec la fenêtre */
+/* rapport 18 (version 0x0D01) */
+int ecrire_carte(int *adr, int mode, int n);   /* ajoute n octets au fichier créé par fichier_op(2), comme l'op 9 du moniteur : mode 0, 2 octets par
+                                   mot ; mode 1, un octet par mot ; rend 0 ou le code du moniteur (0x1005 : carte pleine). Le noyau
+                                   cherche les clusters libres, vite ; avec un noyau plus ancien, c'est l'op 9 elle-même */
 int rvb(int r, int v, int b);      /* composantes de 0 à 255 -> RGB565 */
 
 #include "libirx.c"

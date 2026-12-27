@@ -15,15 +15,18 @@
    rien lancer : l'op 8 de l'outil lui prendrait son flux. L'outil lui-même est cherché comme un programme (fa_ouvre) :
    dans le dossier courant, puis à la racine.
    plein() (rapport 09 §4) : pareil, mais le programme prend l'écran (GIF.IMX, PLAY.IMX, FILM.IMX…) : le noyau rend
-   l'affichage au moniteur (GFX_DISP = 0) le temps qu'il tourne, puis remet son écran et le recompose en entier. Les surfaces
-   des fenêtres, dans la mémoire de la carte graphique, restent : ces programmes n'y touchent pas.
+   l'affichage au moniteur (GFX_DISP = 0) le temps qu'il tourne, puis recompose l'écran en entier et le montre seulement quand
+   il est prêt (FILM.IMX et GIF.IMX dessinent par-dessus). Les surfaces des fenêtres, dans la mémoire de la carte graphique, restent.
+   La marque (rapport 09 §10.1) : un programme qui a 0x4952 en 0x1001 sait respecter Irchystem. Le noyau écrit dans sa copie
+   (banque 37) la 1re banque permise, après la plus haute place prise (0x1003), et la 1re page libre au-dessus des fenêtres dans la
+   carte graphique (0x1004) ; il prend l'écran, même lancé par outil(). Un GIF.IMX sans la marque écraserait le noyau : refusé.
    Pendant outil() l'écran garde sa dernière image ; touches et clics sont perdus (on relit la souris
    au retour). Le temps passé ne compte pas pour « a garde la main ». */
 
 enum { B_SAUVE = 32, B_RELAIS = 36, B_OUTIL = 37, LIGNE_MAX = 75 };
 int pause_ms;                      /* temps passé dans outil() pendant ce tour (tours() le retire) */
 int temps(void);
-int o_plein;                       /* 1 : plein() */
+int o_plein;                       /* 1 : plein(), ou un programme qui a la marque */
 
 #ifdef IM1
 extern unsigned relais_debut[], relais_fin[];
@@ -34,33 +37,9 @@ asm(".include \"relais.s\"");
 #define LIGNE_M ((unsigned *)0x0F10)   /* la ligne tapée : « run cc.imx … », un caractère par mot */
 #define ECRAN_T ((unsigned *)0x8000)   /* 80 x 30 ; octet bas = caractère */
 
-/* GIF.IMX range ses images à partir de la banque écrite après le nom du fichier, ou de la banque 32 : là où le noyau se met
-   de côté, qui n'aurait plus rien à remettre (l'IM-1 redémarrait, vu le 26/12). l : la ligne ; i : juste après « gif.imx ».
-   Banque absente, ou trop basse pour les programmes ouverts : la première après la dernière place prise (rapport 09 §4).
-   Rend 0 si la ligne devient trop longue. */
-int banque_gif(char *l, int i) {
-    int a, n, m;
-    while (l[i] == ' ') i++;
-    if (!l[i]) return 1;           /* pas de fichier : GIF.IMX le dira */
-    while (l[i] && l[i] != ' ') i++;
-    a = i;
-    while (l[i] == ' ') i++;
-    for (n = 0; l[i] >= '0' && l[i] <= '9' && n < 1000; i++) n = 10 * n + l[i] - '0';
-    for (m = NPLACE - 1; m > 0 && etat[m] == LIBRE; m--) ;
-    m = 80 + 16 * m;
-    if (n >= m) return 1;
-    if (a + 4 > LIGNE_MAX) return 0;
-    l[a++] = ' ';
-    l[a++] = '0' + m / 100;
-    l[a++] = '0' + m / 10 % 10;
-    l[a++] = '0' + m % 10;
-    l[a] = 0;
-    return 1;
-}
-
 int n_outil(char *ligne, char *sortie, int max) {
     char l[LIGNE_MAX + 1], nom[NOMFIC + 1];
-    int i, k, n, t, b1, code, lig, col, x, t0;
+    int i, k, n, t, b1, code, lig, col, x, t0, gif;
     unsigned *p, dh, dl;
     t0 = temps();
     for (i = 0; i < LIGNE_MAX && ligne[i]; i++) l[i] = ligne[i] & 255;   /* ligne peut être dans la banque de code */
@@ -71,12 +50,11 @@ int n_outil(char *ligne, char *sortie, int max) {
         if (nom[k] >= 'a' && nom[k] <= 'z') nom[k] -= 32;
     }
     nom[k] = 0;
-    x = i;                         /* dans l, juste après le nom */
     for (i = 0; nom[i] && nom[i] != '.'; i++) ;
     if (!nom[i] && k + 4 <= NOMFIC) strcpy(nom + k, ".IMX");
     if (max > 0) sortie[0] = 0;
     for (i = strlen(nom); i > 0 && nom[i - 1] != '/'; i--) ;
-    if (!strcmp(nom + i, "GIF.IMX") && !banque_gif(l, x)) return -1;
+    gif = !strcmp(nom + i, "GIF.IMX");
     if (!k || MRAM[X_WON] || fa_dossier("", 1)) return -1;   /* un fichier en cours d'écriture : l'outil l'écraserait */
     dh = rs_h; dl = rs_l;          /* le dossier courant : 4 entrées libres (§6.4) */
     if (!fa_cherche(dh, dl, 0) && nlibres < 4) fa_agrandit();
@@ -92,8 +70,18 @@ int n_outil(char *ligne, char *sortie, int max) {
         if (t < i) break;
     }
     if (k == 4 && lit_mots(&x, 1) != 0) n = -1;      /* trop grand */
-    if (n <= 0) {
-        BANK1 = b1;
+    BANK1 = B_OUTIL;
+    if (n > 4 && FENETRE1[1] == 0x4952) {      /* la marque */
+        for (k = NPLACE - 1; k > 0 && etat[k] == LIBRE; k--) ;
+        FENETRE1[3] = 80 + 16 * k;
+        FENETRE1[4] = gpage();
+        gif = 0;
+        o_plein = 1;
+    }
+    BANK1 = b1;
+    if (n <= 0) return -1;
+    if (gif) {
+        if (max > 0) copie_nom(sortie, "GIF.IMX : erreur, pas prevu pour Irchystem", max - 1);
         return -1;
     }
     for (p = ECRAN_T; p < ECRAN_T + 2400; p++) *p = 0x0F20;      /* comme cls du moniteur */
@@ -118,23 +106,21 @@ int n_outil(char *ligne, char *sortie, int max) {
     BANK1 = B_RELAIS;
     MRAM[FS_ROOT] = dl;            /* l'outil travaille dans le dossier courant (§6.5) */
     MRAM[FS_ROOT + 1] = dh;
+    mo_fin();                      /* pas de montre sur l'écran d'un autre (rapport 18 §4) */
     if (o_plein) { gattend(); GFX_DISP = 0; }
     code = relais_saut();          /* ... et l'on revient ici, la RAM du noyau remise */
     MRAM[FS_ROOT] = racl;          /* FS_ROOT revient à la racine (relue par fa_dossier avant l'outil) */
     MRAM[FS_ROOT + 1] = rach;
     BANK1 = b1;
-    if (o_plein) {                 /* l'écran d'Irchystem ; la carte a oublié sa cible et sa source */
-        gattend();
-        DISP_BASE_H = gecran[gvisible].h;
-        DISP_BASE_L = gecran[gvisible].l;
-        DISP_W = ECRAN_L;
-        DISP_H = ECRAN_H;
-        GFX_DISP = 1;
-        glibre = 0;
-        ginvalide();
+    if (o_plein) {                 /* l'écran d'Irchystem : recomposé, puis montré (rapport 09 §10.3) */
+        o_plein = 0;
+        gretour();
         abime(0, 0, ECRAN_L, ECRAN_H);
+        compose();
+        gcache();                  /* l'échange est pris */
+        GFX_DISP = 1;
     }
-    sdok = 0;                      /* la carte a pu changer (dossier()) */
+    sdok = cn_ok = 0;              /* la carte a pu changer (dossier()), et ses clusters libres aussi (fat.c, rapport 18) */
     if (MRAM[X_WON]) fa_abandonne();   /* un fichier laissé ouvert par l'outil : son écriture est abandonnée (T22) */
     entrees_debut();               /* touches et clics de ce moment : perdus */
     lig = VARS_M[2];

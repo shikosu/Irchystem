@@ -169,7 +169,7 @@ void recopie(void) {               /* l'ancien contenu de rcible dans le flux d'
         if (apific(7, tlire, 0, TLIRE) || !nbfic) { erfic = 1; break; }     /* lecture ou écriture ratée : fermer() abandonne (T22) */
         n = nbfic * 2;
         if (!h && l < n) n = l;
-        if (apific(9, tlire, 0, n)) { erfic = 1; break; }
+        if (ecrire_carte(tlire, 0, n)) { erfic = 1; break; }
         if (l < n) h--;
         l -= n;
     }
@@ -275,7 +275,7 @@ int lance_media(char *prog) {
     if (strlen(tmp) > 75) { faute_txt(prog, "ligne trop longue"); return 2; }
     if (lance_outil(tmp, prog, 1) == -1 && !sortie[0]) return 127;
     for (p = sortie; *p; p++) {
-        for (q = p, e = "erreur "; *e && *q == *e; q++) e++;
+        for (q = p, e = "erreur"; *e && *q == *e; q++) e++;    /* « erreur 200A » du programme, « erreur, pas prevu… » du noyau */
         if (!*e) return 1;
     }
     return 0;
@@ -290,7 +290,7 @@ int media_ici(char *u, int quoi) {
     for (i = 0; i < 4; i++) m[i] = lire();
     m[4] = 0;
     prog = 0;
-    if (quoi == 2) { if (!strcmp(m, "IMA1")) prog = "GIF.IMX"; }
+    if (quoi == 2) { if (!strcmp(m, "IMA1") || !strcmp(m, "IMA2")) prog = "GIF.IMX"; }
     else if (!strcmp(m, "IMV1")) prog = "PLAY.IMX";
     else if (!strcmp(m, "IMV2")) prog = "FILM.IMX";
     if (!prog) { faute_txt(u, quoi == 2 ? "ce n'est pas un GIF (.IMA)" : "ce n'est pas une vid\xE9o (.IMV)"); return 1; }

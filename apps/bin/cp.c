@@ -38,7 +38,7 @@ int cp_un(char *src) {
     }
     w = 0;
     while ((n = fx_bloc())) {
-        w = apific(9, tlire, 0, n);
+        w = ecrire_carte(tlire, 0, n);
         if (w) break;
     }
     if (w || fx_err || fx_arret) {   /* écriture ratée, lecture ratée ou Échap : on abandonne (fichier_op(5), choix T22), sans op 10 ni suppression : */

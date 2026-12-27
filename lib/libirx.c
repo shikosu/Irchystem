@@ -60,6 +60,10 @@ int creer_dossier(char *chemin) { return NOYAU->creer_dossier(chemin); }
 int enlever_dossier(char *chemin) { return NOYAU->enlever_dossier(chemin); }
 int plein(char *ligne, char *sortie, int max) { return NOYAU->plein(ligne, sortie, max); }
 int cacher(int f, int n, unsigned *adr) { return NOYAU->cacher(f, n, adr); }
+int ecrire_carte(int *adr, int mode, int n) {      /* avant 0x0D01, la place 60 de la table vaut 0 */
+    if (NOYAU->ecrire_carte) return NOYAU->ecrire_carte(adr, mode, n);
+    return apific(9, adr, mode, n);
+}
 /* putchar() et getchar() des .IRX (irx.h les renomme avant libc.h) : la sortie et l'entrée du programme texte (rapport 08 §2.3) */
 void putchar_irx(int c) {
     char ch;

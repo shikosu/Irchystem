@@ -14,14 +14,16 @@
 #     tests/terminal/scenarios10.py   S95 à S99 (Page haut, Tab, jokers, rm, cp et mv qui demandent, flèches)
 #     tests/terminal/scenarios11.py   S100 à S103 (éteindre : écran d'arrêt, microSD plus touchée, éditeur modifié, « Quitter », flux d'écriture ouvert, arret())
 #     tests/terminal/scenarios12.py   S104 à S111 (la molette : fenêtre sous le pointeur, file, SOU_Z, éditeur, Médias, Terminal, zoom de Lune)
+#     tests/terminal/scenarios13.py   S112 à S126 (la carte pleine sans gel : temps, clusters rendus, jamais de refus à tort, microSD changée, montre ; longue : cartes de 7,9 Go)
+#     tests/terminal/scenarios14.py   S120 à S129 (GIF.IMX en 65 536 couleurs, rapport 09 §10 ; le GIF.IMX essayé : IM1_GIF, sinon celui d'IM1_MEDIAS, sinon d'IM-1-irchystem)
 #   puis un tableau : « 0 » = la suite passe. Les journaux de chaque suite : $LOGS (défaut : tests/terminal/sortie/regression/<carte>/).
 #   Code de retour : 0 si toutes les suites passent.
 # À lancer dans une COPIE de l'arbre (jamais dans le dépôt lui-même), après « sh os/faire.sh » (et « sh outils/faire.sh » pour build/im1k) :
 #   sh tests/terminal/lancer8r.sh build/os/IRCHYS.IMX
 #   CARTES="9 10 v2 v2lv" sh tests/terminal/lancer8r.sh build/os/IRCHYS.IMX     (ou : lancer8r.sh build/os/IRCHYS.IMX 9 10 v2 v2lv)
-#   SUITES="noyau os apps 3d s8 s8t s8e s8d s9 s10 s11 s12" : ne lancer que certaines suites (défaut : toutes ; « mac » = mac_essai.py).
+#   SUITES="noyau os apps 3d s8 s8t s8e s8d s9 s10 s11 s12 s13 s14" : ne lancer que certaines suites (défaut : toutes ; « mac » = mac_essai.py).
 # Variables : PYTHON (défaut : le Python d'IM-1), IM1_V2 (défaut : build/v2_lignev/im1k_v2 d'IM-1-irchystem), IM1_K (défaut : build/im1k de la copie : les outils des cartes 9 et 10 pour tests/noyau),
-#   IRCH_VERSION_ATTENDUE (défaut 0x0C02), FAIRE=1 (refaire outils/faire.sh et os/faire.sh avant), LOGS.
+#   IRCH_VERSION_ATTENDUE (défaut 0x0D01), IRCH_REF (le build/os d'avant 0x0D01, pour S112b et S125a ; sans lui, temps écrits dans scenarios13.py), FAIRE=1 (refaire outils/faire.sh et os/faire.sh avant), LOGS.
 NOYAU=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 shift
 RACINE=$(cd "$(dirname "$0")/../.." && pwd)
@@ -30,10 +32,10 @@ V2=${IM1_V2:-/Users/shikosu/Documents/IM-1-irchystem/build/v2_lignev/im1k_v2}
 K=${IM1_K:-$RACINE/build/im1k}
 APPS=$(dirname "$NOYAU")
 CARTES=${*:-${CARTES:-10 v2lv}}
-SUITES=${SUITES:-"mac noyau os apps 3d s8 s8t s8e s8d s9 s10 s11 s12"}
+SUITES=${SUITES:-"mac noyau os apps 3d s8 s8t s8e s8d s9 s10 s11 s12 s13 s14"}
 LOGS=${LOGS:-$RACINE/tests/terminal/sortie/regression}
 export PYTHONDONTWRITEBYTECODE=1
-export IRCH_VERSION_ATTENDUE=${IRCH_VERSION_ATTENDUE:-0x0C02}
+export IRCH_VERSION_ATTENDUE=${IRCH_VERSION_ATTENDUE:-0x0D01}
 rc=0
 RESUME=""
 PREMIERE=1
@@ -82,6 +84,8 @@ r_s9()    { cd "$RACINE/tests/terminal" && env_carte $C "$PY" scenarios9.py --no
 r_s10()   { cd "$RACINE/tests/terminal" && env_carte $C "$PY" scenarios10.py --noyau "$NOYAU" --apps "$APPS"; }
 r_s11()   { cd "$RACINE/tests/terminal" && env_carte $C "$PY" scenarios11.py --noyau "$NOYAU" --apps "$APPS"; }
 r_s12()   { cd "$RACINE/tests/terminal" && env_carte $C "$PY" scenarios12.py --noyau "$NOYAU" --apps "$APPS"; }
+r_s13()   { cd "$RACINE/tests/terminal" && env_carte $C "$PY" scenarios13.py --noyau "$NOYAU" --apps "$APPS"; }
+r_s14()   { cd "$RACINE/tests/terminal" && env_carte $C "$PY" scenarios14.py --noyau "$NOYAU" --apps "$APPS"; }
 
 # suite NOM CARTE JOURNAL fonction : lance (dans un sous-shell), garde le journal, ajoute une ligne au tableau
 suite() {
@@ -113,6 +117,8 @@ for c in $CARTES; do
     veut s10 && suite "S95 à S99 (scenarios10.py)" $c "$L/s10.log" r_s10
     veut s11 && suite "S100 à S103 (scenarios11.py)" $c "$L/s11.log" r_s11
     veut s12 && suite "S104 à S111 (scenarios12.py)" $c "$L/s12.log" r_s12
+    veut s13 && suite "S112 à S126 (scenarios13.py)" $c "$L/s13.log" r_s13
+    veut s14 && suite "S120 à S129 (scenarios14.py)" $c "$L/s14.log" r_s14
 done
 echo
 echo "######## S89, résumé (0 = la suite passe) :$RESUME"

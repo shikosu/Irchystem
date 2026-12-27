@@ -1,8 +1,9 @@
-/* fat.c : les fonctions 49 à 56 du noyau (rapport 08 §2.1, §2.4 et §6) : les fichiers et les dossiers de la carte SD.
+/* fat.c : les fonctions 49 à 56 et 60 du noyau (rapport 08 §2.1, §2.4 et §6 ; rapport 18) : les fichiers et les dossiers de la carte SD.
 
    Lot 1B : la racine, 49 à 52. Lot 4A : les chemins partout, le dossier courant de chaque place (§6.2, §6.3), les
    fonctions 53 à 56, et « abandonner » une écriture ratée (fichier_op(5), choix T22 : fermer() de la libc des .IRX
-   après une erreur, outil() après l'outil, finit() quand le programme qui écrivait s'arrête sans fermer). Jamais 0
+   après une erreur, outil() après l'outil, finit() quand le programme qui écrivait s'arrête sans fermer). Rapport 18 : la
+   carte pleine sans gel : la place libre cherchée par le noyau (fa_libre) et retenue (cn_…), la fonction 60. Jamais 0
    dans la table : un appel à l'adresse 0 relancerait le moniteur (§2.1).
 
    Les chemins (§6.2) : « / » sépare les noms ; un chemin qui commence par « / » part de la racine, sinon du dossier
@@ -14,7 +15,8 @@
    pourquoi enlever ou renommer le dossier courant d'un programme vivant, ou l'un de ses parents, est refusé (−9).
 
    Deux écrivains sur la même carte (§6.4, voie N) :
-   - le CONTENU des fichiers reste au moniteur : ouvrir (op 6), créer (op 8), supprimer (op 5), par l'API 0x15. Pour un
+   - le CONTENU des fichiers reste au moniteur : ouvrir (op 6), créer (op 8), écrire (op 9), supprimer (op 5), par l'API 0x15 ;
+     mais le noyau met d'abord FS_HINT sur un cluster libre (à la création, puis à chaque cluster par ecrire_carte()). Pour un
      fichier d'un dossier, le noyau met FS_ROOT sur ce dossier le temps des ops 1 et 6, 8 ou 5, puis le remet à la
      racine (dir_open relit FS_ROOT à chaque opération ; l'op 10 retrouve son entrée par W_DLBA et W_DOFF) ;
    - le noyau écrit lui-même les STRUCTURES : entrées de dossier (renommer, déplacer, effacer les noms longs, créer et
@@ -23,10 +25,11 @@
      fs_slot rend E_FULLD).
    Pour rester d'accord avec le moniteur, le noyau : appelle l'op 0 (monter) avant tout ; relit la géométrie dans le BPB
    et refuse d'écrire (−8) si le moniteur en a une autre (carte changée ?) ; refuse d'écrire (−9) si un flux d'écriture
-   est ouvert (X_WON) ; prend ses clusters à partir de FS_HINT et l'avance ; met FC_LBA à 0xFFFFFFFF après chaque
+   est ouvert (X_WON) ; prend ses clusters là où fa_libre() a mis FS_HINT et l'avance ; met FC_LBA à 0xFFFFFFFF après chaque
    écriture de la FAT (le moniteur relira son secteur de FAT) ; remet FS_ROOT sur la racine avant de rendre la main. Il
    ne garde rien d'un appel à l'autre (sdok = 0 au début de chaque appel et après chaque appel du moniteur), sauf le
-   curseur de lister() (comme dossier()) et le compte en cours de place_carte().
+   curseur de lister() (comme dossier()), le compte en cours de place_carte(), et les secteurs de FAT où il n'y a plus rien
+   de libre (banque 45 : voir « les clusters libres », plus bas, et comment le noyau sait ce que le moniteur a rendu).
 
    Ordre des écritures, pour qu'une coupure au milieu ne perde rien : un cluster est pris (FAT), mis à zéro, puis
    seulement chaîné ou nommé dans un dossier ; une entrée déplacée est d'abord écrite à sa nouvelle place, puis effacée
@@ -36,7 +39,8 @@
 
    Pas de tableau en variable locale : les fonctions n_… tournent sur la pile du programme (§2.5). Les tampons sont
    globaux, et sur l'IM-1 ils sont dans tdem (lancer.c), dont le texte (DEMARRE.TXT) ne sert qu'au départ : sdb (sd.c,
-   mots 0 à 255), puis fa_ch, fa_n83, fa_nm, fa_de et fa_e (mots 256 à 370), fa_ab, fa_ab2 et fa_cw (mots 384 à 703) ;
+   mots 0 à 255), puis fa_ch, fa_n83, fa_nm, fa_de et fa_e (mots 256 à 370), fa_ab, fa_ab2 et fa_cw (mots 384 à 703 ; la
+   montre se sert de 384 à 587 pendant une recherche, gpu.c), et des tableaux de lancer.c (mots 704 à 1071) ;
    les 850 derniers mots de tdem (1198 à 2047) gardent les lignes du menu du fond. Sur le Mac (banc du
    lot 1B et du lot 4A), ce sont des tableaux à eux, le moniteur est mon_mac et sa RAM mram_mac (moniteur.h). */
 #include "moniteur.h"
@@ -141,6 +145,7 @@ int fa_dans(char *a, char *b) {
 int fa_chemin(char *s, int d) {
     int i, j, n;
     char *p;
+    mo_fin();                      /* la montre garde ce qu'elle cache dans fa_ab et fa_ab2 (gpu.c) */
     for (n = 0; n < 64 && (fa_ch[n] = s[n] & 255); n++) ;
     if (n == 64) return -6;
     n = fa_nb = fa_dos = fa_sl = 0;
@@ -174,17 +179,89 @@ int fa_chemin(char *s, int d) {
     return fa_nb > 9 - d ? -6 : 0;
 }
 
+/* ---- les clusters libres (rapport 18) ----
+   Ce que le noyau sait : un bit par secteur de FAT, dans la banque 45 (mots 0 à 4095). 0 : lu en entier sans y trouver de cluster
+   libre, et rien n'y a été rendu depuis. 1 : on ne sait pas, il faudra le lire. Le noyau ne se trompe donc que dans un sens : il
+   peut relire un secteur pour rien, jamais refuser une place qui existe ; et un cluster n'est pris qu'après avoir été lu libre.
+   Un bit revient à 1 (cn_bit) dès qu'un cluster du secteur est rendu :
+   - par le noyau : fat_ecrit() d'un 0 ;
+   - par l'op 5 du moniteur (fichier_op(3)) : la chaîne est suivie avant (cn_chaine) ;
+   - par l'op 10, que le programme appelle sans passer par le noyau : à la création (op 8), l'ancienne chaîne (W_OCL) est suivie, et
+     ses secteurs notés à part (mots 4096 à 8191) ; cn_vu() les verse dans les premiers quand le flux est fermé.
+   cn_vu(), au début de chaque appel et de chaque recherche, regarde aussi si le moniteur a rendu une chaîne sans que le noyau le
+   sache (un programme qui appelle les ops 5 ou 8 lui-même) : le noyau laisse 0xFFFF dans le mot haut de T2, que chain_free est seul
+   à écrire (jamais plus que 0x0FFF), et dans FS_ATTR, que fs_find est seul à écrire (un octet). Dans le doute, tout revient à 1 :
+   chaîne rendue par on ne sait qui, carte montée de nouveau (FS_OK = 0) ou qui n'est plus la même, erreur de lecture, outil().
+   Au-delà de 65 536 secteurs de FAT (8 millions de clusters), rien n'est retenu : ces secteurs sont toujours relus. */
+enum { B_LIBRE = 45, CN_MOTS = 4096 };
+#ifdef IM1
+#define CN ((unsigned *)0xC000)    /* vu par BANK1, rendu aussitôt */
+#else
+mot16 CN[2 * CN_MOTS];
+int BANK1;
+#endif
+int cn_ok;                         /* 0 : tout est à oublier */
+int cn_att;                        /* 1 : un flux d'écriture créé par le noyau n'a pas été vu fermé ; 2 : et son ancienne chaîne est mal connue */
+
+/* Le secteur de FAT (h, l) a peut-être un cluster libre ; a = CN_MOTS : il en aura quand le flux sera fermé. */
+void cn_bit(int a, mot16 h, mot16 l) {
+    int b;
+    if (h) return;
+    b = BANK1;
+    BANK1 = B_LIBRE;
+    CN[a + (l >> 4)] |= 1 << (l & 15);
+    BANK1 = b;
+}
+
+void cn_vers(mot16 h, mot16 l) {   /* la prochaine recherche partira du cluster (h, l) */
+    MRAM[FS_HINT] = l;
+    MRAM[FS_HINT + 1] = h;
+}
+
+/* Ce que le moniteur a rendu depuis la dernière fois. */
+void cn_vu(void) {
+    int i, b, f;
+    f = MRAM[T2 + 1] != 0xFFFF;
+    b = BANK1;
+    BANK1 = B_LIBRE;
+    if (cn_att && !MRAM[X_WON]) {              /* fermé : l'ancienne chaîne est rendue */
+        for (i = 0; i < CN_MOTS; i++) {
+            CN[i] |= CN[i + CN_MOTS];
+            CN[i + CN_MOTS] = 0;
+        }
+        if (f && cn_att == 1 && MRAM[FS_ATTR] == 0xFFFF) {     /* et rien d'autre : aucun nom cherché depuis la création */
+            f = 0;
+            cn_vers(MRAM[W_OCL + 1] & 0x0FFF, MRAM[W_OCL]);
+        }
+        cn_att = 0;
+    }
+    if (f || !cn_ok || !MRAM[FS_OK]) {
+        for (i = 0; i < CN_MOTS; i++) {
+            CN[i] = 0xFFFF;
+            if (!cn_att) CN[i + CN_MOTS] = 0;
+        }
+        cn_ok = 1;
+    }
+    BANK1 = b;
+    MRAM[T2 + 1] = 0xFFFF;
+}
+
+/* ---- le début de chaque fonction ---- */
 /* Le début de chaque fonction : sdok = 0, la carte montée par le moniteur (op 0), la géométrie relue (sd.c).
    m = 1 : une opération du moniteur va suivre ; m = 2 : le noyau ou le moniteur va écrire. Alors le moniteur doit
-   avoir la même carte que le noyau, et FS_ROOT est mis sur la racine ; pour écrire, pas de flux d'écriture ouvert. */
+   avoir la même carte que le noyau (fa_accord), et FS_ROOT est mis sur la racine ; pour écrire, pas de flux d'écriture ouvert. */
+int fa_accord(void) {
+    return MRAM[FS_SH] == spcd && MRAM[FS_NFAT] == nfat && MRAM[FS_FAT] == fatl && MRAM[FS_FAT + 1] == fath
+        && MRAM[FS_DAT] == datl && MRAM[FS_DAT + 1] == dath && MRAM[FS_FSZ] == fszl && MRAM[FS_FSZ + 1] == fszh
+        && MRAM[FS_MAXCL] == mxl && MRAM[FS_MAXCL + 1] == mxh;
+}
 int fa_prepare(int m) {
     sdok = 0;
-    if (fa_mon(0, 0) || !geometrie()) return -8;
+    cn_vu();
+    if (fa_mon(0, 0) || !geometrie()) return cn_ok = 0, -8;
     if (!m) return 0;
     if (m == 2 && MRAM[X_WON]) return -9;
-    if (MRAM[FS_SH] != spcd || MRAM[FS_NFAT] != nfat || MRAM[FS_FAT] != fatl || MRAM[FS_FAT + 1] != fath
-        || MRAM[FS_DAT] != datl || MRAM[FS_DAT + 1] != dath || MRAM[FS_FSZ] != fszl || MRAM[FS_FSZ + 1] != fszh
-        || MRAM[FS_MAXCL] != mxl || MRAM[FS_MAXCL + 1] != mxh) return -8;
+    if (!fa_accord()) return cn_ok = 0, -8;
     MRAM[FS_ROOT] = racl;
     MRAM[FS_ROOT + 1] = rach;
     return 0;
@@ -221,6 +298,7 @@ int fat_ecrit(mot16 ch, mot16 cl, mot16 vh, mot16 vl) {
     MRAM[FC_LBA] = MRAM[FC_LBA + 1] = 0xFFFF;      /* le moniteur relira son secteur de FAT */
     k = fat_pos(ch, cl);
     if (k < 0) return 0;
+    if (!vh && !vl) cn_bit(0, fo_h, fo_l);         /* un cluster rendu */
     k >>= 1;
     sdb[k] = fa_sw(vl);
     sdb[k + 1] = (vh & 255) << 8 | sdb[k + 1] & 0xF0 | vh >> 8 & 0x0F;
@@ -235,9 +313,10 @@ int fat_ecrit(mot16 ch, mot16 cl, mot16 vh, mot16 vl) {
 
 /* Libère la chaîne qui commence en (ch, cl), cluster par cluster (comme chain_free du moniteur). Elle s'arrête au bout,
    ou devant un cluster qui n'est pas à elle (déjà libre, hors de la carte : une chaîne abîmée ne fait rien libérer de
-   plus). Rend 0 ou −8. */
+   plus). La recherche suivante partira d'elle. Rend 0 ou −8. */
 int fa_libere(mot16 ch, mot16 cl) {
     int r;
+    if (fa_valide(ch, cl)) cn_vers(ch, cl);
     while (fa_valide(ch, cl)) {
         r = fat_suivant(ch, cl);
         if (!fat_ecrit(ch, cl, 0, 0)) return -8;
@@ -266,31 +345,92 @@ int fa_fsi(void) {
     return 0;
 }
 
-/* Prend un cluster libre (le premier à 0 à partir de FS_HINT, un tour au plus, comme alloc_one), le marque fin de
-   chaîne et avance FS_HINT ; rend 0 (al_h, al_l), −7 (carte pleine) ou −8. */
+/* Note (cn_bit) les secteurs de FAT de la chaîne (ch, cl), que le moniteur va rendre. Rend 0, ou 1 si elle n'a pas pu être
+   suivie jusqu'au bout (abîmée, ou plus de 65 535 clusters) : il faudra tout oublier quand elle sera rendue. */
+int cn_chaine(int a, mot16 ch, mot16 cl) {
+    mot16 n;
+    int r;
+    n = 0;
+    while (fa_valide(ch, cl)) {
+        r = fat_suivant(ch, cl);
+        cn_bit(a, ch >> 7, ch << 9 | cl >> 7);
+        if (!r) break;
+        if (r < 0 || !++n) return 1;
+        ch = nx_h; cl = nx_l;
+    }
+    return 0;
+}
+
+/* La 1re entrée libre de p à e (non compris), 0 s'il n'y en a pas. */
+mot16 *fa_vide(mot16 *p, mot16 *e) {
+    for (; p < e; p += 2) if (!*p && !(p[1] & 0xFF0F)) return p;
+    return 0;
+}
+
+/* Met FS_HINT sur un cluster libre : le premier à partir de FS_HINT, un tour au plus, en ne lisant que les secteurs de FAT qui
+   peuvent en avoir un ; le moniteur (op 9) ou fa_alloue() le prendra. La montre au bout de 300 ms. Rend 0, −7 (carte pleine) ou −8.
+   Le secteur de FAT que le moniteur a déjà en mémoire (FATBUF) est regardé d'abord : le plus souvent, rien n'est lu. Celui
+   où la place est trouvée y est mis : chaque secteur n'est lu qu'une fois (cp : la source et DEST se disputent FATBUF). */
+int fa_libre(void) {
+    mot16 h, l, dh, dl, fh, fl, th, tl, *p, *e;
+    int i, r, b;
+    sdok = 0;
+    mo_t = temps();
+    cn_vu();
+    l = MRAM[FS_HINT];
+    h = MRAM[FS_HINT + 1];
+    if (!fa_valide(h, l)) cn_vers(h = 0, l = 2);
+    i = (l & 127) << 1;
+    dl = l = h << 9 | l >> 7;      /* des secteurs, depuis le début de la FAT : celui de FS_HINT, et le dernier (e : sa fin) */
+    dh = h >>= 7;
+    fh = mxh; fl = mxl;
+    ajoute32(&fh, &fl, 0xFFFF, 0xFFFF);
+    e = sdb + ((fl & 127) << 1) + 2;
+    fl = fh << 9 | fl >> 7;
+    fh >>= 7;
+    p = MRAM + FATBUF + i;
+    r = -7;
+    b = BANK1;
+    BANK1 = B_LIBRE;
+    do {
+        if (h || CN[l >> 4] >> (l & 15) & 1) {
+            th = h; tl = l;
+            ajoute32(&th, &tl, fath, fatl);
+            if (p && MRAM[FC_LBA] == tl && MRAM[FC_LBA + 1] == th && !*p && !(p[1] & 0xFF0F)) { r = 0; break; }
+            if (!sd_lit(th, tl)) { cn_ok = 0; r = -8; break; }
+            p = fa_vide(sdb + i, h == fh && l == fl ? e : sdb + SD_SECT);
+            if (!p && i) p = fa_vide(sdb + (h || l ? 0 : 4), sdb + i);     /* le début du 1er secteur */
+            if (p) {
+                cn_vers(h << 7 | l >> 9, (l << 7) + (p - sdb >> 1));
+                for (i = 0; i < SD_SECT; i++) MRAM[FATBUF + i] = sdb[i];      /* le moniteur n'aura pas à le relire */
+                MRAM[FC_LBA] = tl;
+                MRAM[FC_LBA + 1] = th;
+                r = 0;
+                break;
+            }
+            if (!h) CN[l >> 4] &= ~(1 << (l & 15));
+            mo_tic();
+        }
+        p = 0;
+        i = 0;
+        ajoute32(&h, &l, 0, 1);
+        if (fa_inf(fh, fl, h, l)) { h = l = 0; i = 4; }    /* on repart du cluster 2 */
+    } while (h != dh || l != dl);
+    BANK1 = b;
+    mo_fin();
+    return r;
+}
+
+/* Prend un cluster libre, le marque fin de chaîne et avance FS_HINT (comme alloc_one) ; rend 0 (al_h, al_l), −7 ou −8. */
 mot16 al_h, al_l;
 int fa_alloue(void) {
-    mot16 ch, cl;
-    int k, tour;
-    cl = MRAM[FS_HINT];
-    ch = MRAM[FS_HINT + 1];
-    tour = 0;
-    while (1) {
-        if (!fa_valide(ch, cl)) {     /* au bout de la carte : on repart du cluster 2, une fois */
-            if (tour++) return -7;
-            ch = 0; cl = 2;
-        }
-        k = fat_pos(ch, cl);
-        if (k < 0) return -8;
-        k >>= 1;
-        if (!sdb[k] && !(sdb[k + 1] & 0xFF0F)) break;
-        ajoute32(&ch, &cl, 0, 1);
-    }
-    al_h = ch; al_l = cl;
-    if (!fat_ecrit(ch, cl, 0x0FFF, 0xFFFF)) return -8;
-    ajoute32(&ch, &cl, 0, 1);
-    MRAM[FS_HINT] = cl;
-    MRAM[FS_HINT + 1] = ch;
+    int e;
+    e = fa_libre();
+    if (e) return e;
+    al_l = MRAM[FS_HINT];
+    al_h = MRAM[FS_HINT + 1];
+    if (!fat_ecrit(al_h, al_l, 0x0FFF, 0xFFFF)) return -8;
+    if (!++MRAM[FS_HINT]) MRAM[FS_HINT + 1]++;
     return 0;
 }
 
@@ -543,6 +683,7 @@ int fa_abandonne(void) {
     e = fa_prepare(1);
     if (e || !MRAM[X_WON]) return e;
     MRAM[X_WON] = 0;
+    cn_att = 0;                    /* l'ancienne chaîne reste au fichier */
     e = fa_fsi();
     if (!e) e = fa_libere(MRAM[W_FC + 1] & 0x0FFF, MRAM[W_FC]);
     return e;
@@ -559,7 +700,7 @@ void fa_fin(int p) {
 }
 
 /* Les ops 1 (le nom fa_nm) et op du moniteur, dans le dossier (rs_h, rs_l) : FS_ROOT y est mis le temps des deux
-   opérations, puis remis sur la racine, même en cas d'erreur (§6.4). Rend un code du §2.4. */
+   opérations, puis remis sur la racine, même en cas d'erreur (§6.4). Les deux marques de cn_vu() sont remises. Rend un code du §2.4. */
 int fa_moniteur(int op) {
     int e;
     MRAM[FS_ROOT] = rs_l;
@@ -568,6 +709,7 @@ int fa_moniteur(int op) {
     if (!e) e = fa_code(fa_mon(op, 0));
     MRAM[FS_ROOT] = racl;
     MRAM[FS_ROOT + 1] = rach;
+    MRAM[T2 + 1] = MRAM[FS_ATTR] = 0xFFFF;
     return e;
 }
 
@@ -602,6 +744,9 @@ int n_fichier_op(int op, char *chemin, int *t) {
         if (fa_dos) return -3;
         if (tr_a & 6) return -4;   /* créer : un fichier caché ou système ; le moniteur ne le voit pas, il en ferait un double */
         fa_garde();
+        fp_h = fa_sw(fa_e[10]) & 0x0FFF;
+        fp_l = fa_sw(fa_e[13]);
+        if (op == 3 && cn_chaine(0, fp_h, fp_l)) cn_ok = 0;    /* le moniteur va la rendre */
     } else {
         if (op != 2) return -1;
         if (fa_dos) return -3;
@@ -611,9 +756,43 @@ int n_fichier_op(int op, char *chemin, int *t) {
         }
     }
     e = fa_moniteur(op == 1 ? 6 : op == 2 ? 8 : 5);
-    if (!e && op == 2) fa_wplace = courante;
-    if (!e && op == 3) e = fa_efface_ln(0);    /* le moniteur n'efface que l'entrée 8.3 : ses noms longs aussi */
+    if (e) return e;
+    if (op == 2) {
+        fa_wplace = courante;
+        cn_att = 1 + cn_chaine(CN_MOTS, MRAM[W_OCL + 1] & 0x0FFF, MRAM[W_OCL]);    /* l'op 10 la rendra */
+        fa_libre();                /* la place du 1er cluster ; carte pleine : c'est l'écriture qui le dira, comme avant */
+    }
+    if (op == 3) {
+        cn_vers(fp_h, fp_l);       /* la prochaine recherche partira de ce qui vient d'être rendu */
+        e = fa_efface_ln(0);       /* le moniteur n'efface que l'entrée 8.3 : ses noms longs aussi */
+    }
     return e;
+}
+
+/* ---- 60 : ecrire_carte (rapport 18) ----
+   L'op 9 du moniteur, un cluster à la fois : avant chacun de ceux qui commencent un cluster, FS_HINT est mis sur un cluster libre.
+   Sans flux ouvert, ou si le moniteur a une autre carte que le noyau, ou si la FAT ne se lit pas : l'op 9 telle quelle. */
+int n_ecrire_carte(int *adr, int mode, int n) {
+    unsigned m, k;
+    int r, fin, impair;
+    while (n && MRAM[X_WON] && fa_accord()) {
+        m = ((256 << spcd) << 1) - 1;          /* octets par cluster, moins 1 (128 secteurs : 0xFFFF) */
+        k = m - (MRAM[FS_LEN] & m);            /* octets jusqu'au bout du cluster, moins 1 */
+        fin = n - 1 <= k;                      /* tout y tient */
+        impair = !mode && !(k & 1);            /* il faudrait couper un mot en deux : le moniteur fait tout le reste */
+        if (k == m || impair && !fin) {        /* un cluster de plus */
+            r = fa_libre();
+            if (r == -7) return E_FULLC;
+            if (r) break;
+        }
+        if (fin || impair) break;
+        k++;
+        r = apific(9, adr, mode, k);
+        if (r) return r;
+        adr += mode ? k : k >> 1;
+        n -= k;
+    }
+    return apific(9, adr, mode, n);
 }
 
 /* Ouvre en lecture (flux du moniteur) le programme nom, pour lancer() et outil() (§2.2) : un chemin s'il a un "/" ; sinon
@@ -777,6 +956,7 @@ int n_place_carte(int *t) {
     if (pl_place != courante || (unsigned)(temps() - pl_t) > 2000) {   /* un nouveau compte */
         pl_ih = pl_il = pl_fh = pl_fl = 0;
         pl_place = courante;
+        mo_t = temps();            /* la montre, au bout de 300 ms ; elle reste d'un appel à l'autre (tours() l'enlève au besoin) */
     }
     pl_t = temps();
     h = mxh; l = mxl;              /* secteurs de FAT à lire : (clusters + 127) / 128 */
@@ -786,7 +966,8 @@ int n_place_carte(int *t) {
     for (i = 0; i < 256 && fa_inf(pl_ih, pl_il, fh, fl); i++) {
         h = pl_ih; l = pl_il;
         ajoute32(&h, &l, fath, fatl);
-        if (!sd_lit(h, l)) { pl_place = -2; return -8; }
+        if (!sd_lit(h, l)) { pl_place = -2; cn_ok = 0; mo_fin(); return -8; }
+        mo_tic();
         ajoute32(&pl_ih, &pl_il, 0, 1);
         n = pl_ih == fh && pl_il == fl && mxl & 127 ? mxl & 127 : 128;   /* le dernier secteur : en partie */
         for (j = !pl_ih && pl_il == 1 ? 2 : 0; j < n; j++)               /* les clusters 0 et 1 ne comptent pas */
@@ -798,6 +979,7 @@ int n_place_carte(int *t) {
     fa_ko(t + 2, h, l);
     t[4] = 1 << spcd;
     if (fa_inf(pl_ih, pl_il, fh, fl)) return 1;
+    mo_fin();
     pl_place = -2;                 /* fini : l'appel suivant recommence */
     return 0;
 }

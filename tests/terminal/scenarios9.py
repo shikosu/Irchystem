@@ -22,7 +22,7 @@ import sdcard8 as SD8
 import banc as BA
 
 DOCS = os.path.expanduser('~/Documents')
-MEDIAS = [os.path.join(DOCS, 'IM-1-irchystem', 'exemples')]
+MEDIAS = [os.environ.get('IM1_MEDIAS', os.path.join(DOCS, 'IM-1-irchystem', 'exemples'))]          # la même variable qu'os/faire.sh
 FILMS = os.environ.get('IM1_FILMS', os.path.join(DOCS, 'IM-1'))
 sys.path.append(os.path.join(DOCS, 'IM-1-irchystem', 'outils'))
 import mkgif     # noqa: E402
@@ -236,7 +236,7 @@ def S92_run_erreurs(noyau):
 
 
 def S92b_banque_du_gif(noyau):
-    """S92b : GIF.IMX lancé sans banque, ou avec une banque interdite, par le Terminal ou par un programme : le noyau choisit la banque ; il survit et les programmes ouverts ne changent pas."""
+    """S92b : GIF.IMX lancé sans banque, ou avec une banque interdite, par le Terminal ou par un programme : le noyau donne la première banque permise ; il survit et les programmes ouverts ne changent pas."""
     T.P8.compiler('PLEIN8', open(os.path.join(T.P8.SRC, 'PLEIN8.c')).read())
     e = Essai9('S92b', noyau, [('f', 'FEMME.IMA', octets(FEMME)), ('f', 'PLEIN8.IRX', octets(os.path.join(T.P8.GEN, 'PLEIN8.IRX')))])
     e.boot_t()
@@ -253,7 +253,7 @@ def S92b_banque_du_gif(noyau):
     e.ok('deux programmes ouverts, banque 320 vide au départ', np.count_nonzero(s0) > 100 and images_en(320) == 0)
     for cmd, titre in (('run /gif.imx femme.ima', 'un chemin, sans banque'), ('run /gif.imx femme.ima 32', 'un chemin, banque 32'), ('run gif femme.ima', 'sans .IMX ni banque'),
                        ('plein8 a', 'plein() sans banque'), ('plein8 b', 'plein() avec un chemin, des espaces et la banque 32'), ('plein8 c', 'plein() avec la banque 320'),
-                       ('plein8 d', 'outil() sans banque')):
+                       ('plein8 d', 'outil() sans banque'), ('plein8 e', 'plein() avec une ligne de 74 caractères')):       # e : refusé jusqu'à 0x0C02 ; le noyau n'allonge plus la ligne (rapport 09 §10.1)
         n = len(e.banc.uart())
         if cmd == 'plein8 d':                              # outil() garde l'écran d'Irchystem : on laisse le GIF charger et jouer
             e.taper_t(cmd)
@@ -274,9 +274,6 @@ def S92b_banque_du_gif(noyau):
         if cmd == 'plein8 c':
             e.ok('la banque 320, permise, est gardée : les images y sont', images_en(320) > 10000, str(images_en(320)))
         e.efface()
-    n = len(e.banc.uart())
-    r = e.cmd('plein8 e')
-    e.ok('ligne trop longue pour y ajouter la banque : -1, rien n\'est lancé', '@PLEIN8 e -1' in e.banc.uart()[n:] and e.disp() == 1, e.banc.uart()[n:][-200:])
     e.essai('le Terminal répond encore', 'echo fini', ['fini'], 0)
     return e
 

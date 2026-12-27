@@ -118,6 +118,14 @@ void glibres(int *total, int *plus) {
     *plus = g;
 }
 
+/* La 1re page de 4 096 mots au-dessus de la dernière surface (rapport 09 §10.1) : les blocs d'après sont tous libres. */
+int gpage(void) {
+    unsigned d;
+    d = BLOC1;
+    if (nlib && libd[nlib - 1] + libn[nlib - 1] == d) d = libd[nlib - 1];
+    return d + 63 >> 6;
+}
+
 void grend(struct surface *s) {
     unsigned d, n;
     int i, j;
@@ -206,30 +214,89 @@ struct surface *gpolice(int encre, int papier) {
 void gset_texte(int x, int y, int encre, int papier) { gplace(5); gfx(0x0A00 | (papier == CLE), x, y, encre, papier); }
 void gglyphe(int c) { gplace(1); gfx(0x0B00 | c); }
 
-/* ---- le pointeur : CURSEUR de maquettes/bureau.py, X = blanc, . = noir, le reste transparent ---- */
-char *gforme[] = {
-    "X           ", "XX          ", "X.X         ", "X..X        ", "X...X       ", "X....X      ",
-    "X.....X     ", "X......X    ", "X.......X   ", "X........X  ", "X.....XXXXX ", "X..X..X     ",
-    "X.X X..X    ", "XX  X..X    ", "X    X..X   ", "     X..X   ", "      XX    "
-};
+/* ---- le pointeur : CURSEUR de maquettes/bureau.py ; et la montre de l'attente (rapport 18 §4) ----
+   Une ligne de 12 pixels = 2 mots, colonne 0 en bit 11 : ses pixels noirs, puis ses pixels blancs ; le reste est transparent. */
 enum { CURS_L = 12, CURS_H = 17 };
+unsigned gfleche[] = {
+    0x000, 0x800, 0x000, 0xC00, 0x400, 0xA00, 0x600, 0x900, 0x700, 0x880, 0x780, 0x840,
+    0x7C0, 0x820, 0x7E0, 0x810, 0x7F0, 0x808, 0x7F8, 0x804, 0x7C0, 0x83E, 0x6C0, 0x920,
+    0x460, 0xA90, 0x060, 0xC90, 0x030, 0x848, 0x030, 0x048, 0x000, 0x030
+};
+unsigned gmontre[] = {
+    0x1F8, 0x000, 0x108, 0x0F0, 0x168, 0x090, 0x3FC, 0x000, 0x606, 0x1F8, 0xC43, 0x3BC,
+    0x841, 0x7BE, 0x841, 0x7BE, 0x841, 0x7BE, 0x879, 0x786, 0x801, 0x7FE, 0xC03, 0x3FC,
+    0x606, 0x1F8, 0x3FC, 0x000, 0x168, 0x090, 0x108, 0x0F0, 0x1F8, 0x000
+};
+int mo_x, mo_y;                    /* où est le pointeur sur l'écran visible : compose() */
+int mo_on;                         /* 1 : la montre y est à la place de la flèche */
+unsigned mo_t;                     /* le début de l'attente */
 
 #ifdef IM1
 void gpointeur(void) {
-    unsigned *d;
-    char *l;
-    int y, x;
+    unsigned *d, *f, m;
+    int y;
     gattend();
     GWIN_BANK = gcurs.h << 4 | gcurs.l >> 12;
     d = GFX_FENETRE + (gcurs.l & 0xFFF);
+    f = gfleche;
     for (y = 0; y < CURS_H; y++) {
-        l = gforme[y];
-        for (x = 0; x < CURS_L; x++) *d++ = l[x] == 'X' ? 0xFFFF : l[x] == '.' ? 0 : CLE;
+        for (m = 0x800; m; m >>= 1) *d++ = f[0] & m ? 0 : f[1] & m ? 0xFFFF : CLE;
+        f += 2;
     }
+}
+
+/* met = 1 : la montre à la place de la flèche, sur l'écran visible ; ce qu'il y avait est gardé dans tdem (mots 384 à 587 : fa_ab et fa_ab2
+   de fat.c, dont une recherche n'a plus besoin ; fa_chemin(), qui les remplit, appelle mo_fin() d'abord). met = 0 : il est remis. Tout passe par la fenêtre 0xE000 (GWIN_BANK est rendu) : rien n'est envoyé dans la file de commandes,
+   le programme peut donc être au milieu de ses dessins, même avec ses propres commandes (cible()). Un pixel que la flèche
+   cachait et que la montre laisse voir (ses coins) prend la couleur du fond juste à sa droite. */
+extern int tdem[];                 /* lancer.c */
+int temps(void);                   /* noyau.c */
+void mo_dessine(int met) {
+    unsigned h, l, a, m, v, fond, g, *p, *q, *w, *f;
+    int x, y;
+    g = GWIN_BANK;
+    fond = 0x4518;
+    q = (unsigned *)tdem + 384;
+    f = gfleche;
+    w = gmontre;
+    for (y = mo_y; w < gmontre + 2 * CURS_H && y < ECRAN_H; y++) {
+        l = y * ECRAN_L + gecran[gvisible].l;       /* le début de la ligne */
+        h = mulhu(y, ECRAN_L) + gecran[gvisible].h + (l < gecran[gvisible].l);
+        for (x = CURS_L - 1; x >= 0; x--) {
+            if (mo_x + x >= ECRAN_L) continue;
+            a = l + mo_x + x;
+            GWIN_BANK = h + (a < l) << 4 | a >> 12;
+            p = GFX_FENETRE + (a & 0xFFF);
+            if (met) {
+                m = 0x800 >> x;
+                v = q[x] = *p;
+                if ((f[0] | f[1]) & m) v = fond;
+                else fond = v;
+                *p = w[0] & m ? 0 : w[1] & m ? 0xFFFF : v;
+            } else *p = q[x];
+        }
+        q += CURS_L;
+        f += 2;
+        w += 2;
+    }
+    GWIN_BANK = g;
 }
 #else
 void gpointeur(void) { if (gjournal) fprintf(gjournal, "M %X %X\n", gcurs.h, gcurs.l); }
+void mo_dessine(int met) { (void)met; }
 #endif
+
+/* Une attente commence par mo_t = temps() ; mo_tic() à chaque secteur lu ; mo_fin() à la fin. */
+void mo_tic(void) {
+    if (mo_on || (unsigned)(temps() - mo_t) <= 300) return;
+    mo_on = 1;
+    mo_dessine(1);
+}
+void mo_fin(void) {
+    if (!mo_on) return;
+    mo_on = 0;
+    mo_dessine(0);
+}
 
 /* ---- départ et fin ---- */
 int gdebut(void) {                 /* 0 = pas de carte graphique utilisable */
@@ -288,6 +355,24 @@ void gfin(void) {                  /* rend l'affichage du moniteur */
     DISP_H = 360;
 #endif
 }
+
+#ifdef IM1
+/* Après un programme en plein écran (outil.c) : l'affichage du noyau, encore éteint (GFX_DISP = 0), et l'état du moteur au reset ;
+   la carte a oublié sa cible et sa source. */
+void gretour(void) {
+    struct surface *s;
+    gattend();
+    s = gecran + gvisible;
+    DISP_BASE_H = s->h;
+    DISP_BASE_L = s->l;
+    DISP_W = ECRAN_L;
+    DISP_H = ECRAN_H;
+    glibre = 0;
+    ginvalide();
+    gplace(2);
+    gfx(0x0900, 3);                /* SET_STATE : GIF.IMX et FILM.IMX le laissent à 0 */
+}
+#endif
 
 /* L'écran caché devient visible au prochain blanking. SWAP p[0] = 0 : le moteur n'attend pas ce blanking, il passe
    tout de suite aux commandes suivantes (les dessins des programmes dans leurs fenêtres). Seule l'écriture dans l'écran

@@ -293,6 +293,7 @@ int compose(void) {
     gcible(gcache());
     for (i = 0; i < ndmg[2]; i++) dessine_rect(dx0[2][i], dy0[2][i], dx1[2][i], dy1[2][i]);
     gechange();
+    mo_x = px; mo_y = py;
     dcur = a;                      /* la liste courante devient celle d'avant, l'autre repart à vide */
     ndmg[a] = 0;
     return 1;

@@ -1,5 +1,5 @@
 /* PLEIN8.c : plein() ou outil() sur GIF.IMX, la ligne choisie par la lettre donnée en argument ; au retour, écrit « @PLEIN8 lettre code » sur l'UART et rend 0.
-   a : sans banque ; b : un chemin, des espaces en trop, la banque 32 ; c : la banque 320 ; d : outil() sans banque ; e : ligne trop longue pour y ajouter la banque */
+   a : sans banque ; b : un chemin, des espaces en trop, la banque 32 ; c : la banque 320 ; d : outil() sans banque ; e : une ligne de 74 caractères */
 #include "irx8.h"
 struct suite { int pad[57]; int (*plein)(); };
 #define TS ((struct suite *)0x1040)

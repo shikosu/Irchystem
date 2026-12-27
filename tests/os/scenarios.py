@@ -1192,7 +1192,7 @@ def S14_banques(noyau):
         e.ok('ces banques ne sont pas celles du code et des données des places (64 + 16 k, 65 + 16 k)', all(v not in {64 + 16 * k for k in range(16)} | {65 + 16 * k for k in range(16)} for v in tout), str(sorted(tout)))
     ms = e.msgs('INFO')
     v = {x[1]: int(x[2]) for x in ms if len(x) == 3 and x[1] in ('V', 'L', 'H', 'C')}
-    e.ok('version() >= 0x0501 (0x0501 au contrat 05, 0x0601 au 06, 0x0701 au 07, 0x0801 et 0x0802 au 08, 0x0901 et 0x0902 au 09, 0x0B01 au 11, 0x0C02 au 13), ecran_large() = 1280, ecran_haut() = 720', (v.get('V') or 0) in (0x0501, 0x0601, 0x0701, 0x0801, 0x0802, 0x0901, 0x0902, 0x0B01, 0x0C02) and v.get('L') == 1280 and v.get('H') == 720, str(v))
+    e.ok('version() >= 0x0501 (0x0501 au contrat 05, 0x0601 au 06, 0x0701 au 07, 0x0801 et 0x0802 au 08, 0x0901 et 0x0902 au 09, 0x0B01 au 11, 0x0C02 au 13, 0x0D01 au 18), ecran_large() = 1280, ecran_haut() = 720', (v.get('V') or 0) in (0x0501, 0x0601, 0x0701, 0x0801, 0x0802, 0x0901, 0x0902, 0x0B01, 0x0C02, 0x0D01) and v.get('L') == 1280 and v.get('H') == 720, str(v))
     e.ok('carte() : bit 0 (LINE_V) et bit 1 (v2) comme la carte émulée (%s)' % e.banc.carte, v.get('C') == e.banc.carte.code, str(v))
     return e
 

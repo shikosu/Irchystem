@@ -61,7 +61,7 @@ int tecrire[TECRIRE], necrire, erfic;
 
 /* Un programme d'Irchystem (irx.h lu avant libc.c) ouvre, crée et supprime par le noyau (rapport 08 §2.1, fonction 49) :
    chemins depuis son dossier courant (§6.2), noms vérifiés, dossier agrandi s'il est plein, rien d'écrit si un fichier
-   est déjà ouvert en écriture. La lecture et l'écriture restent au moniteur. Une écriture ratée (carte pleine) ne
+   est déjà ouvert en écriture. La lecture reste au moniteur ; l'écriture passe par ecrire_carte() (rapport 18), qui trouve la place. Une écriture ratée (carte pleine) ne
    remplace pas le fichier : fermer() l'abandonne (fichier_op(5), choix T22) au lieu de la fermer.
    Les programmes du moniteur (.IMX : cc, as) gardent l'API 0x15 seule. Lancés par outil(), ils travaillent dans le
    dossier courant de l'appelant (FS_ROOT, §6.5) : ouvrir() y cherche d'abord, puis à la racine (IRX.H, LIBC.S…) : FS_OK
@@ -69,7 +69,8 @@ int tecrire[TECRIRE], necrire, erfic;
    À l'invite « > », FS_ROOT est déjà la racine : rien ne change. fermer() d'un .IMX ferme toujours (op 10) : sans
    noyau, une écriture ratée laisse le fichier coupé (cc et as l'effacent alors eux-mêmes). */
 #ifdef IRX_H
-int fichier_op(int op, char *chemin, int *t);   /* irx.h la déclare aussi, mais après avoir lu libc.h */
+int fichier_op(int op, char *chemin, int *t);   /* irx.h les déclare aussi, mais après avoir lu libc.h */
+int ecrire_carte(int *adr, int mode, int n);
 #endif
 int ouvrir(char *nom) {
 #ifndef IRX_H
@@ -115,7 +116,11 @@ int creer(char *nom) {
 /* Après une erreur d'écriture (carte pleine), plus rien n'est envoyé au moniteur : sinon chaque tampon refait son tour
    de la FAT pour rien. ecrire() rend alors 0. */
 void videfic(void) {
+#ifdef IRX_H
+    if (necrire && !erfic && ecrire_carte(tecrire, 1, necrire)) erfic = 1;
+#else
     if (necrire && !erfic && apific(9, tecrire, 1, necrire)) erfic = 1;
+#endif
     necrire = 0;
 }
 

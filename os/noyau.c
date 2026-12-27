@@ -54,7 +54,7 @@ void changer(int *de, int *vers) { (void)de; (void)vers; }   /* sur le Mac : pas
 int mien(int f) { return f >= 0 && f < NFEN && fens[f].prise && fens[f].place == courante; }
 
 /* ---- les fonctions de la table (§6) ---- */
-int n_version(void) { return 0x0C02; }   /* l'événement MOLETTE (rapport 13 §2) */
+int n_version(void) { return 0x0D01; }   /* ecrire_carte() (rapport 18) ; l'accord avec GIF.IMX (rapport 09 §10) */
 
 int n_fenetre(char *t, int l, int h) {
     int f;
@@ -584,6 +584,7 @@ void tours(void) {
         t = temps();
         pause_ms = 0;
         changer(ctxn, ctx[p]);
+        mo_fin();                  /* un compte de la carte (df) laissé au milieu : la flèche revient (rapport 18 §4) */
         t = temps() - t - pause_ms;
         courante = -1;
         cpum[p] += t;              /* temps de processeur de la place (info_place) ; t < 1 000 le plus souvent */

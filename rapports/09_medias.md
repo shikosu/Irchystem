@@ -154,7 +154,7 @@ adr ->  +-----------------+  ligne 0
 
 ## 10. Le `GIF.IMX` en 65 536 couleurs (contrat, 26/12 au soir)
 
-**Ce qui s'est passé.** IM-1 a un nouveau `GIF.IMX` (commit `660c63e`, son rapport 14 §7). Il lit deux formats : `IMA1` (256 × 144, 16 couleurs) et `IMA2` (65 536 couleurs, 1280 × 720, 640 × 360 ou 320 × 180, par la carte graphique). Il vient de la branche `main`, qui n'a jamais eu l'argument « banque » du §4. Sous Irchystem :
+**Ce qui s'est passé.** IM-1 a un nouveau `GIF.IMX` (commit `660c63e`, son rapport 14 §7). Il lit deux formats : `IMA1` (256 × 144, 16 couleurs) et `IMA2` (65 536 couleurs, 1280 × 720, 640 × 360 ou 320 × 180, par la carte graphique). Il est sur la branche `mp4-animation`, qui n'a jamais eu l'argument « banque » du §4. Sous Irchystem :
 
 1. il range images et listes dès la banque 32, même si on lui en donne une autre : la copie du noyau est écrasée et l'IM-1 redémarre ;
 2. un `IMA2` écrit dans la mémoire de la carte graphique, par-dessus les polices, le pointeur et les fenêtres ;
@@ -176,7 +176,7 @@ Le début du programme, en RAM :
 
 Si le programme s'appelle `GIF.IMX` et n'a **pas** la marque, il n'est pas lancé : −1, et `sortie` contient `GIF.IMX : erreur, pas prevu pour Irchystem`. L'IM-1 ne redémarre plus à cause d'un mauvais `GIF.IMX` sur la carte.
 
-`version()` = **0x0C03**.
+`version()` = **0x0D01** : livré en même temps que la carte pleine sans gel (rapport 18). Le contrat disait 0x0C03.
 
 ### 10.2 `GIF.IMX`
 
@@ -186,7 +186,9 @@ Si le programme s'appelle `GIF.IMX` et n'a **pas** la marque, il n'est pas lanc�
   - la réserve de blocs est placée là où elle recouvre le moins (sous `0x1C2` si elle y tient, sinon tout en haut de la mémoire) ;
   - ce qui est quand même recouvert, et cela seulement, est recopié dans les banques libres du CPU après les listes, puis remis à la fin ;
   - s'il n'y a pas assez de banques : erreur `200A`, avant d'avoir touché à la carte graphique.
-- Coût attendu : vraie carte, 0,53 M mots/s en lecture et 1,2 M mots/s en écriture (rapport 16 d'IM-1). Avec le Terminal seul et `FEMME` en 1280 × 720 : environ 60 000 mots, soit moins de 0,3 s en tout.
+- Chaîne de clusters coupée avant la fin du fichier : erreur `2005`, avant d'avoir touché à la carte graphique (ajouté le 27/12 : le banc a montré que des données absentes partaient comme des commandes).
+- **Limite acceptée** : un `IMA2` de la bonne taille, mais au contenu faux, peut abîmer les polices et les fenêtres, car les commandes ne sont pas contrôlées une par une. Les banques des programmes restent intactes. S1 remet tout en ordre.
+- Coût attendu : vraie carte, 0,53 M mots/s en lecture et 1,2 M mots/s en écriture (rapport 16 d'IM-1). Avec le Terminal seul et `FEMME` en 1280 × 720 : environ 60 000 mots, soit 0,17 s en tout. Avec un GIF en fenêtre, Lune et Carré ouverts en plus : 2,6 s. Ce sont des calculs, pas des mesures sur la carte. (La v0 de ce contrat annonçait « moins de 0,3 s », vrai pour le Terminal seul.)
 
 ### 10.3 Le noyau et les programmes
 
@@ -202,3 +204,10 @@ Bancs à part de ceux du rapport 18 : fichier `scenarios14.py`, S120 et suivants
 - Mémoire graphique presque pleine, mémoire du CPU trop pleine, fichiers coupés ou faux.
 - `GIF.IMX` de `660c63e` tel quel : refusé avec le message ; avec le noyau `0x0C02`, le même essai redémarre (contrôle négatif).
 - `IMA1` : S90, S92b et S93 passent encore. Hors d'Irchystem : `test_gif_emu.py` et `test_anim_emu.py` d'IM-1, 0 échec.
+
+### 10.5 Résultats (27/12/2026, émulateur seulement)
+
+- `scenarios14.py` (S120 à S129, écrit d'après ce contrat seul) : 937/937 sur les quatre cartes. Cinq erreurs mises exprès : toutes détectées. `GIF.IMX` de `660c63e` avec le noyau 0x0C02 : la machine est perdue, comme sur la carte.
+- S90 à S94 : 145/145 sur les quatre cartes. IM-1 : `test_gif_emu.py`, `test_anim_emu.py` et `test_im1convert.py`, 0 échec.
+- Avec 16 programmes ouverts et la mémoire graphique pleine, un `IMA2` en 1280 × 720 peut répondre `200A` : ferme une fenêtre.
+- Essai sur la carte attendu : [fiche_essai_pleine_gif.md](fiche_essai_pleine_gif.md).
