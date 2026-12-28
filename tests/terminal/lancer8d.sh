@@ -10,14 +10,14 @@
 #   sh tests/terminal/lancer8d.sh build/os/IRCHYS.IMX
 #   sh tests/terminal/lancer8d.sh build/os/IRCHYS.IMX S88a S88i
 # Variables : PYTHON (défaut : le Python d'IM-1), IM1_V2 (défaut : build/v2_lignev/im1k_v2 d'IM-1-irchystem), APPS (le dossier des .IRX, défaut : le dossier du noyau),
-#   CARTES (défaut « 10 v2lv »), IRCH_VERSION_ATTENDUE (défaut 0x0D01 : version() de la phase 4),
+#   CARTES (défaut « 10 v2lv »), IRCH_VERSION_ATTENDUE (défaut 0x0E01 : version() de la phase 4),
 #   IRCH_ALEA (les graines de S88k, séparées par des virgules, défaut 11,12), IRCH_ALEA_N (le nombre d'opérations par graine, défaut 120).
 # Les résultats : sortie/notes8d.txt (ce que le contrat ne tranche pas, les mesures), sortie/echecs8d.txt ; un code de retour 0 si tous les cas passent.
 RACINE=$(cd "$(dirname "$0")/../.." && pwd)
 PY=${PYTHON:-/Users/shikosu/Documents/IM-1/.venv/bin/python}
 V2=${IM1_V2:-/Users/shikosu/Documents/IM-1-irchystem/build/v2_lignev/im1k_v2}
 export PYTHONDONTWRITEBYTECODE=1
-export IRCH_VERSION_ATTENDUE=${IRCH_VERSION_ATTENDUE:-0x0D01}
+export IRCH_VERSION_ATTENDUE=${IRCH_VERSION_ATTENDUE:-0x0E01}
 rc=0
 
 case "$1" in

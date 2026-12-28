@@ -746,6 +746,7 @@ int n_fichier_op(int op, char *chemin, int *t) {
         fa_garde();
         fp_h = fa_sw(fa_e[10]) & 0x0FFF;
         fp_l = fa_sw(fa_e[13]);
+        if (op > 1 && film >= 0 && fp_h == film_h && fp_l == film_l) return -9;      /* la vidéo que l'on regarde (rapport 26) */
         if (op == 3 && cn_chaine(0, fp_h, fp_l)) cn_ok = 0;    /* le moniteur va la rendre */
     } else {
         if (op != 2) return -1;

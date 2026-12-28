@@ -61,3 +61,4 @@
         .word _n_cacher            ; 58 : version 0x0902
         .word _n_arret             ; 59 : rapport 11, version 0x0B01
         .word _n_ecrire_carte      ; 60 : rapport 18, version 0x0D01
+        .word _n_priorite          ; 61 : rapport 26, version 0x0E01

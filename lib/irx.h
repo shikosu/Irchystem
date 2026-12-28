@@ -108,6 +108,7 @@ struct noyau {
     int (*cacher)(int f, int n, unsigned *adr);                    /* 58 : version 0x0902 */
     int (*arret)(int quoi);                                        /* 59 : rapport 11, version 0x0B01 ; arret() est dans arret.h */
     int (*ecrire_carte)(int *adr, int mode, int n);                /* 60 : rapport 18, version 0x0D01 */
+    int (*priorite)(int m, unsigned ch, unsigned cl);              /* 61 : rapport 26, version 0x0E01 ; appel par NOYAU-> (apps/video.c) */
 };
 #define NOYAU ((struct noyau *)0x1040)
 

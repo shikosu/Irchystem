@@ -16,6 +16,8 @@
 #endif
 #include "irx.h"
 int courante = -1;                 /* place du programme qui tourne ; -1 : le noyau (avant les #include : fat.c s'en sert) */
+int film = -1, film_m;             /* place du lecteur de vidéo (-1 : aucun) et ralenti des autres, 0 à 3 (rapport 26 §4.3) */
+unsigned film_h, film_l;           /* premier cluster du fichier qu'il lit : ni effacé ni remplacé (fat.c) */
 int sortie;                        /* étape 2 de l'arrêt (rapport 11 §3) : 1 « Éteindre », 2 « Quitter Irchystem » ; 0 sinon (fat.c s'en sert) */
 #include "gpu.c"
 #include "fenetres.c"
@@ -54,7 +56,7 @@ void changer(int *de, int *vers) { (void)de; (void)vers; }   /* sur le Mac : pas
 int mien(int f) { return f >= 0 && f < NFEN && fens[f].prise && fens[f].place == courante; }
 
 /* ---- les fonctions de la table (§6) ---- */
-int n_version(void) { return 0x0D01; }   /* ecrire_carte() (rapport 18) ; l'accord avec GIF.IMX (rapport 09 §10) */
+int n_version(void) { return 0x0E01; }   /* priorite() (rapport 26 §4.3) */
 
 int n_fenetre(char *t, int l, int h) {
     int f;
@@ -176,6 +178,7 @@ void finit(int p, int code) {
     fa_fin(p);                     /* un fichier en cours d'écriture, pas fermé : abandonné (fat.c, T22) */
     retenu &= ~(1 << p);           /* sa marque part avec lui (rapport 11 §2) */
     if (attendu == p) attendu = -1;
+    if (film == p) film = -1;
     for (f = 0; f < NFEN; f++) if (fens[f].prise && fens[f].place == p) ferme(f);
     for (q = 0; q < NPLACE; q++) if (q != p && etat[q] != LIBRE && parent[q] == p) detache(q);
     if (etat[p] != LIBRE && parent[p] >= 0) {
@@ -572,13 +575,44 @@ void menu_choisit(int i) {
     demande(mnb - i);              /* la dernière ligne : 1, éteindre ; celle d'avant : 2, quitter */
 }
 
+/* ---- rapport 26 §4.3 : le lecteur de vidéo passe avant les autres ---- */
+unsigned ntour;
+int n_priorite(int m, unsigned ch, unsigned cl) {
+    if (m < -1 || m > 3 || courante < 0) return -10;
+    if (film >= 0 && film != courante) return -9;
+    film = m < 0 ? -1 : courante;
+    film_m = m;
+    film_h = ch;
+    film_l = cl;
+    return 0;
+}
+
+int saute(int p) {                 /* 1 : la place p passe son tour (ses événements l'attendent) */
+    int q, i;
+    struct fen *w;
+    if (film < 0 || film_m <= 0 || p == film || voulu) return 0;
+    if (film_m < 3) {
+        if (!(ntour + p & (film_m == 1 ? 3 : 7))) return 0;
+        if (active >= 0) {         /* la fenêtre active et ses enfants attachés */
+            q = fens[active].place;
+            if (q == p || parent[p] == q) return 0;
+        }
+    }
+    for (w = fens; w < fens + NFEN; w++)
+        if (w->prise && w->place == p)
+            for (i = 0; i < w->nev; i++) if (w->ev[i].type == FERMER) return 0;
+    return 1;
+}
+
 /* ---- les tâches : un tour à chacune de celles qui ont de quoi faire ---- */
 void tours(void) {
     int p, t;
+    ntour++;
     for (p = 0; p < NPLACE; p++) {
         if (etat[p] == LIBRE || etat[p] == FINI || (etat[p] == ATTEND && cherche(p, attend_f[p]) < 0)) continue;
         if (etat[p] == ATT_ECR && ocnt[p] >= TSORTIE && parent[p] >= 0) continue;     /* sa sortie est toujours pleine */
         if (etat[p] == ATT_ENT && !icnt[p] && !ifin[p]) continue;                     /* rien à lire encore */
+        if (saute(p)) continue;
         courante = p;
         etat[p] = PRET;
         t = temps();
