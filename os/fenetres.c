@@ -18,11 +18,21 @@ struct fen {
     int images;                    /* 1 : un IMAGE à chaque image */
     int nev;                       /* événements en attente (32 places, §8), le plus ancien d'abord */
     int plein;                     /* « file pleine » déjà écrit sur l'UART (jusqu'à ce que la file se vide) */
-    struct evt ev[NEVT];
-    unsigned seq[NEVT];
+    struct evt *ev;                /* le plus ancien, dans FILES : à lire quand BANK1 = B_FILES */
+    unsigned seq;                  /* son numéro d'ordre, si nev > 0 (cherche() n'a pas à lire la SDRAM) */
     int bur;                       /* bureau (rapport 06), 0 à 3 ; -1 : sur tous les bureaux */
 };
 struct fen fens[NFEN];
+
+/* Les files d'événements (rapport 29) : 32 places de 8 mots par fenêtre, en rond, celles de la fenêtre f au mot 256 f. */
+struct fev { struct evt e; unsigned seq; };        /* un événement et son numéro d'ordre */
+enum { B_FILES = 46 };
+#ifdef IM1
+#define FILES ((struct fev *)0xC000)   /* vu par BANK1, rendu aussitôt */
+#else
+struct fev FILES[NFEN * NEVT];
+int BANK1;                         /* (celui de fat.c) */
+#endif
 void coin(int x, int y);
 void copie_titre(struct fen *w, char *s);
 int ordre[NFEN], nordre;           /* du fond vers l'avant */
@@ -365,6 +375,7 @@ int nouvelle(int place, char *titre, int l, int h) {
     copie_titre(w, titre);
     w->images = 0;
     w->nev = 0;
+    w->ev = &FILES[NEVT * f].e;
     w->bur = baff;                 /* elle naît sur le bureau affiché (rapport 06 §1 bis) */
     if (casx + w->W > ECRAN_L || casy + w->H > ECRAN_H) casx = casy = 40;
     w->x = casx; w->y = casy;

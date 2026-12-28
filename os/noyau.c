@@ -93,8 +93,7 @@ int n_evenement(int f, struct evt *e) {
         attend_f[p] = f;
         changer(ctx[p], ctxn);     /* le noyau reprend ; on revient ici au tour suivant */
     }
-    *e = fens[k].ev[0];
-    retire(fens + k, 0);
+    sort_evt(fens + k, e);
     return e->type;
 }
 
@@ -588,7 +587,7 @@ int n_priorite(int m, unsigned ch, unsigned cl) {
 }
 
 int saute(int p) {                 /* 1 : la place p passe son tour (ses événements l'attendent) */
-    int q, i;
+    int q;
     struct fen *w;
     if (film < 0 || film_m <= 0 || p == film || voulu) return 0;
     if (film_m < 3) {
@@ -599,8 +598,7 @@ int saute(int p) {                 /* 1 : la place p passe son tour (ses événe
         }
     }
     for (w = fens; w < fens + NFEN; w++)
-        if (w->prise && w->place == p)
-            for (i = 0; i < w->nev; i++) if (w->ev[i].type == FERMER) return 0;
+        if (w->prise && w->place == p && a_type(w, FERMER)) return 0;
     return 1;
 }
 

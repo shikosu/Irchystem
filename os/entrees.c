@@ -5,43 +5,74 @@
 enum { BOUGE_LIBRES = 17 };       /* un BOUGE (ou un MOLETTE) qui ne remplace pas le dernier n'entre que s'il reste 17 places (§8) */
 enum { SEUIL_GLISSE = 3 };        /* un cadre ne suit le pointeur qu'après 3 px de glissement, bouton tenu (§8 v0.9, choix de Téo du 23/12) */
 
-/* ---- files d'événements : une par fenêtre, 32 places, la plus ancienne d'abord ; seq numérote dans l'ordre ---- */
+/* ---- files d'événements : une par fenêtre, 32 places dans la banque 46 (fenetres.c, rapport 29) ; seq numérote dans l'ordre ---- */
 unsigned seqg;
 
-void retire(struct fen *w, int i) {
-    w->nev--;
-    for (; i < w->nev; i++) {
-        w->ev[i] = w->ev[i + 1];
-        w->seq[i] = w->seq[i + 1];
+struct fev *rang(struct fen *w, int i) {   /* la place du i-ième événement de w (0 : le plus ancien) */
+    struct fev *d;
+    d = FILES + NEVT * (w - fens);
+    return d + ((struct fev *)w->ev - d + i & NEVT - 1);
+}
+
+int a_type(struct fen *w, int type) {      /* 1 : un événement de ce type attend dans la file de w */
+    int i, r, b1;
+    r = 0;
+    b1 = BANK1;
+    BANK1 = B_FILES;
+    for (i = 0; i < w->nev; i++) if (rang(w, i)->e.type == type) r = 1;
+    BANK1 = b1;
+    return r;
+}
+
+void retire(struct fen *w, int i) {        /* i : le plus ancien (0) ou le dernier (nev - 1) */
+    int b1;
+    if (!i) w->ev = &rang(w, 1)->e;
+    if (!--w->nev) w->plein = 0;
+    else if (!i) {
+        b1 = BANK1;
+        BANK1 = B_FILES;
+        w->seq = ((struct fev *)w->ev)->seq;
+        BANK1 = b1;
     }
-    if (!w->nev) w->plein = 0;
+}
+
+void sort_evt(struct fen *w, struct evt *e) { /* le plus ancien sort de la file ; e : par BANK0 (la banque du programme) ou en RAM */
+    int b1;
+    b1 = BANK1;
+    BANK1 = B_FILES;
+    *e = *w->ev;
+    BANK1 = b1;
+    retire(w, 0);
 }
 
 void file_pleine(int place);      /* noyau.c : le message sur l'UART */
 
 void poste(int f, int type, int x, int y, int b, int t, int m) {
     struct fen *w;
-    struct evt *e;
-    int i, n;
+    struct fev *q;
+    int n, b1;
     w = fens + f;
     if (f < 0 || !w->prise) return;
     n = w->nev;
-    if (type == BOUGE && n && w->ev[n - 1].type == BOUGE && w->ev[n - 1].boutons == b) {
-        e = w->ev + n - 1;         /* remplace le BOUGE en dernier dans la file */
-        e->x = x; e->y = y;
-        w->seq[n - 1] = seqg++;    /* et prend sa place dans l'ordre */
-        return;
-    }
-    if (type == MOLETTE && n && w->ev[n - 1].type == MOLETTE && w->ev[n - 1].boutons == b) {
-        e = w->ev + n - 1;         /* rapport 13 §2 : les crans s'ajoutent au MOLETTE en dernier dans la file */
-        e->x = x; e->y = y;
-        w->seq[n - 1] = seqg++;
-        if (!(e->touche += t)) retire(w, n - 1);   /* somme nulle : il n'y a plus rien à dire */
-        return;
+    if (n && (type == BOUGE || type == MOLETTE)) {
+        b1 = BANK1;
+        BANK1 = B_FILES;
+        q = rang(w, n - 1);
+        if (q->e.type == type && q->e.boutons == b) {
+            q->e.x = x; q->e.y = y;    /* remplace le BOUGE en dernier dans la file */
+            q->e.touche += t;          /* rapport 13 §2 : les crans s'ajoutent au MOLETTE en dernier dans la file */
+            t = q->e.touche;
+            q->seq = seqg;             /* et prend sa place dans l'ordre */
+            BANK1 = b1;
+            if (n == 1) w->seq = seqg;
+            seqg++;
+            if (type == MOLETTE && !t) retire(w, n - 1);   /* somme nulle : il n'y a plus rien à dire */
+            return;
+        }
+        BANK1 = b1;
     }
     if (type == IMAGE) {
-        for (i = 0; i < n; i++) if (w->ev[i].type == IMAGE) return;   /* un seul en attente */
-        if (n == NEVT) return;
+        if (n == NEVT || a_type(w, IMAGE)) return;         /* un seul en attente */
     } else if (type == BOUGE || type == MOLETTE) {
         if (NEVT - n < BOUGE_LIBRES) return;
     } else if (n == NEVT) {        /* file pleine : perdu */
@@ -51,10 +82,14 @@ void poste(int f, int type, int x, int y, int b, int t, int m) {
         }
         return;
     }
+    if (!n) w->seq = seqg;
     w->nev = n + 1;
-    e = w->ev + n;
-    e->type = type; e->f = f; e->x = x; e->y = y; e->boutons = b; e->touche = t; e->mods = m;
-    w->seq[n] = seqg++;
+    b1 = BANK1;
+    BANK1 = B_FILES;
+    q = rang(w, n);
+    q->e.type = type; q->e.f = f; q->e.x = x; q->e.y = y; q->e.boutons = b; q->e.touche = t; q->e.mods = m;
+    q->seq = seqg++;
+    BANK1 = b1;
 }
 
 /* Le plus ancien événement de la place p pour la fenêtre f (-1 : toutes ses fenêtres) ; rend sa fenêtre, ou -1. */
@@ -65,7 +100,7 @@ int cherche(int p, int f) {
     k = -1;
     for (i = 0; i < NFEN; i++) {
         w = fens + i;
-        if (w->prise && w->place == p && w->nev && (k < 0 || (int)(w->seq[0] - fens[k].seq[0]) < 0)) k = i;
+        if (w->prise && w->place == p && w->nev && (k < 0 || (int)(w->seq - fens[k].seq) < 0)) k = i;
     }
     return k;
 }
