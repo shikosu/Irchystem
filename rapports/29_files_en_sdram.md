@@ -15,7 +15,7 @@
 
 ## 2. Ce qui ne change pas
 
-Toutes les règles du rapport 05 §8 et du rapport 13 §2 : 32 places ; ordre d'arrivée, entre les fenêtres d'un programme aussi ; un seul `IMAGE` en attente ; un `BOUGE` remplace celui qui est **en dernier** dans la file s'il a les mêmes boutons, et prend un nouveau numéro d'ordre ; les crans de `MOLETTE` s'ajoutent de la même façon, et une somme nulle retire l'événement ; un `BOUGE` ou un `MOLETTE` qui ne remplace rien n'entre que s'il reste 17 places ; « file pleine » écrit une fois sur l'UART ; un `FERMER` en attente protège un programme du ralenti (rapport 26 §4.3). `version()` reste `0x0E01`, et la table des fonctions ne bouge pas.
+Toutes les règles du rapport 05 §8 et du rapport 13 §2 : 32 places ; ordre d'arrivée, entre les fenêtres d'un programme aussi ; un seul `IMAGE` en attente ; un `BOUGE` remplace celui qui est **en dernier** dans la file s'il a les mêmes boutons, et prend un nouveau numéro d'ordre ; les crans de `MOLETTE` s'ajoutent de la même façon, et une somme nulle retire l'événement ; un `BOUGE` ou un `MOLETTE` qui ne remplace rien n'entre que s'il reste 17 places ; « file pleine » écrit une fois sur l'UART, puis de nouveau seulement après que la file s'est vidée en entier (`plein`) ; un `FERMER` en attente protège un programme du ralenti (rapport 26 §4.3). `version()` reste `0x0E01`, et la table des fonctions ne bouge pas.
 
 ## 3. Pièges connus
 
@@ -29,5 +29,6 @@ Toutes les règles du rapport 05 §8 et du rapport 13 §2 : 32 places ; ordre d'
 
 - Un modèle Python de la file, écrit d'après ce contrat, comparé au noyau sur des suites au hasard : `BOUGE`, `APPUI`, `LACHE`, `TOUCHE`, `MOLETTE`, `IMAGE`, sur plusieurs fenêtres d'un même programme, avec un programme lent.
 - File pleine, puis vidée ; fenêtre fermée avec des événements en attente, puis son numéro repris ; événements en attente pendant un `cc`.
+- Bancs du lot : `tests/os/scenarios_files.py`, F01 à F07, 134 vérifications, 0 échec sur le noyau d'avant ; trois fautes volontaires (ordre inversé, `IMAGE` en double, seuil 16) sont détectées.
 - Régression : `outils/bancs_par.py`.
 - Temps : images par seconde de Lune et Vague ensemble, avant et après.

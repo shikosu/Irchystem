@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """bancs_par.py : lance les bancs du noyau, des applications et de la 3D en parallèle, un scénario par travail.
 
-    python3 outils/bancs_par.py [-j 4] [--suites os,apps,3d,term] [--journal DOSSIER] [DEBUT_DE_NOM ...]
+    python3 outils/bancs_par.py [-j 4] [--suites os,files,apps,3d,term] [--journal DOSSIER] [DEBUT_DE_NOM ...]
 
 Les bancs écrivent dans des dossiers gen/ : chaque travailleur a donc sa propre copie de l'arbre, avec son build/. Il faut avoir fait
 « sh outils/faire.sh » et « sh os/faire.sh » avant. IM1_CARTE et IM1_DIR passent aux bancs tels quels.
@@ -19,7 +19,7 @@ import time
 ICI = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 N = ['--noyau', 'build/os/IRCHYS.IMX']
 A = ['--apps', 'build/os']
-SUITES = {'os': ['tests/os/scenarios.py'] + N, 'apps': ['tests/apps/scenarios6.py'] + N + A, '3d': ['tests/3d/scenarios3d.py'] + N + A,
+SUITES = {'os': ['tests/os/scenarios.py'] + N, 'files': ['tests/os/scenarios_files.py'] + N, 'apps': ['tests/apps/scenarios6.py'] + N + A, '3d': ['tests/3d/scenarios3d.py'] + N + A,
           'term': ['tests/terminal/scenarios8.py'] + N}
 
 
@@ -29,13 +29,13 @@ def noms(s):
     r = subprocess.run([sys.executable] + SUITES[s] + ['--liste'], cwd=ICI, capture_output=True, text=True)
     if r.returncode:
         sys.exit('--liste de %s :\n%s' % (s, r.stdout + r.stderr))
-    return [l.split()[0] for l in r.stdout.splitlines() if l.startswith('S')]
+    return [l.split()[0] for l in r.stdout.splitlines() if l[:1] in ('S', 'F')]
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('-j', type=int, default=os.cpu_count() or 2)
-    ap.add_argument('--suites', default='os,apps,3d,term')
+    ap.add_argument('--suites', default='os,files,apps,3d,term')
     ap.add_argument('--journal', default=None)
     ap.add_argument('--delai', type=int, default=1500, help='secondes au plus par scénario')
     ap.add_argument('debuts', nargs='*')
