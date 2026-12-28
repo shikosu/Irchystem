@@ -167,10 +167,15 @@ play FICHIER.IMV
 @medias
 medias [FICHIER | DOSSIER] &
   Une fenêtre avec les GIF et les vidéos d'un dossier : un clic les joue.
-  Un GIF en 16 couleurs joue dans sa fenêtre ; un GIF en 65 536 couleurs
-  ou une vidéo, en plein écran.
+  Un GIF en 16 couleurs ou une vidéo joue dans sa fenêtre ; un GIF en
+  65 536 couleurs, en plein écran.
   medias FICHIER.IMA & : ce GIF seul, dans une fenêtre.
   Molette : trois lignes de la liste par cran.
+@video
+video FICHIER.IMV &
+  Joue une vidéo avec son son, dans une fenêtre de 640 x 360.
+  Espace : pause, ou revoir à la fin. F : plein écran, depuis le début.
+  Échap : fermer. Cachée en entier, elle attend. Une seule à la fois.
 @lune
 lune &
   Poser le module sur l'aire plate, à la souris ou au clavier.

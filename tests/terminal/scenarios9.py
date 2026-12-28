@@ -488,7 +488,17 @@ def S94b_gif_long_dossier(noyau):
 
 def S94c_video_terminal(noyau):
     """S94 : une vidéo lancée d'un clic pendant qu'un GIF joue ; « medias NOM » depuis le Terminal."""
-    e = EssaiM('S94c', noyau, [('f', 'FEMME.IMA', octets(FEMME)), ('f', 'JAMI44.IMV', octets(JAMI))])
+    # rapport 26 : avec VIDEO.IRX, « Médias » joue en fenêtre (tests/video, V27) ; ce scénario garde le plein écran, donc une carte sans lui
+    import shutil
+    apps = T.CFG['apps']
+    sans = os.path.join(T.SORTIE, 'sans_video')
+    shutil.rmtree(sans, ignore_errors=True)
+    shutil.copytree(apps, sans, ignore=shutil.ignore_patterns('VIDEO.IRX', '*.img', '*.s', '*.sym'))
+    T.CFG['apps'] = sans
+    try:
+        e = EssaiM('S94c', noyau, [('f', 'FEMME.IMA', octets(FEMME)), ('f', 'JAMI44.IMV', octets(JAMI))])
+    finally:
+        T.CFG['apps'] = apps
     e.boot_t()
     ima, refs = refs16(FEMME)
     e.ouvre_medias()

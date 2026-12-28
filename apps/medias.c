@@ -2,7 +2,7 @@
    deuxième.
 
    La liste : les dossiers d'abord (« .. » remonte), puis les médias, par ordre alphabétique. Un clic (ou les flèches et Entrée) ouvre :
-   un dossier, un GIF dans sa fenêtre, ou une vidéo en plein écran (plein() : PLAY.IMX ou FILM.IMX selon la marque du fichier).
+   un dossier, un GIF dans sa fenêtre, ou une vidéo dans la sienne (VIDEO.IRX, rapport 26 ; sans lui, en plein écran).
    Un GIF en 65 536 couleurs (marque IMA2, rapport 09 §10) joue en plein écran, par GIF.IMX.
    « medias NOM » dans le Terminal : ce média seul, sans la liste (ou la liste de ce dossier).
 
@@ -400,6 +400,7 @@ int ouvre_media(char *nom) {
     h = FS_CL[1];
     for (n = 0; n < 256 && !apific(7, (int *)sec + n, 0, 256 - n) && nbfic; n += nbfic) ;    /* sec : hdr sert au GIF qui joue */
     i = n == 256 && sec[0] == 0x494D ? sec[1] : 0;                 /* « IM », puis « A1 », « A2 », « V1 » ou « V2 » */
+    if ((i == 0x5631 || i == 0x5632) && lancer_avec("VIDEO.IRX", nom, 0) >= 0) return 0;     /* en fenêtre (rapport 26) ; sinon en plein écran */
     if (i == 0x4132 || i == 0x5631 || i == 0x5632) {
         joue_plein(i == 0x4132 ? "GIF.IMX" : i == 0x5631 ? "PLAY.IMX" : "FILM.IMX", nom);
         return 0;
