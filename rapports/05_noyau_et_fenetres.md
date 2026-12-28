@@ -48,7 +48,7 @@ Le noyau marche aussi sur l'**ancien cœur** compilé avec `cc -a`. Il est alors
 |---|---|
 | 0-1 | celles du moniteur au départ ; rendues telles quelles en quittant |
 | 2-31 | `cc` (2-7) et `as` (8 et suivantes), plus tard lancés depuis Irchystem |
-| 32-63 | le noyau (copies des titres, listes, tampon de fichiers si besoin) |
+| 32-63 | le noyau : `outil()` 32-40, arguments et dossiers 41, sorties 42, entrées 43, police 44, clusters libres 45, files d'événements 46 ([rapport 29](29_files_en_sdram.md)) ; 47-63 libres |
 | 64 + 16 k … 79 + 16 k | le programme de la place *k* (k = 0 à 15) : **code = 64 + 16 k**, **données = 65 + 16 k**, 14 banques en plus à sa demande (`banque()`) |
 | 320-503 | libres |
 | 504-507 | image 4 bits de la carte CPU (rapport 12), réservées |

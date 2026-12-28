@@ -375,6 +375,7 @@ int nouvelle(int place, char *titre, int l, int h) {
     copie_titre(w, titre);
     w->images = 0;
     w->nev = 0;
+    w->plein = 0;                  /* (la fenêtre d'avant a pu se fermer file pleine) */
     w->ev = &FILES[NEVT * f].e;
     w->bur = baff;                 /* elle naît sur le bureau affiché (rapport 06 §1 bis) */
     if (casx + w->W > ECRAN_L || casy + w->H > ECRAN_H) casx = casy = 40;

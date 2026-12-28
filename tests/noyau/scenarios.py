@@ -128,7 +128,7 @@ def png565(chemin, img):
 
 
 # ---- l'émulateur ----
-TAILLE_FEN = 313                   # mots d'une struct fen (os/fenetres.c)
+TAILLE_FEN = 59                   # mots d'une struct fen (os/fenetres.c)
 
 
 class Essai:
