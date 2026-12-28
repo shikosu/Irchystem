@@ -79,16 +79,23 @@ Un lot est fini quand ses bancs et la régression sont à 0 échec sur v2lv, ave
 - **Un seul agent à la fois dans `os/`.** Deux applications peuvent avancer ensemble, chacune dans son dossier.
 - Les bancs partagent des dossiers `gen/` : chaque agent travaille dans sa propre copie du dépôt.
 
-## 5. État des vérifications le 28/12
+## 5. La référence, avant toute modification (28/12)
 
-| Vérification, sur Linux | Résultat |
+Commit `d39c10a`, sur Linux, avec la branche `irchystem` d'IM-1 (`420b93b`), **carte émulée 10**.
+
+| Vérification | Résultat |
 |---|---|
-| `outils/faire.sh vite`, puis le noyau et tous les programmes | compilés |
 | `outils/test_cc.py` | 361/361 |
+| `outils/test_as.py` | 644/644 |
 | `outils/test_div.py`, `outils/test_isa12.py` | 0 faux ; 300 essais justes |
 | `tests/3d/test_mac.py` | 0 échec |
-| `outils/test_as.py` | **ne tourne pas** : l'`im1asm.py` publié ne connaît pas `LWX` (ISA v1.2) |
-| image de la carte SD | **pas faite** : `FILM.IMX` absent du dépôt IM-1 publié |
-| `tests/noyau/mac_essai.py`, `tests/os` ; les autres bancs qui importent `im1rapide` | **ne tournent pas** : `im1rapide.py` absent |
+| `outils/bancs_par.py`, 93 scénarios : noyau | 424/424 |
+| … applications | 210/210 |
+| … 3D et Lune | 327/327 |
+| … Terminal, S80 et S81 | 390/390 |
 
-Les trois dernières lignes demandent la branche `irchystem` d'IM-1. Tant qu'elle manque, rien de ce qui touche à l'OS ne peut être déclaré « fait ».
+**Pas encore vérifié ici :**
+- les cartes **v2 et v2 avec `LINE_V`**, celle qu'Irchystem vise : leurs outils d'émulation ne sont pas sur GitHub (`build/v2_lignev/im1k_v2`). Ils sont en cours de reconstruction à partir des branches `irchystem` et `carte-graphique` d'IM-1, avec les totaux des rapports 00 et 05 comme contrôle ;
+- `tests/noyau/mac_essai.py`, qui veut le dossier `IM-1-gfx`.
+
+**Un lot n'est déclaré « fait » que vérifié sur v2lv.**
