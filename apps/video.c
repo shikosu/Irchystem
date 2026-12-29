@@ -1,4 +1,4 @@
-/* video.c : VIDEO.IRX, un film IMV2 ou IMV1 dans une fenêtre, avec le son (rapport 26 §4). « video NOM.IMV & », ou un clic dans « Médias ».
+/* video.c : VIDEO.IRX, un film IMV3, IMV2 ou IMV1 dans une fenêtre, avec le son (rapports 26 §4 et 39). « video NOM.IMV & », ou un clic dans « Médias ».
 
    À chaque image de l'écran :
      microSD --remplit()--> l'anneau (les 14 banques de la place, 448 secteurs)
@@ -13,7 +13,12 @@
 
    IMV1 (outils/mkimv.py, rapport 26 §4.6) : des jetons (saute, copie, remplit) sur des mots de 4 pixels à palette, ou de 16 pixels à deux
    couleurs. L'image de travail a 256 pixels par ligne : les mots s'y écrivent à la suite, et « saute » y laisse les pixels en place. En
-   couleur par case, un mot ne suffit pas à connaître ses pixels : l'image et ses couleurs restent dans la dernière banque de l'anneau. */
+   couleur par case, un mot ne suffit pas à connaître ses pixels : l'image et ses couleurs restent dans la dernière banque de l'anneau.
+
+   IMV3 (outils/mkimv3.py, rapport 39 §7) : 640 x 360, dessiné tout droit dans la surface de la fenêtre (le noyau ne la compose que quand on
+   rend la main). Dans les images cachées (cacher(f, 2)) : une copie de l'image d'avant, source des copies et du décalage, puis l'atelier.
+   Le processeur y écrit les blocs dessinés (64 mots de suite par bloc, puis un BLIT de 8 de large) et, en demi-définition, des bandes de
+   8 macroblocs qui servent de texture (64 x 8), agrandies 2 fois par des triangles. */
 #include "irx.h"
 #include "im1.h"
 
@@ -63,6 +68,18 @@ int np;                            /* suites de jetons par image */
 unsigned *J;                       /* la table jtab, dans la banque du code : elle reste visible quand l'anneau est en 0xA000 */
 enum { JN = 16, JPAS, JRESTE, JDST, JSH, JMOI, JANNEAU, JETAT, JR6, JFIN, JSAUT, JPAGE = 28 };
 enum { ATTR = 0xAC00 };            /* dans la banque d'état : l'image, 384 mots de couleurs, puis 384 marques « à redessiner » */
+
+/* ---- IMV3 ---- */
+int v3;
+int coupe;                         /* 1 : l'éclaireur a trouvé un enregistrement faux ; on montre tout ce qui le précède, puis (erreur) */
+enum { NSLOT = 256, NBANDE = 32, PREF = 57, FILE3 = 64 };       /* pages de la copie ; mots réservés d'un coup dans la file */
+unsigned prf, atl;                 /* pages de la copie de l'image d'avant, et de l'atelier (4 pages de blocs, puis 4 de bandes) */
+unsigned *V;                       /* vsec */
+int bande, mb0, nmb, res;          /* prochaines places de l'atelier ; la bande en cours (1er macrobloc, nombre) ; mots réservés */
+int sans_plein;                    /* images pendant lesquelles le titre dit que F ne fait rien */
+unsigned reste;                    /* mots de l'image pas encore lus */
+unsigned quadr[38];                /* les deux triangles d'une bande */
+struct pos p3;
 
 /* ---- la carte graphique ---- */
 unsigned sh, sl, pb;               /* la zone utile ; première page des images de travail */
@@ -544,6 +561,245 @@ asm(".func _passe\n"
 "        LW   R5,27(R4)\n"
 "        B    cas1\n");
 
+/* ---- les décodeurs d'IMV3 : src dans la fenêtre 0xA000 (banque bk), dst dans l'atelier (0xE000). Lignes à 8 mots (blocs) ou à 64
+   (bandes de texture). niveaux : c0, c1, puis 8 lignes de 2 bits par pixel ; vpal : les 4 couleurs, et la moyenne de c0 et c1. ---- */
+void brut64(unsigned *src, unsigned *d, int bk);
+void quart64(unsigned *src, unsigned *d, int bk);
+void deux64(unsigned *src, unsigned *d, int bk);            /* c0, c1, 4 masques de deux lignes */
+unsigned *vs(void);                /* vsec : [0] entrées restantes, [1] la place suivante de l'atelier, [2] sa 1re page, [6] 0 niveaux, 1 quarts, 2 brut */
+int secc(unsigned *src, int n, int bk);                    /* n copies de suite ; rend 1 si l'une est fausse */
+int secu(unsigned *src, int n, int bk);                    /* n unis */
+int secb(unsigned *src, int n, int bk);                    /* n blocs dessinés dans l'atelier puis copiés à leur place */
+asm(".func _brut64\n"
+"        ADDI R6,R6,-3\n"
+"        SW   R4,0(R6)\n"
+"        SW   R5,1(R6)\n"
+"        SW   R7,2(R6)\n"
+"        LI   R7,0xF060\n"
+"        SW   R3,0(R7)\n"
+"        MOV  R4,R1\n"
+"        ADDI R4,R4,31\n"
+"        ADDI R4,R4,31\n"
+"        ADDI R4,R4,2\n"
+"bb64:\n"
+"        LW   R5,0(R1)\n"
+"        LW   R7,1(R1)\n"
+"        SW   R5,0(R2)\n"
+"        SW   R7,1(R2)\n"
+"        LW   R5,2(R1)\n"
+"        LW   R7,3(R1)\n"
+"        SW   R5,2(R2)\n"
+"        SW   R7,3(R2)\n"
+"        LW   R5,4(R1)\n"
+"        LW   R7,5(R1)\n"
+"        SW   R5,4(R2)\n"
+"        SW   R7,5(R2)\n"
+"        LW   R5,6(R1)\n"
+"        LW   R7,7(R1)\n"
+"        SW   R5,6(R2)\n"
+"        SW   R7,7(R2)\n"
+"        ADDI R1,R1,8\n"
+"        LI   R7,64\n"
+"        ADD  R2,R2,R7\n"
+"        CMP  R1,R4\n"
+"        BLTU bb64\n"
+"        J    rends\n");
+asm(".func _quart64\n        ADDI R6,R6,-3\n        SW   R4,0(R6)\n        SW   R5,1(R6)\n        SW   R7,2(R6)\n"
+"        LI   R7,0xF060\n        SW   R3,0(R7)\n        LW   R4,0(R1)\n        LW   R5,1(R1)\n        XOR  R5,R5,R4\n"
+"        LW   R3,2(R1)\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,0(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,1(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,2(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,3(R2)\n"
+"        SLLI R3,R3,1\n        LI   R7,64\n        ADD  R2,R2,R7\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,0(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,1(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,2(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,3(R2)\n        SLLI R3,R3,1\n        LI   R7,64\n        ADD  R2,R2,R7\n"
+"        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,0(R2)\n        SLLI R3,R3,1\n"
+"        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,1(R2)\n        SLLI R3,R3,1\n"
+"        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,2(R2)\n        SLLI R3,R3,1\n"
+"        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,3(R2)\n        SLLI R3,R3,1\n"
+"        LI   R7,64\n        ADD  R2,R2,R7\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n"
+"        SW   R7,0(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n"
+"        SW   R7,1(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n"
+"        SW   R7,2(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n"
+"        SW   R7,3(R2)\n        SLLI R3,R3,1\n        J    rends\n");
+asm(".func _deux64\n        ADDI R6,R6,-3\n        SW   R4,0(R6)\n        SW   R5,1(R6)\n        SW   R7,2(R6)\n"
+"        LI   R7,0xF060\n        SW   R3,0(R7)\n        LW   R4,0(R1)\n        LW   R5,1(R1)\n        XOR  R5,R5,R4\n"
+"        LW   R3,2(R1)\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,0(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,1(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,2(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,3(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,4(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,5(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,6(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,7(R2)\n"
+"        SLLI R3,R3,1\n        LI   R7,64\n        ADD  R2,R2,R7\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,0(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,1(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,2(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,3(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,4(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,5(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,6(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,7(R2)\n        SLLI R3,R3,1\n        LI   R7,64\n        ADD  R2,R2,R7\n"
+"        LW   R3,3(R1)\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,0(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,1(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,2(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,3(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,4(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,5(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,6(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,7(R2)\n"
+"        SLLI R3,R3,1\n        LI   R7,64\n        ADD  R2,R2,R7\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,0(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,1(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,2(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,3(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,4(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,5(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,6(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,7(R2)\n        SLLI R3,R3,1\n        LI   R7,64\n        ADD  R2,R2,R7\n"
+"        LW   R3,4(R1)\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,0(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,1(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,2(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,3(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,4(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,5(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,6(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,7(R2)\n"
+"        SLLI R3,R3,1\n        LI   R7,64\n        ADD  R2,R2,R7\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,0(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,1(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,2(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,3(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,4(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,5(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,6(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,7(R2)\n        SLLI R3,R3,1\n        LI   R7,64\n        ADD  R2,R2,R7\n"
+"        LW   R3,5(R1)\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,0(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,1(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,2(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,3(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,4(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,5(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,6(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,7(R2)\n"
+"        SLLI R3,R3,1\n        LI   R7,64\n        ADD  R2,R2,R7\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,0(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,1(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,2(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,3(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,4(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,5(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,6(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n"
+"        XOR  R7,R7,R4\n        SW   R7,7(R2)\n        SLLI R3,R3,1\n        LI   R7,64\n        ADD  R2,R2,R7\n"
+"        J    rends\n");
+asm(".func vsec\n"
+"        .space 8\n"
+".func _secc\n"
+"        ADDI R6,R6,-3\n        SW   R4,0(R6)\n        SW   R5,1(R6)\n        SW   R7,2(R6)\n        LI   R7,0xF060\n"
+"        SW   R3,0(R7)\n        LI   R4,vsec\n        SW   R2,0(R4)\n"
+"seccb:\n"
+"        LW   R3,0(R1)\n        SLLI R4,R3,4\n        SRLI R4,R4,4\n        SRLI R3,R3,12\n        INC  R3\n"
+"        LI   R7,3600\n        CMP  R4,R7\n        BGEU sfaux\n        LI   R5,26215\n        MULHU R5,R4,R5\n"
+"        SRLI R5,R5,5\n        LI   R7,80\n        MUL  R7,R5,R7\n        SUB  R4,R4,R7\n        ADD  R7,R4,R3\n"
+"        LI   R2,81\n        CMP  R7,R2\n        BGEU sfaux\n        SLLI R4,R4,3\n        SLLI R5,R5,3\n"
+"        SLLI R3,R3,3\n        LI   R7,vsec\n        SW   R4,3(R7)\n        SW   R5,4(R7)\n        SW   R3,5(R7)\n"
+"        LW   R7,1(R1)\n        SLLI R2,R7,8\n        SRAI R2,R2,8\n        ADD  R2,R2,R4\n        SRAI R7,R7,8\n"
+"        ADD  R7,R7,R5\n        LI   R4,353\n        CMP  R7,R4\n        BGEU sfaux\n        LI   R4,641\n"
+"        SUB  R4,R4,R3\n        CMP  R2,R4\n        BGEU sfaux\n        LI   R4,0xF0A3\n        LI   R5,0x0500\n"
+"        SW   R5,0(R4)\n        SW   R2,0(R4)\n        SW   R7,0(R4)\n        SW   R3,0(R4)\n        LI   R5,8\n"
+"        SW   R5,0(R4)\n        LI   R7,vsec\n        LW   R5,3(R7)\n        SW   R5,0(R4)\n        LW   R5,4(R7)\n"
+"        SW   R5,0(R4)\n        ADDI R1,R1,2\n        LI   R4,vsec\n        LW   R2,0(R4)\n        DEC  R2\n"
+"        SW   R2,0(R4)\n        TST  R2\n        BNE  seccb\n        LI   R1,0\n        J    rends\n"
+"sfaux:\n"
+"        LI   R1,1\n        J    rends\n");
+asm(".func _secu\n"
+"        ADDI R6,R6,-3\n        SW   R4,0(R6)\n        SW   R5,1(R6)\n        SW   R7,2(R6)\n        LI   R7,0xF060\n"
+"        SW   R3,0(R7)\n        LI   R4,vsec\n        SW   R2,0(R4)\n"
+"secub:\n"
+"        LW   R3,0(R1)\n        SLLI R4,R3,4\n        SRLI R4,R4,4\n        SRLI R3,R3,12\n        INC  R3\n"
+"        LI   R7,3600\n        CMP  R4,R7\n        BGEU sfaux\n        LI   R5,26215\n        MULHU R5,R4,R5\n"
+"        SRLI R5,R5,5\n        LI   R7,80\n        MUL  R7,R5,R7\n        SUB  R4,R4,R7\n        ADD  R7,R4,R3\n"
+"        LI   R2,81\n        CMP  R7,R2\n        BGEU sfaux\n        SLLI R4,R4,3\n        SLLI R5,R5,3\n"
+"        SLLI R3,R3,3\n        LI   R7,0xF0A3\n        LI   R2,0x0300\n        SW   R2,0(R7)\n        SW   R4,0(R7)\n"
+"        SW   R5,0(R7)\n        SW   R3,0(R7)\n        LI   R2,8\n        SW   R2,0(R7)\n        LW   R2,1(R1)\n"
+"        SW   R2,0(R7)\n        ADDI R1,R1,2\n        LI   R4,vsec\n        LW   R2,0(R4)\n        DEC  R2\n"
+"        SW   R2,0(R4)\n        TST  R2\n        BNE  secub\n        LI   R1,0\n        J    rends\n");
+asm(".func vpal\n"
+"        .space 5\n"
+".func _secb\n"
+"        ADDI R6,R6,-3\n        SW   R4,0(R6)\n        SW   R5,1(R6)\n        SW   R7,2(R6)\n        LI   R7,0xF060\n"
+"        SW   R3,0(R7)\n        LI   R4,vsec\n        SW   R2,0(R4)\n"
+"bloc:\n"
+"        LW   R4,0(R1)\n        LI   R7,3600\n        CMP  R4,R7\n        BGEU sfaux\n        LI   R5,26215\n"
+"        MULHU R5,R4,R5\n        SRLI R5,R5,5\n        LI   R7,80\n        MUL  R7,R5,R7\n        SUB  R4,R4,R7\n"
+"        SLLI R4,R4,3\n        SLLI R5,R5,3\n        LI   R2,vsec\n        SW   R4,3(R2)\n        SW   R5,4(R2)\n"
+"        LW   R7,1(R2)\n        SRLI R3,R7,6\n        LW   R4,2(R2)\n        ADD  R3,R3,R4\n        LI   R4,0xF0A8\n"
+"        SW   R3,0(R4)\n        SLLI R7,R7,10\n        SRLI R7,R7,4\n        LI   R4,0xE000\n        ADD  R7,R7,R4\n"
+"        INC  R1\n        LW   R4,6(R2)\n        MOV  R2,R7\n        TST  R4\n        BEQ  niv\n"
+"        DEC  R4\n        TST  R4\n        BEQ  qua\n        MOV  R4,R1\n        ADDI R4,R4,31\n"
+"        ADDI R4,R4,31\n        ADDI R4,R4,2\n"
+"bru:\n"
+"        LW   R5,0(R1)\n        LW   R7,1(R1)\n        SW   R5,0(R2)\n        SW   R7,1(R2)\n        LW   R5,2(R1)\n"
+"        LW   R7,3(R1)\n        SW   R5,2(R2)\n        SW   R7,3(R2)\n        LW   R5,4(R1)\n        LW   R7,5(R1)\n"
+"        SW   R5,4(R2)\n        SW   R7,5(R2)\n        LW   R5,6(R1)\n        LW   R7,7(R1)\n        SW   R5,6(R2)\n"
+"        SW   R7,7(R2)\n        ADDI R1,R1,8\n        ADDI R2,R2,8\n        CMP  R1,R4\n        BLTU bru\n"
+"        B    blit\n"
+"qua:\n"
+"        LI   R4,vsec\n        LI   R5,4\n        SW   R5,7(R4)\n"
+"qu1:\n"
+"        LW   R4,0(R1)\n        LW   R5,1(R1)\n        XOR  R5,R5,R4\n        LW   R3,2(R1)\n        SRAI R7,R3,15\n"
+"        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,0(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n"
+"        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,1(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n"
+"        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,2(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n"
+"        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,3(R2)\n        SLLI R3,R3,1\n        ADDI R2,R2,8\n"
+"        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,0(R2)\n        SLLI R3,R3,1\n"
+"        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,1(R2)\n        SLLI R3,R3,1\n"
+"        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,2(R2)\n        SLLI R3,R3,1\n"
+"        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,3(R2)\n        SLLI R3,R3,1\n"
+"        ADDI R2,R2,8\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,0(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,1(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,2(R2)\n"
+"        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n        SW   R7,3(R2)\n"
+"        SLLI R3,R3,1\n        ADDI R2,R2,8\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n"
+"        SW   R7,0(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n"
+"        SW   R7,1(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n"
+"        SW   R7,2(R2)\n        SLLI R3,R3,1\n        SRAI R7,R3,15\n        AND  R7,R7,R5\n        XOR  R7,R7,R4\n"
+"        SW   R7,3(R2)\n        SLLI R3,R3,1\n        ADDI R1,R1,3\n        ADDI R2,R2,-20\n        LI   R4,vsec\n"
+"        LW   R5,7(R4)\n        DEC  R5\n        SW   R5,7(R4)\n        TST  R5\n        BEQ  blit\n"
+"        SLLI R5,R5,15\n        TST  R5\n        BNE  qu1\n        ADDI R2,R2,24\n        B    qu1\n"
+"niv:\n"
+"        LI   R4,vpal\n        LW   R7,0(R1)\n        SW   R7,0(R4)\n        LW   R7,1(R1)\n        SW   R7,3(R4)\n"
+"        LW   R7,0(R4)\n        LW   R3,3(R4)\n        XOR  R5,R7,R3\n        AND  R7,R7,R3\n        LI   R3,0xF7DE\n"
+"        AND  R5,R5,R3\n        SRLI R5,R5,1\n        ADD  R7,R7,R5\n        SW   R7,4(R4)\n        LW   R7,0(R4)\n"
+"        LW   R3,4(R4)\n        XOR  R5,R7,R3\n        AND  R7,R7,R3\n        LI   R3,0xF7DE\n        AND  R5,R5,R3\n"
+"        SRLI R5,R5,1\n        ADD  R7,R7,R5\n        SW   R7,1(R4)\n        LW   R7,4(R4)\n        LW   R3,3(R4)\n"
+"        XOR  R5,R7,R3\n        AND  R7,R7,R3\n        LI   R3,0xF7DE\n        AND  R5,R5,R3\n        SRLI R5,R5,1\n"
+"        ADD  R7,R7,R5\n        SW   R7,2(R4)\n        ADDI R1,R1,2\n        MOV  R5,R1\n        ADDI R5,R5,8\n"
+"ni1:\n"
+"        LW   R3,0(R1)\n        INC  R1\n        SRLI R7,R3,14\n        ADD  R7,R7,R4\n        LW   R7,0(R7)\n"
+"        SW   R7,0(R2)\n        SLLI R3,R3,2\n        SRLI R7,R3,14\n        ADD  R7,R7,R4\n        LW   R7,0(R7)\n"
+"        SW   R7,1(R2)\n        SLLI R3,R3,2\n        SRLI R7,R3,14\n        ADD  R7,R7,R4\n        LW   R7,0(R7)\n"
+"        SW   R7,2(R2)\n        SLLI R3,R3,2\n        SRLI R7,R3,14\n        ADD  R7,R7,R4\n        LW   R7,0(R7)\n"
+"        SW   R7,3(R2)\n        SLLI R3,R3,2\n        SRLI R7,R3,14\n        ADD  R7,R7,R4\n        LW   R7,0(R7)\n"
+"        SW   R7,4(R2)\n        SLLI R3,R3,2\n        SRLI R7,R3,14\n        ADD  R7,R7,R4\n        LW   R7,0(R7)\n"
+"        SW   R7,5(R2)\n        SLLI R3,R3,2\n        SRLI R7,R3,14\n        ADD  R7,R7,R4\n        LW   R7,0(R7)\n"
+"        SW   R7,6(R2)\n        SLLI R3,R3,2\n        SRLI R7,R3,14\n        ADD  R7,R7,R4\n        LW   R7,0(R7)\n"
+"        SW   R7,7(R2)\n        SLLI R3,R3,2\n        ADDI R2,R2,8\n        CMP  R1,R5\n        BLTU ni1\n"
+"blit:\n"
+"        LI   R4,0xF0A3\n        LI   R5,0x0500\n        SW   R5,0(R4)\n        SW   R0,0(R4)\n        LI   R5,vsec\n"
+"        LW   R7,1(R5)\n        SLLI R3,R7,3\n        SW   R3,0(R4)\n        LI   R3,8\n        SW   R3,0(R4)\n"
+"        SW   R3,0(R4)\n        LW   R3,3(R5)\n        SW   R3,0(R4)\n        LW   R3,4(R5)\n        SW   R3,0(R4)\n"
+"        INC  R7\n        SLLI R7,R7,8\n        SRLI R7,R7,8\n        SW   R7,1(R5)\n        LW   R2,0(R5)\n"
+"        DEC  R2\n        SW   R2,0(R5)\n        TST  R2\n        BEQ  bfin\n        J    bloc\n"
+"bfin:\n"
+"        LI   R1,0\n        J    rends\n");
+asm(".func _vs\n"
+"        LI   R1,vsec\n"
+"        RET\n");
+
 char *cat(char *d, char *s) { while (*s) *d++ = *s++; *d = 0; return d; }
 
 /* a * b / c, sans déborder ; b et c petits */
@@ -725,7 +981,7 @@ void eclaire1(void) {              /* IMV1 : passer des jetons, jusqu'au bout de
 
 void eclaire(void) {
     unsigned n, k;
-    while (ek < nimg && ek - dk < NQ - 1 && !mauvais) {
+    while (ek < nimg && ek - dk < NQ - 1 && !mauvais && !coupe) {
         if (eph == 1) {
             if (en) {
                 n = 1024 - (AUD_STAT & 0x7FF);
@@ -756,7 +1012,7 @@ void eclaire(void) {
         if (v1 && eph) { eclaire1(); continue; }
         n = mot(&ep);
         if (eph == 0) {
-            if (n > (v1 ? 16384 : 1024) || n && !avec_son) { mauvais = 1; return; }
+            if (n > (v1 ? 16384 : 1024) || n && !avec_son) { if (v3) coupe = 1; else mauvais = 1; return; }
             if (avec_son) du[ek & NQ - 1] = v1 && ek ? pousse - 7875 / fps : pousse;     /* IMV1 : le son a une image d'avance */
             else {
                 du[ek & NQ - 1] = tms;
@@ -766,6 +1022,12 @@ void eclaire(void) {
             }
             en = n;
             eph = 1;
+            continue;
+        }
+        if (v3) {                  /* IMV3 : la longueur de l'image, qu'on passe d'un coup */
+            if (n < 11 || n > 5500) { coupe = 1; return; }
+            avance(&ep, n);
+            eph = 7;
             continue;
         }
         if (n > 920) { mauvais = 1; return; }
@@ -944,11 +1206,243 @@ void decode1(int voir) {
     dk++;
 }
 
+/* ---- IMV3 : une image dessinée dans la surface de la fenêtre ---- */
+void file3(int n) {                /* n mots de plus dans la file de la carte : on en réserve beaucoup à la fois */
+    if ((res -= n) >= 0) return;
+    res = n > FILE3 ? n : FILE3;
+    place(res);
+    res -= n;
+}
+
+void cible3(int code, int copie) { /* SET_TARGET ou SET_SOURCE : la copie (1) ou la surface de la fenêtre (0), 640 x 360 */
+    file3(5);
+    GFX_CMD = code; GFX_CMD = copie ? prf >> 4 : sh; GFX_CMD = copie ? prf << 12 : sl; GFX_CMD = L; GFX_CMD = H;
+}
+
+void blit3(int sx, int sy, int l, int h, int x, int y) {
+    file3(7);
+    GFX_CMD = 0x0500; GFX_CMD = sx; GFX_CMD = sy; GFX_CMD = l; GFX_CMD = h; GFX_CMD = x; GFX_CMD = y;
+}
+
+void etat3(int e) { file3(2); GFX_CMD = 0x0900; GFX_CMD = e; }
+
+int entete3(int taille) {          /* le nombre d'entrées d'une section, qui doit tenir dans l'image */
+    unsigned n;
+    if (mauvais || !reste) { mauvais = 1; return 0; }
+    n = mot(&p3);
+    reste--;
+    if (n > 3600 || mulhu(n, taille) || n * taille > reste) { mauvais = 1; return 0; }
+    reste -= n * taille;
+    return n;
+}
+
+int bx, by;                        /* la place du bloc lu */
+int place8(unsigned a) {           /* le bloc a (0 à 3 599) -> bx, by en pixels */
+    int y;
+    if (a >= 3600) { mauvais = 1; return 0; }
+    y = mulhu(a, 26215) >> 5;      /* a / 80 */
+    bx = a - y * 80 << 3;
+    by = y << 3;
+    return 1;
+}
+
+/* Jusqu'à 32 entrées de la section qui se suivent dans la même banque de l'anneau (celle à cheval sur deux passe par bout) : bsrc, bbk ;
+   p3 avance. Rend leur nombre, la place dans la file de la carte étant prête (mots par entrée). */
+int paquet(int n, int taille, int mots) {
+    int k;
+    k = (8192u - ((p3.r & 31) << 8) - p3.o) / taille;
+    if (!k) { bloc(&p3, taille); k = 1; }
+    else {
+        if (k > n) k = n;
+        if (k > 32) k = 32;
+        bsrc = ici(&p3);
+        bbk = bq[p3.r >> 5];
+        avance(&p3, k * taille);
+    }
+    file3(k * mots);
+    return k;
+}
+
+void vers_copie(void) {            /* sections 1 et 2 : des suites */
+    int n, k;
+    for (n = entete3(2); n && !mauvais; n -= k) {
+        k = paquet(n, 2, 7);
+        if (secc(bsrc, k, bbk)) mauvais = 1;
+    }
+    for (n = entete3(2); n && !mauvais; n -= k) {
+        k = paquet(n, 2, 6);
+        if (secu(bsrc, k, bbk)) mauvais = 1;
+    }
+}
+
+unsigned coin[5];                  /* place, puis les 4 couleurs des coins */
+void degrade(int x, int y, int c) {       /* un carré de c pixels : deux triangles Gouraud, (hg, hd, bg) et (hd, bd, bg) */
+    int x1, y1;
+    unsigned hg, hd, bg, bd;
+    x <<= 4; y <<= 4;
+    x1 = x + (c << 4); y1 = y + (c << 4);
+    hg = coin[1]; hd = coin[2]; bg = coin[3]; bd = coin[4];
+    file3(26);
+    GFX_CMD = 0x1000;
+    GFX_CMD = x; GFX_CMD = y; GFX_CMD = 0; GFX_CMD = hg;
+    GFX_CMD = x1; GFX_CMD = y; GFX_CMD = 0; GFX_CMD = hd;
+    GFX_CMD = x; GFX_CMD = y1; GFX_CMD = 0; GFX_CMD = bg;
+    GFX_CMD = 0x1000;
+    GFX_CMD = x1; GFX_CMD = y; GFX_CMD = 0; GFX_CMD = hd;
+    GFX_CMD = x1; GFX_CMD = y1; GFX_CMD = 0; GFX_CMD = bd;
+    GFX_CMD = x; GFX_CMD = y1; GFX_CMD = 0; GFX_CMD = bg;
+}
+
+void degrades(int c) {             /* sections 3 (c = 8) et 4 (c = 16) */
+    int n, k;
+    unsigned a;
+    for (n = entete3(5); n && !mauvais; n--) {
+        bloc(&p3, 5);
+        for (k = 0; k < 4; k += 2) {
+            lit2(bsrc + k, tmp, bbk);
+            coin[k] = tmp[0]; coin[k + 1] = tmp[1];
+        }
+        lit2(bsrc + 3, tmp, bbk);
+        coin[4] = tmp[1];
+        a = coin[0];
+        if (c == 8) {
+            if (!place8(a)) return;
+        } else {
+            if (a >= 920) { mauvais = 1; return; }
+            by = mulhu(a, 1639);           /* a / 40 */
+            bx = a - by * 40 << 4;
+            by <<= 4;
+        }
+        degrade(bx, by, c);
+    }
+}
+
+void blocs8(int quoi) {            /* sections 5 à 7 : niveaux (11 mots), quarts (13), brut (65) ; chaque bloc passe par l'atelier */
+    int n, k, taille;
+    taille = quoi == 5 ? 11 : quoi == 6 ? 13 : 65;
+    V[6] = quoi - 5;
+    for (n = entete3(taille); n && !mauvais; n -= k) {
+        k = paquet(n, taille, 7);
+        if (secb(bsrc, k, bbk)) mauvais = 1;
+    }
+}
+
+void agrandit3(void) {             /* la bande en cours devient une texture de 64 x 8, agrandie sur ses nmb macroblocs */
+    unsigned a, page, x0, y0, x1, y1, u, *q;
+    int k, i;
+    if (!nmb) return;
+    a = (bande & 7) << 9;
+    page = atl + 4 + (bande >> 3);
+    file3(3);
+    GFX_CMD = 0x1503; GFX_CMD = page >> 4; GFX_CMD = page << 12 | a;
+    y0 = mulhu(mb0, 1639);
+    x0 = (mb0 - y0 * 40) << 8;          /* en 1/16 de pixel */
+    y0 <<= 8;
+    x1 = x0 + (nmb << 8);
+    y1 = y0 + 256;
+    u = nmb << 11;                      /* 8 texels par macrobloc, en 1/256 */
+    q = quadr;
+    q[1] = x0; q[2] = y0; q[5] = 0; q[6] = 0;              /* hg, hd, bg */
+    q[7] = x1; q[8] = y0; q[11] = u; q[12] = 0;
+    q[13] = x0; q[14] = y1; q[17] = 0; q[18] = 2048;
+    q[20] = x1; q[21] = y0; q[24] = u; q[25] = 0;          /* hd, bd, bg */
+    q[26] = x1; q[27] = y1; q[30] = u; q[31] = 2048;
+    q[32] = x0; q[33] = y1; q[36] = 0; q[37] = 2048;
+    file3(38);
+    envoie(quadr, 38);
+    bande = bande + 1 & NBANDE - 1;
+    nmb = 0;
+}
+
+void demis(int quoi) {             /* sections 8 à 10 : deux couleurs (7), quarts (13), brut (65), en demi-définition */
+    int n, taille;
+    unsigned a, *d, *s;
+    taille = quoi == 8 ? 7 : quoi == 9 ? 13 : 65;
+    for (n = entete3(taille); n && !mauvais; n--) {
+        bloc(&p3, taille);
+        lit2(bsrc, tmp, bbk);
+        a = tmp[0];
+        if (a >= 920) { mauvais = 1; return; }
+        if (nmb == 8 || a != mb0 + nmb || nmb && a == mulhu(a, 1639) * 40) agrandit3();     /* pas la suite de la bande */
+        if (!nmb) mb0 = a;
+        GWIN_BANK = atl + 4 + (bande >> 3);
+        d = GFX_FENETRE + ((bande & 7) << 9) + (nmb << 3);
+        s = bsrc + 1;
+        if (quoi == 8) deux64(s, d, bbk);
+        else if (quoi == 10) brut64(s, d, bbk);
+        else {
+            quart64(s, d, bbk);
+            quart64(s + 3, d + 4, bbk);
+            quart64(s + 6, d + 256, bbk);
+            quart64(s + 9, d + 260, bbk);
+        }
+        nmb++;
+    }
+}
+
+/* La copie de l'image juste finie : la source des copies et du décalage de la suivante, et de quoi la remettre si la suivante est fausse.
+   Faite à la fin, pour que la carte graphique y travaille pendant que le processeur rend la main. */
+void garde3(void) {
+    cible3(0x0102, 0);
+    cible3(0x0100, 1);
+    blit3(0, 0, L, H, 0, 0);
+}
+
+/* L'image dk, dessinée sur la précédente. */
+void decode3(int voir) {
+    int dx, dy, x0, y0, l, h;
+    unsigned v;
+    p3 = ip[dk & NQ - 1];
+    cible(f);
+    res = 0;
+    cible3(0x0102, 1);
+    cible3(0x0100, 0);
+    reste = mot(&p3);
+    if (reste < 11 || reste > 5500) mauvais = 1;
+    else {
+        v = mot(&p3);
+        reste--;
+        if (v) {                   /* le décalage de toute l'image : ce qui reste dedans */
+            dy = (int)v >> 8;
+            dx = (int)(v << 8) >> 8;
+            x0 = dx < 0 ? -dx : 0; y0 = dy < 0 ? -dy : 0;
+            l = L - (dx < 0 ? -dx : dx); h = H - (dy < 0 ? -dy : dy);
+            blit3(x0 + dx, y0 + dy, l, h, x0, y0);
+        }
+    }
+    if (!mauvais) vers_copie();
+    etat3(4);                      /* Gouraud seul : ni Z ni mélange */
+    if (!mauvais) degrades(8);
+    if (!mauvais) degrades(16);
+    file3(5);
+    GFX_CMD = 0x0102; GFX_CMD = atl >> 4; GFX_CMD = atl << 12; GFX_CMD = 8; GFX_CMD = NSLOT * 8;
+    if (!mauvais) blocs8(5);
+    if (!mauvais) blocs8(6);
+    if (!mauvais) blocs8(7);
+    etat3(0);                      /* la texture telle quelle (couleur blanche) */
+    nmb = 0;
+    if (!mauvais) demis(8);
+    if (!mauvais) demis(9);
+    if (!mauvais) demis(10);
+    if (!mauvais) agrandit3();
+    if (reste) mauvais = 1;
+    if (mauvais) {                 /* la dernière image juste revient */
+        cible3(0x0102, 1);
+        cible3(0x0100, 0);
+        blit3(0, 0, L, H, 0, 0);
+    }
+    etat3(3);                      /* l'état que le noyau laisse */
+    if (mauvais) { montrer(f); return; }
+    dk++;
+    garde3();
+    if (voir) montrer(f);
+}
+
 /* ---- lire, montrer, attendre ---- */
 void nomme(void) {                 /* le titre */
     char *p, *q;
     for (p = q = nom; *p; p++) if (*p == '/') q = p + 1;
-    cat(cat(tl, q), mode == ERREUR ? " (erreur)" : mode == FINI ? " (fini)" : pause ? " (pause)" : "");
+    cat(cat(tl, q), sans_plein ? " (pas de plein \xE9" "cran)" : mode == ERREUR ? " (erreur)" : mode == FINI ? " (fini)" : pause ? " (pause)" : "");
     titre(f, tl);
 }
 
@@ -963,7 +1457,7 @@ void debut(void) {                 /* au début du film ; les images de travail 
     int i;
     AUD_CTRL = 0x82;
     clh = cl0h; cll = cl0l;
-    ts = tr = fini_lu = cls = sd_faute = mauvais = 0;
+    ts = tr = fini_lu = cls = sd_faute = mauvais = coupe = 0;
     ep.s = ep.r = 0;
     ep.o = 256;                    /* l'en-tête */
     avance(&ep, 0);
@@ -972,7 +1466,13 @@ void debut(void) {                 /* au début du film ; les images de travail 
     mode = CHARGE;
     cible(f);
     if (v1) { J[JN] = J[JSAUT] = 0; if (fl & 2) efface_etat(J[JETAT]); }
-    for (i = 0; i < 2; i++) {
+    if (v3) {                      /* l'image d'avant la première est noire */
+        rect(f, 0, 0, L, H, NOIR);
+        cible(f);
+        V[1] = bande = nmb = 0;
+        res = 0;
+        garde3();
+    } else for (i = 0; i < 2; i++) {
         if (v1) surface(0x0100, pb + PAGES * i, 256, 192);
         else surface(0x0100, pb + PAGES * i, 512, 184);
         pl(3);
@@ -1059,9 +1559,10 @@ void tour(void) {                  /* une image de l'écran */
         if (!attend_im) AUD_CTRL = 3;              /* à chaque tour : PLAY.IMX ou FILM.IMX ont pu l'arrêter */
         horl += dt;
         depuis++;
+        if (v3) lit_un_peu(dt);                    /* lire d'abord : la carte graphique finit pendant ce temps la composition et l'échange */
         for (n = voir = 0; !voir && !mauvais && due(dk, depuis > 1); n++) {
             voir = !due(dk + 1, 0) || n > 1 && ms() - tms_avant > 30;          /* en retard : on rattrape, 30 ms par tour */
-            if (v1) decode1(voir); else decode(voir);
+            if (v3) decode3(voir); else if (v1) decode1(voir); else decode(voir);
         }
         if (n) depuis = 0;
         if (attend_im && (dk == nimg || dk != ek && !due(dk, 0))) { attend_im = 0; AUD_CTRL = 3; }
@@ -1069,9 +1570,9 @@ void tour(void) {                  /* une image de l'écran */
         else if (tard) tard--;
     }
     if (dk == nimg) { termine(FINI); return; }
-    lit_un_peu(dt);
+    if (!v3 || mode != JOUE) lit_un_peu(dt);
     eclaire();
-    if (sd_faute || mauvais || fini_lu && ek == dk && (eph != 1 || !dispo(&ep))) { termine(ERREUR); return; }
+    if (sd_faute || mauvais || coupe && ek == dk || fini_lu && ek == dk && (eph != 1 || !dispo(&ep))) { termine(ERREUR); return; }
     reste = ts - ip[dk & NQ - 1].s;
     if (mode == CHARGE) {
         ralentit(2);
@@ -1094,6 +1595,7 @@ void regle(void) {                 /* après un changement de pause ou de cachee
 
 void plein_ecran(void) {
     unsigned k;
+    if (v3) { sans_plein = 60; nomme(); return; }  /* FILM.IMX ne lit pas IMV3 : F ne fait rien, le titre le dit une seconde */
     if (mode <= JOUE) pause = 1;
     regle();
     k = pousse - (AUD_STAT & 0x7FF);
@@ -1164,9 +1666,10 @@ int prepare(void) {                /* le fichier, la priorité, la fenêtre et s
     i = ouvre();
     if (!i) return faute("fichier introuvable");
     v1 = sec[1] == 0x5631;
+    v3 = sec[1] == 0x5633;
     fl = sec[9];
-    if (i < 0 || sec[0] != 0x494D || !v1 && sec[1] != 0x5632 || sec[2] != 1 || sec[5] < 1 || sec[5] > 60 || !(sec[7] | sec[8])
-        || (v1 ? !regle1() : sec[3] != 320 || sec[4] != 180)) return faute("pas une vid\xE9o");
+    if (i < 0 || sec[0] != 0x494D || !v1 && !v3 && sec[1] != 0x5632 || sec[2] != 1 || sec[5] < 1 || sec[5] > 60 || !(sec[7] | sec[8])
+        || (v1 ? !regle1() : sec[3] != (v3 ? L : 320) || sec[4] != (v3 ? H : 180))) return faute("pas une vid\xE9o");
     if (v1 && enmoins) {           /* on lira aussi le dernier secteur, jusqu'à la fin du fichier */
         enmoins = 256 - enmoins;
         if (!++restl0) resth0++;
@@ -1178,7 +1681,7 @@ int prepare(void) {                /* le fichier, la priorité, la fenêtre et s
     prio = 0;
     f = fenetre(nom, L, H);
     if (f < 0) return faute("plus de place pour une fen\xEAtre");
-    if (!cacher(f, 1, adr)) {
+    if (!cacher(f, v3 ? 2 : 1, adr)) {
         fermer_fenetre(f);
         return faute("m\xE9moire de la carte graphique pleine : ferme une fen\xEAtre");
     }
@@ -1186,6 +1689,12 @@ int prepare(void) {                /* le fichier, la priorité, la fenêtre et s
     a = sl + 0x8400;               /* l'image cachée : 640 x 360 = 0x38400 mots plus loin */
     pb = (sh + 3 + (a < sl)) << 4 | a >> 12;
     if (a & 0xFFF) pb++;
+    if (v3) {                      /* la copie de l'image d'avant (57 pages), puis l'atelier (8 pages) */
+        prf = pb;
+        atl = pb + PREF;
+        V = vs();
+        V[2] = atl;
+    }
     for (i = 0; i < 14; i++) bq[i] = banque(i);
     moi = BANK0;
     if (v1) {
@@ -1194,6 +1703,9 @@ int prepare(void) {                /* le fichier, la priorité, la fenêtre et s
         if (fl & 2) nsec = NSEC - 32;
     }
     prepare_quads();
+    for (i = 0; i < 38; i++) quadr[i] = 0;
+    quadr[0] = quadr[19] = 0x1600;                 /* deux TRI_TEX */
+    for (i = 4; i < 19; i += 6) quadr[i] = quadr[i + 19] = 0xFFFF;
     rect(f, 0, 0, L, H, NOIR);
     montrer(f);
     images(f, 1);
@@ -1213,6 +1725,7 @@ int main(void) {
     while (evenement(f, &e) != FERMER) {
         if (e.type == IMAGE) {
             if (!(++n & 7) && (v = !visible()) != cachee) { cachee = v; regle(); }
+            if (sans_plein && !--sans_plein) nomme();
             if (!pause && !cachee) tour();
         } else if (e.type == TOUCHE) {
             if (e.touche == T_ECHAP) break;
