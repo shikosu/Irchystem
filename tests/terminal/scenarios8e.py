@@ -1044,7 +1044,7 @@ def S87g_aller_ligne(noyau):
 #  S87h : Ctrl+K, Ctrl+C, Ctrl+V (§5.2)
 # ======================================================================================================
 def S87h_presse_papiers(noyau):
-    """S87h : couper (Ctrl+K, plusieurs de suite, 32 au plus), copier (Ctrl+C), coller avant la ligne du curseur (Ctrl+V)."""
+    """S87h : couper (Ctrl+K, plusieurs de suite ; rapport 35 : plus de limite de 32 lignes), copier (Ctrl+C), coller avant la ligne du curseur (Ctrl+V)."""
     P = ['p%02d' % i for i in range(1, 21)]
     Q = ['q%02d' % i for i in range(1, 41)]
     e = EssaiE('S87h', noyau, fichiers=[('f', 'PP.TXT', octets_de(P)), ('f', 'QQ.TXT', octets_de(Q)), ('f', 'V.TXT', octets_de(P[:5]))])
@@ -1111,34 +1111,15 @@ def S87h_presse_papiers(noyau):
     e.cle('n')
     e.fermee(200)
     e.retour_terminal()
-    # 32 lignes au plus
+    # rapport 35 §4 : le presse-papiers du système n'a plus de limite de 32 lignes
     m = ouvre(e, 'QQ.TXT', octets_de(Q))
     for _ in range(33):
         e.cle('k', True, attente=3)
-    e.banc.images(30)
-    modeles = []
-    # les formes possibles : 33 coupées et les 32 premières gardées / les 32 dernières ; ou la 33e refusée
-    for forme in ('premieres', 'dernieres', 'refusee'):
-        mm = M.Ed('QQ.TXT', Q)
-        mm.modif = True
-        if forme == 'refusee':
-            mm.lignes = Q[32:]
-            mm.clip = Q[:32]
-        else:
-            mm.lignes = Q[33:]
-            mm.clip = Q[:32] if forme == 'premieres' else Q[1:33]
-        mm.l = mm.c = 0
-        modeles.append(mm)
-    m = modeles[0]
-    e.m = m
-    i = e.verif('Ctrl+K ×33 de suite : le texte perd 33 lignes (7 restent) ; le presse-papiers n\'en garde que 32 [ambigu : la 33e est perdue, ou refusée]', permis=[(0, 0)], variantes=modeles[1:])
-    if i >= 0:
-        e.note1('k33', 'Ctrl+K au-delà de 32 lignes : %s' % ['la 33e ligne coupée est perdue (le presse-papiers garde les 32 premières)', 'le presse-papiers garde les 32 dernières', 'la 33e ligne n\'est pas coupée'][i])
+        m.ctrl_k()
+    e.verif('Ctrl+K ×33 de suite : le texte perd 33 lignes (7 restent)', permis=[(0, 0)])
     e.op('ctrl_v')
-    mm = e.m
-    k = len(mm.clip)
-    e.verif('Ctrl+V : 32 lignes collées, ni plus ni moins (le texte a alors %d lignes)' % mm.n, permis=[(mm.l - k, 0), (mm.l - k, mm.c)])
-    e.ok('...32 lignes collées exactement', k == 32, 'presse-papiers du modèle : %d' % k)
+    e.verif('Ctrl+V : les 33 lignes collées (le texte a de nouveau 40 lignes)', permis=[(0, 0), (0, m.c)])
+    e.ok('...33 lignes collées', len(m.clip) == 33 and m.n == 40, 'presse-papiers du modèle : %d, texte : %d' % (len(m.clip), m.n))
     enregistre(e, 'Ctrl+S après les coupes et les collages', 'QQ.TXT')
     e.bloc_fsck('S87h')
     return e

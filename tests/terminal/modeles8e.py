@@ -26,7 +26,7 @@ X0, Y0 = 4, 2                          # le caractère (c, l) est en x = 4 + 8 c
 BANDE_Y, BANDE_H = 484, 16             # la ligne d'état : de y = 484 à 500
 NOIR, BLANC, GRIS = MO.NOIR, MO.BLANC, MO.GRIS
 PAS_H = 40                             # le décalage horizontal
-MAX_LIGNES, MAX_COLS, CLIP_MAX = 832, 255, 32          # §5.4, puis rapport 35 §1 (832 lignes)
+MAX_LIGNES, MAX_COLS, CLIP_MAX = 832, 255, 832         # rapport 35 §1 (832 lignes) et §4 (presse-papiers du système : plus de limite de 32 lignes)
 
 
 # ====================================================================================================== OCR

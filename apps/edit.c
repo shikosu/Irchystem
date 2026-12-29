@@ -7,7 +7,7 @@
 
    Où est le texte (rapport 35 §1) : dans les banques en plus du programme, banque(0) à banque(12) : une ligne par case de 128
    mots, 64 cases par banque, donc 832 lignes. Une case est la suite d'octets « longueur, caractères 1 à 255 », deux par mot,
-   le premier dans l'octet bas. La banque(13) est le presse-papiers (32 lignes). num[0 .. nl - 1] donne la case de chaque
+   le premier dans l'octet bas. La banque(13) est le journal des actions annulables. num[0 .. nl - 1] donne la case de chaque
    ligne, dans l'ordre, num[nl .. 831] les cases libres : insérer une ligne décale num[], aucune ligne n'est recopiée.
    La ligne en cours d'édition est dans lg[] (le cache de la ligne lgy), dépliée ; elle est réécrite à chaque changement.
 
@@ -15,11 +15,16 @@
 #include "irx.h"
 #include "banques.h"
 #include "arret.h"
+#include "plus.h"
 
 enum {
     LC = 80, HL = 30,              /* colonnes et lignes visibles */
     LARGE = 648, HAUT = 500, XT = 4, YT = 2, YETAT = 484, DEC = 40,
-    NLMAX = 832, LMAX = 255, NPP = 32, NMES = 76,
+    NLMAX = 832, LMAX = 255, NMES = 76, CASE = 0x3FF,
+    JN = 8192, JH = 8, FRAPPE_MAX = 40,           /* journal : sa taille, l'en-tête d'un enregistrement ; caractères par action tapée */
+    G_AUTRE = 0, G_FRAPPE, G_SUPPR, G_ARRIERE,     /* le genre d'une modification */
+    O_RIEN = 0, O_FRAPPE, O_EFFACE,                /* l'action encore ouverte : la modification suivante peut s'y ajouter */
+    S_MEM = 0, S_PRESSE, S_JOURNAL,                /* d'où vient le texte à insérer */
     M_NORM = 0, M_QUIT, M_CHERCHE, M_LIGNE, M_FIN,      /* ce que fait le clavier */
     K_F2 = 0x13B, K_F3 = 0x13C, K_F5 = 0x13E, K_F6 = 0x13F, K_F10 = 0x143     /* 0x100 + code HID */
 };
@@ -37,11 +42,28 @@ int y0, x0;                        /* la première ligne et la première colonne
 int libre_vue;                     /* 1 : la molette a bougé la vue, elle ne suit plus le curseur (jusqu'à une touche ou un clic) */
 int ancien;                        /* la rangée du curseur avant la touche */
 int tout;                          /* 1 : redessiner toute la zone de texte */
-int modif, mode, suite, npp, tmod;
+int modif, mode, suite, tmod;
 char nom[64];                      /* le fichier, en majuscules */
 char mes[100];                /* le message de la ligne d'état */
 char sais[44], chaine[44];         /* ce qu'on tape ; le dernier texte cherché */
 char sortie[800];                  /* ce qu'écrit un outil (cc, as) */
+/* le texte à insérer : sn caractères (10 = fin de ligne), lus par car_source() */
+int sk, sn, srev, cdeb;
+int *smem;
+unsigned sdeb;                     /* S_JOURNAL : l'adresse du premier mot */
+int tamp[128];                     /* un morceau du presse-papiers ou du journal */
+int ajout[264];                    /* le texte d'une touche : un caractère, Entrée et son retrait, 4 espaces */
+int queue[256];                    /* la fin de la ligne coupée par une modification */
+int fy, fx;                        /* où finit le texte mesuré par fin_source() */
+/* le journal (rapport 35 §2) : en anneau dans banque(13) ; jbas, jpos, jfin : la plus ancienne action, la fin de ce qui est fait, la
+   fin de ce qu'on peut refaire (compteurs sur 16 bits, adresse = compteur & 8191). Un enregistrement : genre (1 : premier de son
+   action, 2 : ancien texte à l'envers), numéro d'action, ligne, colonne, caractères d'avant, d'après, curseur d'avant (ligne,
+   colonne), l'ancien texte, le nouveau (deux caractères par mot), sa longueur totale. */
+unsigned jbas, jpos, jfin, jact, dr, ja;
+int dh[JH];                        /* l'en-tête du dernier enregistrement écrit (en dr) */
+int jw[64], jwk, jwn;              /* écriture d'un texte dans le journal */
+int serie, base_id, enr_id;        /* numéros d'action : le dernier donné, celui d'avant la plus ancienne, celui de l'état enregistré */
+int ouvert, nfr, chaine_act, perdu;
 
 /* ---- petites fonctions de texte ---- */
 char *cat(char *d, char *s) {
@@ -85,40 +107,299 @@ void ecris(int c, int *d) {
 }
 
 void charge(int y) {               /* lg = la ligne y */
-    if (lgy != y) { lis(num[y], lg); lgy = y; }
+    if (lgy != y) { lis(num[y] & CASE, lg); lgy = y; }
 }
-
-void range(void) { ecris(num[lgy], lg); modif = 1; }
 
 int longueur(int y) {
     int t[1], c;
     if (y == lgy) return lg[0];
-    c = num[y];
+    c = num[y] & CASE;
     lire_banque(bk[c >> 6], (c & 63) << 7, t, 1);
     return t[0] & 255;
 }
 
-int ajoute_ligne(int y) {          /* une ligne vide en y ; 0 s'il n'y a plus de place */
-    int i, c;
-    int z[2];
-    if (nl >= NLMAX) return 0;
-    c = num[nl];
-    for (i = nl; i > y; i--) num[i] = num[i - 1];
-    num[y] = c;
-    nl++;
-    lgy = -1;
-    z[0] = z[1] = 0;
-    ecris(c, z);
+void renverse(int i, int j) {      /* num[i .. j - 1] dans l'autre sens */
+    int t;
+    for (j--; i < j; i++, j--) { t = num[i]; num[i] = num[j]; num[j] = t; }
+}
+
+void tourne(int a, int m, int b) { /* num[m .. b - 1] passe devant num[a .. m - 1] : des lignes enlevées ou ajoutées d'un coup */
+    renverse(a, m);
+    renverse(m, b);
+    renverse(a, b);
+}
+
+/* ---- le texte à insérer ---- */
+void jlis(unsigned p, int *d, int n) {   /* n mots du journal à partir du compteur p */
+    int a, k;
+    a = p & (JN - 1);
+    k = JN - a;
+    if (n > k) { lire_banque(bk[13], 0, d + k, n - k); n = k; }
+    lire_banque(bk[13], a, d, n);
+}
+
+void jecr(unsigned p, int *d, int n) {
+    int a, k;
+    a = p & (JN - 1);
+    k = JN - a;
+    if (n > k) { ecrire_banque(bk[13], 0, d + k, n - k); n = k; }
+    ecrire_banque(bk[13], a, d, n);
+}
+
+void src_mem(int *p, int n) { sk = S_MEM; smem = p; sn = n; }
+void src_presse(int n) { sk = S_PRESSE; sn = n; cdeb = -1; }
+void src_journal(unsigned a, int n, int rev) { sk = S_JOURNAL; sdeb = a; sn = n; srev = rev; cdeb = -1; }
+
+int car_source(int i) {            /* le caractère i du texte à insérer */
+    int w;
+    if (sk == S_MEM) return smem[i];
+    if (sk == S_PRESSE) {
+        if (cdeb < 0 || i < cdeb || i >= cdeb + 128) { cdeb = i & ~127; presse(PRESSE_LIT, cdeb, tamp, 128); }
+        return tamp[i - cdeb] & 255;
+    }
+    if (srev) i = sn - 1 - i;
+    w = i >> 1;
+    if (cdeb < 0 || w < cdeb || w >= cdeb + 128) { cdeb = w & ~127; jlis(sdeb + cdeb, tamp, 128); }
+    w = tamp[w - cdeb];
+    return i & 1 ? (unsigned)w >> 8 : w & 255;
+}
+
+void fin_source(int y, int x) {    /* (fy, fx) : où finit le texte à insérer s'il commence en (y, x) */
+    int i;
+    for (i = 0; i < sn; i++)
+        if (car_source(i) == 10) { y++; x = 0; } else x++;
+    fy = y;
+    fx = x;
+}
+
+/* ---- remplacer un passage : de (y1, x1) à (y2, x2), par le texte à insérer ---- */
+int tient(int y1, int x1, int y2, int x2) {   /* 0 ; 1 : une ligne de plus de 255 caractères ; 2 : plus de 832 lignes */
+    int i, l, k;
+    l = x1;
+    k = 0;
+    for (i = 0; i < sn; i++) {
+        if (car_source(i) == 10) { k++; l = 0; }
+        else if (++l > LMAX) return 1;
+    }
+    if (l + longueur(y2) - x2 > LMAX) return 1;
+    return nl - (y2 - y1) + k > NLMAX ? 2 : 0;
+}
+
+void brut(int y1, int x1, int y2, int x2) {   /* le fait, sans le journal ; le curseur va à la fin du texte inséré */
+    int i, k, t, y, c, n;
+    n = nl;
+    charge(y2);
+    t = lg[0] - x2;
+    for (i = 0; i < t; i++) queue[i] = lg[x2 + 1 + i];
+    charge(y1);
+    if (y2 > y1) { tourne(y1 + 1, y2 + 1, nl); nl -= y2 - y1; }
+    k = 0;
+    for (i = 0; i < sn; i++) if (car_source(i) == 10) k++;
+    if (k) { tourne(y1 + 1, nl, nl + k); nl += k; }
+    lg[0] = x1;
+    y = y1;
+    for (i = 0; i < sn; i++) {
+        c = car_source(i);
+        if (c == 10) { ecris(num[y] & CASE, lg); y++; lg[0] = 0; }
+        else lg[++lg[0]] = c;
+    }
+    cy = y;
+    cx = lg[0];
+    for (i = 0; i < t; i++) lg[cx + 1 + i] = queue[i];
+    lg[0] = cx + t;
+    ecris(num[y] & CASE, lg);
+    lgy = y;
+    if (nl != n || y2 > y1 || k) tout = 1;
+}
+
+/* ---- le journal ---- */
+int mots(int n) { return (unsigned)(n + 1) / 2; }
+
+int taille(int *h) { return JH + 1 + mots(h[4]) + mots(h[5]); }
+
+void ferme(void) { ouvert = O_RIEN; }   /* un déplacement, un enregistrement : la suite est une autre action */
+
+int etat_id(void) {                /* le numéro de la dernière action faite */
+    int l, id;
+    if (jpos == jbas) return base_id;
+    jlis(jpos - 1, &l, 1);
+    jlis(jpos - l + 1, &id, 1);
+    return id;
+}
+
+void oublie(void) {                /* l'action ne tient pas : le journal est vidé, et le dit */
+    jbas = jfin = jpos;
+    base_id = ++serie;
+    perdu = 1;
+    ouvert = O_RIEN;
+    msg("trop gros pour \xEAtre annul\xE9");
+}
+
+int fais_place(int besoin) {            /* oublie les plus vieilles actions jusqu'à avoir besoin mots ; 0 s'il faudrait oublier celle-ci */
+    int h[JH];
+    int k;
+    while ((unsigned)(jpos - jbas + besoin) > JN) {
+        if (jbas == jact) return 0;
+        jlis(jbas + 1, &base_id, 1);
+        do {
+            jlis(jbas, h, JH);
+            jbas += taille(h);
+            if (jbas == jpos) break;
+            jlis(jbas, &k, 1);
+        } while (!(k & 1));
+    }
     return 1;
 }
 
-void retire_ligne(int y) {
-    int i, c;
-    c = num[y];
-    for (i = y; i < nl - 1; i++) num[i] = num[i + 1];
-    nl--;
-    num[nl] = c;
-    lgy = -1;
+void jw_debut(unsigned a) { ja = a; jwk = jwn = 0; }
+
+void jw_vide(void) { jecr(ja, jw, jwk); ja += jwk; jwk = 0; }
+
+void jw_car(int c) {
+    if (jwn++ & 1) { jw[jwk++] |= c << 8; if (jwk == 64) jw_vide(); }
+    else jw[jwk] = c;
+}
+
+void jw_fin(void) {
+    if (jwn & 1) jwk++;
+    if (jwk) jw_vide();
+}
+
+int compte(int y1, int x1, int y2, int x2) {   /* les caractères du passage, fins de ligne comprises ; 20 000 au plus */
+    int n, y;
+    if (y1 == y2) return x2 - x1;
+    n = longueur(y1) - x1 + 1 + x2;
+    for (y = y1 + 1; y < y2 && n < 20000; y++) n += longueur(y) + 1;
+    return n < 20000 ? n : 20000;
+}
+
+void jw_passage(int y1, int x1, int y2, int x2) {   /* le texte du passage, dans le journal */
+    int y, i, n;
+    for (y = y1; y <= y2; y++) {
+        charge(y);
+        n = y == y2 ? x2 : lg[0];
+        for (i = y == y1 ? x1 : 0; i < n; i++) jw_car(lg[i + 1]);
+        if (y < y2) jw_car(10);
+    }
+}
+
+void suite_car(int *n, int debut, int c) {   /* un caractère de plus au bout d'un texte du dernier enregistrement */
+    int w;
+    unsigned a;
+    a = dr + JH + debut + (*n >> 1);
+    if (*n & 1) { jlis(a, &w, 1); w |= c << 8; } else w = c;
+    jecr(a, &w, 1);
+    (*n)++;
+}
+
+void suite_fin(void) {             /* récrit l'en-tête et la longueur du dernier enregistrement, allongé */
+    int l;
+    l = taille(dh);
+    jecr(dr, dh, JH);
+    jecr(dr + l - 1, &l, 1);
+    jpos = jfin = dr + l;
+}
+
+/* note la modification qui va être faite (le texte à insérer est prêt) */
+void note(int y1, int x1, int y2, int x2, int genre) {
+    int classe, cont, avant, l, i;
+    jfin = jpos;                   /* ce qu'on pouvait refaire est perdu */
+    classe = genre == G_FRAPPE ? O_FRAPPE : genre == G_AUTRE ? O_RIEN : O_EFFACE;
+    cont = chaine_act || (classe && classe == ouvert && (classe != O_FRAPPE || nfr + sn <= FRAPPE_MAX));
+    ouvert = classe;
+    if (!cont) { jact = jpos; serie++; perdu = 0; nfr = 0; }
+    if (genre == G_FRAPPE) nfr += sn;
+    if (perdu) return;
+    avant = compte(y1, x1, y2, x2);
+    if (cont && genre == G_FRAPPE && !avant && !chaine_act) {        /* la frappe continue : le nouveau texte s'allonge */
+        if (!fais_place(sn / 2 + 1)) { oublie(); return; }
+        for (i = 0; i < sn; i++) suite_car(&dh[5], mots(dh[4]), car_source(i));
+        suite_fin();
+        return;
+    }
+    if (cont && classe == O_EFFACE && !chaine_act
+            && (genre == G_ARRIERE ? (dh[0] & 2) && y2 == dh[2] && x2 == dh[3] : !(dh[0] & 2) && y1 == dh[2] && x1 == dh[3])) {
+        if (!fais_place(1)) { oublie(); return; }
+        dh[2] = y1;
+        dh[3] = x1;
+        charge(y1);
+        suite_car(&dh[4], 0, x1 < lg[0] ? lg[x1 + 1] : 10);
+        suite_fin();
+        return;
+    }
+    l = JH + 1 + mots(avant) + mots(sn);
+    if (avant > 16000 || l > JN || !fais_place(l)) { oublie(); return; }
+    dr = jpos;
+    dh[0] = (cont ? 0 : 1) | (genre == G_ARRIERE ? 2 : 0);
+    dh[1] = serie;
+    dh[2] = y1;
+    dh[3] = x1;
+    dh[4] = avant;
+    dh[5] = sn;
+    dh[6] = cy;
+    dh[7] = cx;
+    jw_debut(dr + JH);
+    jw_passage(y1, x1, y2, x2);
+    jw_fin();
+    jw_debut(dr + JH + mots(avant));
+    for (i = 0; i < sn; i++) jw_car(car_source(i));
+    jw_fin();
+    suite_fin();
+}
+
+void maj_modif(void) { modif = etat_id() != enr_id; }
+
+/* le passage devient le texte à insérer ; 0 si c'est refusé (message écrit) */
+int modifie(int y1, int x1, int y2, int x2, int genre) {
+    int r;
+    r = tient(y1, x1, y2, x2);
+    if (r) {
+        msg(r == 2 ? "plein (832 lignes)" : genre == G_FRAPPE ? "ligne pleine (255 caract\xE8res)" : "ligne trop longue");
+        return 0;
+    }
+    note(y1, x1, y2, x2, genre);
+    brut(y1, x1, y2, x2);
+    maj_modif();
+    return 1;
+}
+
+void annule(void) {                /* Ctrl+Z */
+    int h[JH];
+    int l;
+    ferme();
+    if (jpos == jbas) { msg("rien \xE0 annuler"); return; }
+    do {
+        jlis(jpos - 1, &l, 1);
+        jpos -= l;
+        jlis(jpos, h, JH);
+        src_journal(jpos + JH + mots(h[4]), h[5], 0);
+        fin_source(h[2], h[3]);
+        src_journal(jpos + JH, h[4], h[0] & 2);
+        brut(h[2], h[3], fy, fx);
+    } while (!(h[0] & 1));
+    cy = h[6];
+    cx = h[7];
+    maj_modif();
+    tout = 1;
+}
+
+void refait(void) {                /* Ctrl+Y */
+    int h[JH];
+    int k;
+    ferme();
+    if (jpos == jfin) { msg("rien \xE0 refaire"); return; }
+    do {
+        jlis(jpos, h, JH);
+        src_journal(jpos + JH, h[4], h[0] & 2);
+        fin_source(h[2], h[3]);
+        src_journal(jpos + JH + mots(h[4]), h[5], 0);
+        brut(h[2], h[3], fy, fx);
+        jpos += taille(h);
+        if (jpos == jfin) break;
+        jlis(jpos, &k, 1);
+    } while (!(k & 1));
+    maj_modif();
+    tout = 1;
 }
 
 /* ---- le dessin ---- */
@@ -127,7 +408,7 @@ void trame(int y) {                /* rb = les 80 colonnes visibles de la ligne 
     for (i = 0; i < LC; i++) rb[i] = ' ';
     rb[LC] = 0;
     if (y >= nl) return;
-    if (y != lgy) lis(num[y], tp);
+    if (y != lgy) lis(num[y] & CASE, tp);
     n = (y == lgy ? lg[0] : tp[0]) - x0;
     if (n > LC) n = LC;
     for (i = 0; i < n; i++) {
@@ -271,109 +552,78 @@ void va_ligne(int n) {             /* le début de la ligne n (à partir de 1) *
     cx = 0;
 }
 
-/* ---- modifier le texte ---- */
-void insere(int c) {
-    int i;
-    charge(cy);
-    if (lg[0] >= LMAX) { msg("ligne pleine (255 caract\xE8res)"); return; }
-    for (i = lg[0]; i > cx; i--) lg[i + 1] = lg[i];
-    lg[cx + 1] = c;
-    lg[0]++;
-    cx++;
-    range();
+/* ---- les touches qui modifient ---- */
+void frappe(int *t, int n) {       /* des caractères tapés */
+    src_mem(t, n);
+    modifie(cy, cx, cy, cx, G_FRAPPE);
 }
 
-void efface(int k) {               /* le caractère k de la ligne cy */
-    int i;
-    charge(cy);
-    for (i = k + 1; i < lg[0]; i++) lg[i] = lg[i + 1];
-    lg[0]--;
-    range();
-}
-
-int colle(int y) {                 /* la ligne y + 1 au bout de la ligne y ; 0 si la ligne serait trop longue */
-    int a, b, i;
-    charge(y);
-    a = lg[0];
-    b = longueur(y + 1);
-    if (a + b > LMAX) { msg("ligne trop longue"); return 0; }
-    lis(num[y + 1], tp);
-    for (i = 0; i < b; i++) lg[a + 1 + i] = tp[1 + i];
-    lg[0] = a + b;
-    range();
-    retire_ligne(y + 1);
-    tout = 1;
-    return 1;
-}
+void insere(int c) { ajout[0] = c; frappe(ajout, 1); }
 
 void arriere(void) {
-    int a;
-    if (cx) { efface(cx - 1); cx--; }
-    else if (cy) {
-        a = longueur(cy - 1);
-        if (colle(cy - 1)) { cy--; cx = a; }
-    }
+    src_mem(ajout, 0);
+    if (cx) modifie(cy, cx - 1, cy, cx, G_ARRIERE);
+    else if (cy) modifie(cy - 1, longueur(cy - 1), cy, 0, G_ARRIERE);
 }
 
 void suppr(void) {
-    if (cx < longueur(cy)) efface(cx);
-    else if (cy < nl - 1) colle(cy);
+    src_mem(ajout, 0);
+    if (cx < longueur(cy)) modifie(cy, cx, cy, cx + 1, G_SUPPR);
+    else if (cy < nl - 1) modifie(cy, cx, cy + 1, 0, G_SUPPR);
 }
 
 void entree(void) {                /* coupe la ligne au curseur, avec le retrait de la ligne */
-    int i, n, a;
+    int n;
     charge(cy);
-    if (!ajoute_ligne(cy + 1)) { msg("plein (832 lignes)"); return; }
-    a = lg[0];
-    for (n = 0; n < cx && (lg[n + 1] == ' ' || lg[n + 1] == 9); n++) ;
-    tp[0] = n + a - cx;
-    for (i = 0; i < n; i++) tp[1 + i] = lg[1 + i];
-    for (i = cx; i < a; i++) tp[1 + n + i - cx] = lg[1 + i];
-    ecris(num[cy + 1], tp);
-    lg[0] = cx;
-    ecris(num[cy], lg);
-    modif = 1;
-    cy++;
-    cx = n;
-    tout = 1;
+    ajout[0] = 10;
+    for (n = 0; n < cx && (lg[n + 1] == ' ' || lg[n + 1] == 9); n++) ajout[n + 1] = lg[n + 1];
+    src_mem(ajout, n + 1);
+    modifie(cy, cx, cy, cx, G_AUTRE);
 }
 
-/* ---- le presse-papiers : banque(13), une case de 256 mots par ligne ---- */
-void coupe(int encore) {           /* Ctrl+K ; encore : la touche d'avant était Ctrl+K aussi */
-    if (!encore) npp = 0;
-    if (npp >= NPP) { msg("presse-papiers plein (32 lignes)"); return; }
+/* ---- le presse-papiers du système ---- */
+int ajoute_pp_ligne(void) {        /* la ligne du curseur et sa fin ; 0 si elle n'y tient pas */
+    int i, n;
     charge(cy);
-    ecrire_banque(bk[13], npp << 8, lg, lg[0] + 1);
-    npp++;
-    if (nl == 1) { lg[0] = 0; range(); }
-    else {
-        retire_ligne(cy);
-        if (cy >= nl) cy = nl - 1;
-        modif = 1;
-    }
+    n = lg[0];
+    if (n + 1 > PRESSE_MAX - presse(PRESSE_NB, 0, tp, 0)) { msg("trop long pour le presse-papiers"); return 0; }
+    for (i = 0; i < n; i++) tp[i] = lg[i + 1];
+    tp[n] = 10;
+    presse(PRESSE_AJOUTE, 0, tp, n + 1);
+    return 1;
+}
+
+void enleve_ligne(void) {          /* la ligne du curseur, avec sa fin */
+    src_mem(ajout, 0);
+    if (cy < nl - 1) modifie(cy, 0, cy + 1, 0, G_AUTRE);
+    else if (cy) modifie(cy - 1, longueur(cy - 1), cy, longueur(cy), G_AUTRE);
+    else modifie(0, 0, 0, longueur(0), G_AUTRE);
     cx = 0;
 }
 
-void copie_ligne(void) {                 /* Ctrl+C */
+void coupe(int encore) {           /* Ctrl+K ; encore : la touche d'avant était Ctrl+K aussi */
+    if (!encore) presse(PRESSE_VIDE, 0, tp, 0);
+    if (ajoute_pp_ligne()) enleve_ligne();
+}
+
+void copie_ligne(void) {           /* Ctrl+C */
     charge(cy);
-    ecrire_banque(bk[13], 0, lg, lg[0] + 1);
-    npp = 1;
-    msg("ligne copi\xE9e");
+    presse(PRESSE_VIDE, 0, tp, 0);
+    if (ajoute_pp_ligne()) msg("ligne copi\xE9e");
 }
 
 void colle_pp(void) {              /* Ctrl+V : avant la ligne du curseur */
-    int i;
-    if (!npp) { msg("presse-papiers vide"); return; }
-    if (nl + npp > NLMAX) { msg("plein (832 lignes)"); return; }
-    for (i = 0; i < npp; i++) {
-        ajoute_ligne(cy + i);
-        lire_banque(bk[13], i << 8, tp, 1);
-        if (tp[0] > 0) lire_banque(bk[13], (i << 8) + 1, tp + 1, tp[0]);
-        ecris(num[cy + i], tp);
+    int n, x, y, k;
+    n = presse(PRESSE_NB, 0, tp, 0);
+    if (!n) { msg("presse-papiers vide"); return; }
+    src_presse(n);
+    if (car_source(n - 1) != 10) { modifie(cy, cx, cy, cx, G_AUTRE); return; }
+    x = cx;
+    y = cy;
+    if (modifie(y, 0, y, 0, G_AUTRE)) {   /* le curseur reste sur sa ligne, descendue */
+        k = longueur(cy);
+        cx = x < k ? x : k;
     }
-    cy += npp;
-    modif = 1;
-    vertical(0);
 }
 
 /* ---- chercher ---- */
@@ -480,6 +730,8 @@ int enregistre(void) {             /* 1 si c'est fait */
         ecrire(10);
     }
     if (!fermer()) { msg("erreur : carte pleine"); return 0; }
+    enr_id = etat_id();
+    ferme();
     modif = 0;
     p = cat(mes, "enregistr\xE9 : ");
     p = catn(p, nl);
@@ -573,7 +825,7 @@ void reponse(int t) {              /* la réponse à « Enregistrer ? » */
 }
 
 /* ---- le clavier ---- */
-void ctrl(int t, int encore) {     /* Ctrl + t */
+void ctrl(int t, int encore, int maj) {   /* Ctrl + t */
     if (t >= 'A' && t <= 'Z') t += 32;
     tout = 1;
     if (t == 's') enregistre();
@@ -583,6 +835,8 @@ void ctrl(int t, int encore) {     /* Ctrl + t */
     else if (t == 'k') { coupe(encore); suite = 1; }
     else if (t == 'c') copie_ligne();
     else if (t == 'v') colle_pp();
+    else if (t == 'z') { if (maj) refait(); else annule(); }
+    else if (t == 'y') refait();
     else if (t == T_DEBUT) cy = cx = 0;
     else if (t == T_FIN) { cy = nl - 1; cx = longueur(cy); }
 }
@@ -599,7 +853,7 @@ void simple(int t) {               /* une touche sans Ctrl */
     else if (t == T_ENTREE) entree();
     else if (t == T_ARRIERE) arriere();
     else if (t == T_SUPPR) suppr();
-    else if (t == T_TAB) { insere(' '); insere(' '); insere(' '); insere(' '); }
+    else if (t == T_TAB) { ajout[0] = ajout[1] = ajout[2] = ajout[3] = ' '; frappe(ajout, 4); }
     else if (t == K_F2) enregistre();
     else if (t == K_F10) quitte();
     else if (t == K_F3) { suivant(); tout = 1; }
@@ -620,7 +874,8 @@ void clavier(int t, int mods) {
     if (mode == M_QUIT) { reponse(t); return; }
     if (mode) { saisie(t); return; }
     mes[0] = 0;
-    if (mods & 0x11) ctrl(t, k);
+    if (mods & 0x99 || !(t >= 32 && t < 256 && t != 127 || t == T_TAB || t == T_ARRIERE || t == T_SUPPR)) ferme();   /* d'affilée : seuls la frappe et l'effacement */
+    if (mods & 0x11) ctrl(t, k, mods & 0x22);
     else if (!(mods & 0x88)) simple(t);
 }
 
@@ -630,6 +885,7 @@ void clic(int x, int y) {
     libre_vue = 0;                 /* le curseur vient dans la vue affichée : pas de saut */
     suite = 0;
     mes[0] = 0;
+    ferme();
     cy = y0 + (y - YT) / 16;
     if (cy >= nl) cy = nl - 1;
     if (cy < y0) cy = y0;
@@ -661,7 +917,8 @@ int main(void) {
     if (f < 0) return 1;
     titre_fenetre();
     effacer(f, BLANC);
-    if (bk[13] < 0) { msg("pas assez de banques"); mode = M_FIN; }
+    if (version() < 0x0F01) { msg("il faut Irchystem 0x0F01 ou plus"); mode = M_FIN; }
+    else if (bk[13] < 0) { msg("pas assez de banques"); mode = M_FIN; }
     else if (!nom[0]) { msg("il manque le nom du fichier"); mode = M_FIN; }
     else {
         init_vide();
