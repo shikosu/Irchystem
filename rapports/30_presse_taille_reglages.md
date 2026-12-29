@@ -1,6 +1,6 @@
 # 30. Presse-papiers, fenêtres que l'on étire, réglages (lots S4, S5 et S6, côté noyau)
 
-**v1.0, 28/12/2026.** Contrat. `version()` = `0x0F01`. Quatre fonctions de plus, 62 à 65 ; les autres ne changent pas. Un programme qui ne s'en sert pas ne voit aucune différence, à une exception près : le fond et la vitesse de la souris, si la carte contient un `REGLAGES.TXT`.
+**v1.1, 29/12/2026** (coin sur la zone utile, fin du geste). Contrat. `version()` = `0x0F01`. Quatre fonctions de plus, 62 à 65 ; les autres ne changent pas. Un programme qui ne s'en sert pas ne voit aucune différence, à une exception près : le fond et la vitesse de la souris, si la carte contient un `REGLAGES.TXT`.
 
 Déclarations dans un nouveau fichier `lib/plus.h`, à inclure après `irx.h`, sur le modèle de `lib/arret.h` : `irx.h` ne grandit pas, pour ne pas prendre la place des noms de `cc` ni celle des programmes déjà pleins.
 
@@ -37,11 +37,12 @@ Les raccourcis (Ctrl+C, Ctrl+X, Ctrl+V) sont l'affaire des programmes : `touche`
 
 **À la souris** :
 - Appui avec le bouton **gauche** dans le carré de 12 × 12 du coin **bas droit** du cadre d'une fenêtre étirable (celui que `cadre` dessine en `W − 13`, `H − 13`). Partout ailleurs sur le cadre, on déplace la fenêtre, comme avant. Une fenêtre qui n'est pas étirable se déplace aussi par ce coin, comme avant.
+- Ce carré recouvre 8 × 8 pixels de la zone utile. Dans une fenêtre **étirable**, il prend l'appui gauche en entier : le programme ne reçoit ni `APPUI` ni `LACHE` pour ce clic. La poignée ferait sinon 5 pixels de large. Les autres boutons, et toute fenêtre fixe, gardent leurs clics.
 - Comme un clic sur le cadre : la fenêtre passe devant et devient active.
 - Même seuil de 3 px que pour déplacer. Un clic sans bouger n'envoie rien.
 - Pendant le geste, un **contour noir d'un pixel** montre le cadre qu'aura la fenêtre. La fenêtre elle-même ne change pas et continue de vivre. Le contour suit le pointeur (le point saisi reste sous lui), sans descendre sous `lmin` × `hmin`, sans dépasser les limites de `fenetre()`, ni sortir de l'écran à droite et en bas. Si la fenêtre dépasse déjà de l'écran, sa taille actuelle reste permise.
 - Au lâcher : le contour disparaît sans laisser de trace, et le programme reçoit un `TAILLE`, sauf si la taille est la même.
-- Si la fenêtre se ferme, si on change de bureau ou si le programme appelle `redimensionner()` ou `etirable()` pendant le geste : le geste s'arrête, sans `TAILLE`.
+- Si la fenêtre se ferme, si on change de bureau, si elle part sur un autre bureau (`envoyer`) ou si le programme appelle `redimensionner()` (même refusé) ou `etirable()` sur **cette** fenêtre pendant le geste : le geste s'arrête, sans `TAILLE`.
 
 ## 3. Réglages : fonction 65 et `REGLAGES.TXT`
 
