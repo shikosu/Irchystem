@@ -53,7 +53,6 @@ int nhist, hpos;                   /* hpos : 0 = la ligne en cours, k = hist[k -
 int nsortie, coupe;                /* la sortie d'une commande redirigée en mémoire (§3.4) : dans la 2e banque en plus, 8 000 caractères ; */
 char stg[NSTG];                    /* par paquets de NSTG, passés par stg[] (bk_ecrire, bk_lire : shell.c) */
 int nstg;                          /* banque(0) : le code de la banque 2 ; banque(1) : la sortie gardée */
-int mode_ecr;                      /* ECRAN, FICHIER (le flux d'écriture de libc), TAMPON (sortie gardée) ou TUBE (tube.c) */
 int prog = -1;                     /* la place du programme attaché, -1 s'il n'y en a pas (shell.c) */
 /* Le texte passé (rapport 10 §1) : un anneau de NR lignes de NC caractères, RB par banque, dans les banques en plus 2 à 5. */
 enum { RB = 112, NR = 448 };

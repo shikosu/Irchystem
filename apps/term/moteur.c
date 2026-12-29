@@ -406,6 +406,7 @@ void abandon(int n) {                      /* Échap : tout s'arrête, à la lig
         ap = ncmd = lect = 0;
     }
     if (more_on) { efface_ligne(); more_on = 0; }
+    mode_ecr = 0;                          /* l'écran : la commande coupée écrivait peut-être dans un tube */
     fin_tout(130);
 }
 

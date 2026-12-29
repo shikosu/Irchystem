@@ -34,6 +34,7 @@ G int tb_in, tb_out;               /* la commande en cours lit un tube ; écrit 
 G int tb_k, tb_nl;                 /* le tampon de son entrée (0 ou 1) et sa longueur */
 G int tb_ln;                       /* la longueur de ce qu'elle a écrit dans le tube */
 G int more_on;                     /* more attend une touche */
+G int mode_ecr;                    /* ecrit() : 0 l'écran, le flux d'écriture de libc, sortie gardée ou tube (terminal.c) */
 G int t_n;                         /* mot_cle() : la longueur du mot */
 /* les blocs ouverts, ceux de la ligne puis ceux du script */
 enum { NPROF = 8, NBL = 2 * NPROF, B_FOR = 10, NFOR = 8000 };
