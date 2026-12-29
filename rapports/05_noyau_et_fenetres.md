@@ -119,6 +119,7 @@ Les fonctions du noyau sont appelées par la table en `0x1040` : `irx.h` déclar
 | 63 | `void etirable(int f, int lmin, int hmin)` | l'utilisateur peut étirer la fenêtre par son coin bas droit ; `lmin` = 0 : non, comme à la création |
 | 64 | `int redimensionner(int f, int large, int haut)` | change la zone utile, qui devient blanche ; 0 : refusé, rien n'a changé |
 | 65 | `int reglage(int op, int v)` | lit ou écrit la couleur du fond et la vitesse de la souris |
+| 66 | `int temps_place(int p, unsigned *t)` | temps de processeur de la place *p* depuis son lancement, en ms sur 32 bits (`t[0]` fort, `t[1]` faible) ; rend comme `info_place` (version `0x0F02`, [rapport 36](36_images_et_reglages.md) §5) |
 
 `struct evt { int type, f, x, y, boutons, touche, mods; };`
 

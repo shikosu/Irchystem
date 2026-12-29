@@ -1,4 +1,4 @@
-/* plus.h : les fonctions 62 à 65 du noyau (rapport 30, version 0x0F01) : presse-papiers, fenêtres que l'on étire, réglages. À inclure
+/* plus.h : les fonctions 62 à 66 du noyau (rapport 30, version 0x0F01 ; 66 : rapport 36, 0x0F02) : presse-papiers, fenêtres que l'on étire, réglages. À inclure
    après irx.h. À part, comme arret.h, pour qu'irx.h ne prenne pas plus de place de noms dans cc.
    Avant 0x0F01, ces places de la table sont vides (un appel relancerait le moniteur) : regarder version() d'abord. */
 struct noyau_plus {
@@ -6,6 +6,7 @@ struct noyau_plus {
     void (*etirable)(int f, int lmin, int hmin);                   /* 63 */
     int (*redimensionner)(int f, int large, int haut);             /* 64 */
     int (*reglage)(int op, int v);                                 /* 65 */
+    int (*temps_place)(int p, unsigned *t);                        /* 66 : version 0x0F02 */
 };
 #define NOYAU_PLUS ((struct noyau_plus *)0x107E)   /* 0x1040 + 62 */
 
@@ -27,3 +28,7 @@ int redimensionner(int f, int large, int haut) { return NOYAU_PLUS->redimensionn
    sur la carte SD : REGLAGES.TXT est lu une fois au départ. */
 enum { REG_FOND = 0, REG_SOURIS, REG_ECRIT = 16 };     /* couleur RGB565 ; vitesse de la souris en seizièmes, 4 à 64 */
 int reglage(int op, int v) { return NOYAU_PLUS->reglage(op, v); }
+
+/* Le temps de processeur de la place p depuis son lancement, en ms sur 32 bits : t[0] fort, t[1] faible. Rend 1 ; 0 : place libre ;
+   -1 : p hors de 0 à 15. Version 0x0F02. */
+int temps_place(int p, unsigned *t) { return NOYAU_PLUS->temps_place(p, t); }

@@ -1,6 +1,6 @@
 # 36. Dessin, Images, Réglages, Système (lots A2, A3 et A4)
 
-**v1.0, 29/12/2026.** Contrat. Quatre programmes, sans changer le noyau. Il faut `version()` ≥ `0x0F01` ; sinon, un message et la fermeture. Fenêtres étirables quand c'est écrit (rapport 30 §2). Règles communes : [rapport 32](32_calcul_et_jeux.md) §1 (aspect, rien au repos).
+**v1.1, 29/12/2026** (fonction 66, mémoire de Dessin, bureau vivant). Contrat. Quatre programmes. Il faut `version()` ≥ `0x0F01`, et `0x0F02` pour Système ; sinon, un message et la fermeture. Fenêtres étirables quand c'est écrit (rapport 30 §2). Règles communes : [rapport 32](32_calcul_et_jeux.md) §1 (aspect, rien au repos).
 
 ## 1. Le format des images : `.BMP`
 
@@ -21,7 +21,7 @@ Code commun aux deux programmes dans `apps/images/bmp.c`.
 - `images [FICHIER.BMP]`, sinon la première image du dossier courant. Étirable ; 520 × 400 à l'ouverture.
 - L'image garde ses proportions et tient dans la fenêtre, sans jamais être agrandie ; `1` : taille réelle, que l'on déplace en glissant ; `0` : ajustée. `+`, `−` et la molette : ½, 1, 2, 4 fois autour du pointeur.
 - ← et → (ou Page haut, Page bas) : image d'avant et d'après du dossier, par ordre alphabétique, en boucle. Le titre donne `NOM  L×H  (3/12)`.
-- Pendant une lecture longue, l'avancement en % ; une autre touche ou Échap l'arrête. Le bureau reste vivant.
+- Pendant une lecture longue, l'avancement en % ; une autre touche ou Échap l'arrête. Le bureau reste vivant : jamais plus de 0,1 s d'affilée, pour lire comme pour redessiner.
 - `F` : présentation, une image toutes les 5 secondes, jusqu'à une touche.
 
 ## 3. `DESSIN.IRX`
@@ -41,9 +41,9 @@ Code commun aux deux programmes dans `apps/images/bmp.c`.
 - Outils : crayon, gomme, ligne, rectangle, ellipse (vides ou pleins), remplir, pipette, texte (une ligne, police 8 × 16), choisir un rectangle pour le déplacer, le copier ou l'effacer. Traits de 1, 2, 4 et 8 px. Bouton droit : la deuxième couleur.
 - **Le crayon ne laisse pas de trous**, même à la souris rapide : chaque relevé est relié au précédent.
 - Une forme se voit pendant qu'on la tire. Maj : ligne à 45°, carré, cercle.
-- Ctrl+Z et Ctrl+Y : 10 niveaux au moins sur une feuille de 400 × 300. Les copies vont dans les images cachées de la carte graphique (`cacher`) ou dans les banques, au choix après mesure.
+- Ctrl+Z et Ctrl+Y : au moins **3 niveaux** quand chaque action couvre toute une feuille de 400 × 300, et 10 pour des actions ordinaires (un quart de la feuille au plus). **Dessin ne prend jamais plus de 800 000 mots de mémoire graphique**, feuille comprise, pour laisser vivre les autres fenêtres ; s'il en reste moins, il garde moins de niveaux. Une feuille de 640 × 480 a au moins 1 niveau.
 - Remplir n'utilise pas de récursion et ne fige pas le bureau plus de 0,3 s d'affilée.
-- Ctrl+S, Ctrl+O, Ctrl+N ; `dessin NOM.BMP`. Travail non enregistré : la question de l'éditeur (`o`, `n`, Échap), et `arret()`. Enregistrer passe par un fichier fermé juste ou abandonné : l'ancien n'est jamais perdu.
+- Ctrl+S, Ctrl+O, Ctrl+N ; `dessin NOM.BMP`. Travail non enregistré : la question de l'éditeur (`o`, `n`, Échap), et `arret()`. **Lire et enregistrer avancent par tranches, le bureau vivant**, avec l'avancement en % : la lecture par secteurs sans flux ouvert (comme `medias.c`), l'écriture comme `FICHIERS.IRX` (rapport 34 §4). Enregistrer passe par un fichier fermé juste ou abandonné : l'ancien n'est jamais perdu.
 
 ## 4. `REGLAGES.IRX`
 
@@ -53,7 +53,7 @@ Code commun aux deux programmes dans `apps/images/bmp.c`.
 
 ## 5. `SYSTEME.IRX`, le moniteur
 
-- Une ligne par programme : nom, place, processeur en % sur la dernière seconde (barre), fenêtres, taille du code. Plus une ligne pour le noyau et l'attente, si on sait la mesurer ; sinon, le contrat est complété par ce qui se mesure vraiment.
+- Une ligne par programme : nom, place, processeur en % sur la dernière seconde (barre ; `temps_place()`, fonction 66 du noyau `0x0F02`, jamais une lecture de la mémoire du noyau), fenêtres, taille du code. Plus une ligne pour le noyau et l'attente, si on sait la mesurer ; sinon, le contrat est complété par ce qui se mesure vraiment.
 - En bas : places, fenêtres, mémoire graphique (total et plus grand morceau), pile du noyau, durée depuis le départ, version, carte.
 - Un clic choisit un programme ; « Fermer » lui envoie `FERMER` ; « Arrêter » demande, puis l'arrête de force (`terminer`). On ne s'arrête pas soi-même par ce bouton.
 - Une mise à jour par seconde, moins de 2 % du processeur.

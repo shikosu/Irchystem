@@ -53,7 +53,7 @@ SEC = B8.SEC                                       # 25 200 000
 SORTIE = os.path.join(ICI, 'sortie', 's13')
 OPTS = dict(apps=None, noyau=None, ref=None)
 E_FULLD, E_FULLC = 0x1004, 0x1005
-VERSION = 0x0F01
+VERSION = 0x0F02
 FAITS = []
 
 # nom : (secteurs par cluster, Mo)
@@ -532,11 +532,11 @@ def eparpilles(n):
 
 # ====================================================================================================== S112
 def S112(noyau):
-    """S112 : version() = 0x0F01, entrée 60 ; la fonction 60 écrit comme l'op 9 (petits et gros clusters)."""
+    """S112 : version() = 0x0F02, entrée 60 ; la fonction 60 écrit comme l'op 9 (petits et gros clusters)."""
     for sorte in ('petit', 'gros'):
         e = E13('S112' + sorte, sorte).boot()
         r = e.c('V')
-        e.egal('%s : version() = 0x0F01' % sorte, int(r.mots[1], 16), VERSION)
+        e.egal('%s : version() = 0x0F02' % sorte, int(r.mots[1], 16), VERSION)
         e.ok('%s : l\'entrée 60 de la table n\'est pas vide' % sorte, int(r.mots[2], 16) != 0, r.mots[2])
         for k, (taille, morceau) in enumerate([(1, 1), (511, 100), (512, 512), (513, 256), (e.cl, 1024), (e.cl + 1, 333), (3 * e.cl + 700, 1024), (0, 1024), (70000, 1024)]):
             for mode in (0, 1, 2):
