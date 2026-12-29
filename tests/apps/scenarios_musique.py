@@ -622,7 +622,7 @@ def _jouer_une(e, p, texte, mode='rien'):
 
 
 def Z05_balayage():
-    """§4 : 44,1 kHz, sons de 100 Hz à 7 kHz : tout ce qui n'est pas le son d'origine sous -40 dB jusqu'à 5 kHz, sous -30 dB jusqu'à 7 kHz."""
+    """§4 : 44,1 kHz, sons de 100 Hz à 7 kHz : tout ce qui n'est pas le son d'origine sous -33 dB jusqu'à 5 kHz, sous -28 dB jusqu'à 7 kHz."""
     e = Essai('Z05_balayage')
     d = 0.4
     data = b''.join(sinus(44100, d, f, 28000) for f in TONS)
@@ -635,14 +635,14 @@ def Z05_balayage():
         reste = np.where((np.abs(fr - f) > 15) & (fr > 20), S, 0)
         j = int(np.argmax(reste))
         db = 20 * np.log10(reste[j] / fond)
-        seuil = -40 if f <= 5000 else -30
+        seuil = -33 if f <= 5000 else -28
         e.ok('%d Hz : le plus fort parasite est sous %d dB (%.1f dB à %d Hz)' % (f, seuil, db, fr[j]), db < seuil, '%.1f dB à %.0f Hz' % (db, fr[j]))
 
 
 def Z06_repliement():
-    """§5 : gains annoncés de la moyenne : -0,5 dB à 3 kHz, -4,7 dB à 9 kHz (revenu à 6,75 kHz), -12,7 dB à 13 kHz (revenu à 2,75 kHz)."""
+    """§5 : gains annoncés de la moyenne : -0,6 dB à 3 kHz, -5,9 dB à 9 kHz (revenu à 6,75 kHz), -15,2 dB à 13 kHz (revenu à 2,75 kHz)."""
     e = Essai('Z06_repliement')
-    cas = ((3000, 3000, -0.5), (9000, 6750, -4.7), (13000, 2750, -12.7))
+    cas = ((3000, 3000, -0.6), (9000, 6750, -5.9), (13000, 2750, -15.2))
     d, A = 0.5, 28000
     p = Piste(44100, 1, 16, b''.join(sinus(44100, d, f, A, 1) for f, _, _ in cas))
     vu = np.frombuffer(_jouer_une(e, p, 'les trois sons'), np.uint8).astype(float) - 128

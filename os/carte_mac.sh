@@ -27,7 +27,8 @@ for f in $B/*.IRX; do
     if [ -n "$r" ]; then mkdir -p "$D/$r" || exit 1; DEPLACES="$DEPLACES $n"; fi
     cp $f "$D/$r" || exit 1
 done
-cp $B/*.BK2 "$D/" || exit 1     # les 2es banques de code (rapport 16) : toujours avec leur .IRX
+cp $B/*.BK[23] "$D/" || exit 1  # les 2es et 3es banques de code (rapport 16) : toujours avec leur .IRX
+mkdir -p "$D/OBJETS" && cp build/modele/PIECE.OBJ build/modele/CUBE.OBJ "$D/OBJETS/" || exit 1      # deux objets d'exemple
 cp $B/BIN/*.IRX "$D/BIN/" || exit 1
 cp build/cc_im1.imx "$D/CC.IMX" || exit 1
 cp build/as_im1.imx "$D/AS.IMX" || exit 1

@@ -177,7 +177,12 @@ void finit(int p, int code) {
     fa_fin(p);                     /* un fichier en cours d'écriture, pas fermé : abandonné (fat.c, T22) */
     retenu &= ~(1 << p);           /* sa marque part avec lui (rapport 11 §2) */
     if (attendu == p) attendu = -1;
-    if (film == p) film = -1;
+    if (film == p) {
+        film = -1;
+#ifdef IM1
+        AUD_CTRL = AUD_CTRL & 0x70 | 0x80;     /* arrêté de force, il n'a pas pu le faire : ampli éteint, file vidée, volume gardé (rapport 37 §3) */
+#endif
+    }
     for (f = 0; f < NFEN; f++) if (fens[f].prise && fens[f].place == p) ferme(f);
     for (q = 0; q < NPLACE; q++) if (q != p && etat[q] != LIBRE && parent[q] == p) detache(q);
     if (etat[p] != LIBRE && parent[p] >= 0) {
