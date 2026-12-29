@@ -65,6 +65,7 @@ int media_ici(char *u, int quoi) {
     if (quoi == 2) { if (!strcmp(m, "IMA1") || !strcmp(m, "IMA2")) prog = "GIF.IMX"; }
     else if (!strcmp(m, "IMV1")) prog = "PLAY.IMX";
     else if (!strcmp(m, "IMV2")) prog = "FILM.IMX";
+    else if (!strcmp(m, "IMV3")) { faute_txt(u, "en fen\xEAtre : medias NOM &"); return 1; }    /* pas de plein écran (rapport 39 §3) */
     if (!prog) { faute_txt(u, quoi == 2 ? "ce n'est pas un GIF (.IMA)" : "ce n'est pas une vid\xE9o (.IMV)"); return 1; }
     cat(cat(cat(tmp, prog), " "), u);
     return lance_media(prog);

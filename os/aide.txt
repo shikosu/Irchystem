@@ -190,7 +190,8 @@ gif FICHIER.IMA
 @play
 play FICHIER.IMV
   Joue une vidéo avec son son, en plein écran. Une touche arrête.
-  PLAY.IMX ou FILM.IMX, selon le format du fichier.
+  PLAY.IMX ou FILM.IMX, selon le format du fichier. Un film IMV3
+  (640 x 360) joue en fenêtre seulement : medias FICHIER.IMV &
 @medias
 medias [FICHIER | DOSSIER] &
   Une fenêtre avec les GIF et les vidéos d'un dossier : un clic les joue.
