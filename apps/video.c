@@ -979,6 +979,22 @@ void eclaire1(void) {              /* IMV1 : passer des jetons, jusqu'au bout de
     else if (J[JFIN] && ++eph == 2 + np) eph = 7;
 }
 
+/* IMV3 : l'enregistrement en ep est-il là en entier ? Sinon on n'en prend rien, pas même le son : d'un fichier coupé, on joue
+   exactement les images dont tous les mots sont là (rapport 39 §9). Un nombre impossible : coupe, on s'arrête avant lui. */
+int entier(void) {
+    struct pos q;
+    unsigned n, l, d;
+    q = ep;
+    d = dispo(&ep);
+    n = mot(&q);
+    if (n > 1024 || n && !avec_son) { coupe = 1; return 0; }
+    if (d < n + 2) return 0;
+    avance(&q, n);
+    l = mot(&q);
+    if (l < 11 || l > 5500) { coupe = 1; return 0; }
+    return d >= n + l + 2;
+}
+
 void eclaire(void) {
     unsigned n, k;
     while (ek < nimg && ek - dk < NQ - 1 && !mauvais && !coupe) {
@@ -1009,10 +1025,11 @@ void eclaire(void) {
             continue;
         }
         if (!dispo(&ep)) return;
+        if (v3 && !eph && !entier()) return;
         if (v1 && eph) { eclaire1(); continue; }
         n = mot(&ep);
         if (eph == 0) {
-            if (n > (v1 ? 16384 : 1024) || n && !avec_son) { if (v3) coupe = 1; else mauvais = 1; return; }
+            if (n > (v1 ? 16384 : 1024) || n && !avec_son) { mauvais = 1; return; }
             if (avec_son) du[ek & NQ - 1] = v1 && ek ? pousse - 7875 / fps : pousse;     /* IMV1 : le son a une image d'avance */
             else {
                 du[ek & NQ - 1] = tms;
@@ -1025,7 +1042,6 @@ void eclaire(void) {
             continue;
         }
         if (v3) {                  /* IMV3 : la longueur de l'image, qu'on passe d'un coup */
-            if (n < 11 || n > 5500) { coupe = 1; return; }
             avance(&ep, n);
             eph = 7;
             continue;
@@ -1572,7 +1588,15 @@ void tour(void) {                  /* une image de l'écran */
     if (dk == nimg) { termine(FINI); return; }
     if (!v3 || mode != JOUE) lit_un_peu(dt);
     eclaire();
-    if (sd_faute || mauvais || coupe && ek == dk || fini_lu && ek == dk && (eph != 1 || !dispo(&ep))) { termine(ERREUR); return; }
+    if (sd_faute || mauvais) { termine(ERREUR); return; }
+    if (coupe && ek == dk || fini_lu && ek == dk && (eph != 1 || !dispo(&ep))) {
+        if (v3 && avec_son) {      /* IMV3 : d'abord le son qui attend dans la file, et son dernier mot (comme à la fin) */
+            if (AUD_STAT & 0x7FF) { AUD_CTRL = 3; vide = 0; return; }
+            if (++vide < 2) return;
+        }
+        termine(ERREUR);
+        return;
+    }
     reste = ts - ip[dk & NQ - 1].s;
     if (mode == CHARGE) {
         ralentit(2);
@@ -1669,8 +1693,9 @@ int prepare(void) {                /* le fichier, la priorité, la fenêtre et s
     v3 = sec[1] == 0x5633;
     fl = sec[9];
     if (i < 0 || sec[0] != 0x494D || !v1 && !v3 && sec[1] != 0x5632 || sec[2] != 1 || sec[5] < 1 || sec[5] > 60 || !(sec[7] | sec[8])
-        || (v1 ? !regle1() : sec[3] != (v3 ? L : 320) || sec[4] != (v3 ? H : 180))) return faute("pas une vid\xE9o");
-    if (v1 && enmoins) {           /* on lira aussi le dernier secteur, jusqu'à la fin du fichier */
+        || (v1 ? !regle1() : sec[3] != (v3 ? L : 320) || sec[4] != (v3 ? H : 180))
+        || v3 && (sec[5] > 30 || sec[6] != 15750)) return faute("pas une vid\xE9o");
+    if ((v1 || v3) && enmoins) {   /* on lira aussi le dernier secteur, jusqu'à la fin du fichier */
         enmoins = 256 - enmoins;
         if (!++restl0) resth0++;
     } else enmoins = 0;

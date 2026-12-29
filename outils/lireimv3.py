@@ -85,13 +85,10 @@ def image_suivante(prec, mots):
         if y1 > y0 and x1 > x0:
             img[y0:y1, x0:x1] = prec[y0 + dy:y1 + dy, x0 + dx:x1 + dx]
     p = 1
-    ecrit = np.zeros((H, L), bool)
     compte = {}
 
     def pose(y, x, bloc):
-        h, l = min(bloc.shape[0], H - y), bloc.shape[1]
-        _exige(not ecrit[y:y + h, x:x + l].any(), 'pixel écrit deux fois')
-        ecrit[y:y + h, x:x + l] = True
+        h, l = min(bloc.shape[0], H - y), bloc.shape[1]                   # un pixel écrit deux fois : le dernier gagne
         img[y:y + h, x:x + l] = bloc[:h]
 
     for s, taille in enumerate(TAILLES):
@@ -139,7 +136,9 @@ def lire(chemin):
     d = open(chemin, 'rb').read()
     m = np.frombuffer(d[:len(d) & ~1], '>u2').astype(np.uint16)
     _exige(len(m) >= 256 and m[0] == 0x494D and m[1] == 0x5633 and m[2] == 1, 'pas un IMV3')
-    _exige(m[3] == L and m[4] == H and 1 <= m[5] <= 60, 'dimensions')
+    _exige(m[3] == L and m[4] == H, 'dimensions')
+    _exige(1 <= m[5] <= 30 and m[6] == 15750, 'cadence ou fréquence')      # les mots 10 à 255 et les autres bits du mot 9 : gardés pour plus tard
+    _exige(m[7] or m[8], 'aucune image')
     yield m[:256]
     p = 256
     img = np.zeros((H, L), np.uint16)
