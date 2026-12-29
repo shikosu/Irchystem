@@ -15,5 +15,7 @@ pont:   LI   R7,0xF060
         LI   R7,n_retour
         JALR R0,R7,0
 p_cible: .word 0                ; la fonction à appeler (écrite dans la banque du programme avant chaque appel)
+_p_ici:
 p_ici:  .word 0                 ; la banque de l'interpréteur
+_pontfin:
 pontfin:

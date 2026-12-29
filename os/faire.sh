@@ -5,6 +5,7 @@
 #   FICHIERS.BK2   la deuxième banque de code de FICHIERS.IRX (rapport 34)
 #   DESSIN.BK2     la deuxième banque de code de DESSIN.IRX (rapport 36 §3)
 #   EDIT.BK2       la 2e banque de code de l'éditeur, à la racine à côté de EDIT.IRX
+#   DEBUG.BK2      la 2e banque de code du débogueur, à la racine à côté de DEBUG.IRX (rapport 38)
 #   *.IRX          les programmes de apps/ (et ceux des essais, tests/noyau/progs/), en 0xC000 (code) et 0xA000 (données)
 #   BIN/*.IRX      les programmes texte de apps/bin/ (wc, grep, cp, ps, mkdir...) : le dossier /BIN de la carte (rapport 08, choix T21). Le menu
 #                  du fond ne les montre pas ; le Terminal cherche NOM.IRX dans le dossier courant, puis /BIN, puis la racine.
@@ -38,6 +39,7 @@ for c in apps/*.c tests/noyau/progs/*.c; do
     [ $n = fichiers ] && continue      # deux banques de code : apps/fichiers/faire.sh
     [ $n = dessin ] && continue        # deux banques de code : apps/dessin/faire.sh
     [ $n = edit ] && continue              # deux banques de code : apps/edit/faire.sh, plus bas
+    [ $n = debug ] && continue             # deux banques de code : apps/debug/faire.sh, plus bas
     $CC -t 0xC000 -d 0xA000 -s irx0.s -I lib -I apps -o $B/$n.s $c || exit 1
     $AS -s -I lib $B/$n.s $B/$N.IRX > $B/$n.sym || exit 1
     echo "$N.IRX : $(head -1 $B/$n.sym)"
@@ -48,6 +50,7 @@ sh apps/fichiers/faire.sh $B || exit 1
 # Dessin (rapport 36 §3) : DESSIN.IRX et sa deuxième banque de code DESSIN.BK2
 sh apps/dessin/faire.sh $B || exit 1
 sh apps/edit/faire.sh $B || exit 1     # EDIT.IRX et EDIT.BK2 (rapport 16)
+sh apps/debug/faire.sh $B || exit 1    # DEBUG.IRX et DEBUG.BK2 (rapport 38)
 # la visionneuse 3D et le modeleur (rapports 25 et 14 à 24), fabriqués à part, et deux objets d'exemple dans /OBJETS
 sh apps/voir/faire.sh > /dev/null && cp build/voir/VOIR.IRX $B/ || exit 1
 sh apps/modele/faire.sh > /dev/null && cp build/modele/MODELE.IRX build/modele/MODELE.BK2 build/modele/MODELE.BK3 $B/ || exit 1

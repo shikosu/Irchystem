@@ -36,6 +36,7 @@ e_apres: .word 0                ; -18 : X_NOYAU ou X_APRES pendant ces appels, 0
 e_pas:  .word 0                 ; -17 : le premier mot de « suite », pendant un pas
 t_mul:  .word i_mul,i_mulhu,i_mulh,i_res,i_div,i_div,i_div,i_div                  ; -16
 t_alu:  .word a_add,a_sub,a_and,a_or,a_xor,a_sll,a_srl,a_sra                      ; -8
+_et:
 et:     .word 0,0,0,0,0,0,0,0   ; 0 : R0 (toujours 0) à R7
 e_d:    .word 0                 ; 8 : BANK0 du programme : D, ou une autre des siennes (lib/banques.s)
 e_f:    .word 0                 ; 9 : F
@@ -735,7 +736,9 @@ i_sys:  LI   R1,ARRET
         LLI  R1,X_POINT
         B    sortie
 i_resj: J    i_res
-faute_pile: LLI R1,X_PILE
+faute_pile: LW R1,10(R5)        ; R6 reprend sa valeur d'avant : l'instruction n'est pas faite
+        SW   R1,6(R5)
+        LLI  R1,X_PILE
         B    faute
 faute_acces: MOV R2,R1          ; R1 = l'adresse
         LLI  R1,X_ACCES

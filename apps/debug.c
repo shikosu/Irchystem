@@ -1,0 +1,356 @@
+/* debug.c : DEBUG.IRX et DEBUG.BK2, le débogueur d'Irchystem (rapport 38). « debug NOM [arguments] »
+*/
+#include "irx.h"
+#include "plus.h"
+#include "arret.h"
+#include "banques.h"
+#define G
+#include "debug/vars.h"
+#include "debug/appels.h"
+#include "debug/commun.c"
+
+enum { K_F2 = 0x13B, K_F5 = 0x13E, K_F6, K_F7, K_F8, K_F9, K_F10, K_F11, MAJ = 0x22 };
+int f;                             /* ma fenêtre */
+int active;                        /* elle a le clavier */
+int img;                           /* 1 : images(f, 1) est demandé */
+int change_msg;                    /* le programme a écrit : les messages sont à redessiner */
+struct evt gar[NGARDE];            /* les événements de ses fenêtres qu'il n'attendait pas */
+int ngar;
+extern int _ldata[];               /* __ldata : la fin de mon code et de mes constantes */
+
+void arrete(int r, int d);
+void defile(int n);
+#include "debug/ecran.c"
+#include "debug/servir.c"
+
+int rien(void) { return 0; }
+
+/* ---- s'arrêter, repartir ---- */
+void ouvre_fen(int x, int y) {     /* ma fenêtre, neuve : devant les autres, avec le clavier */
+    char t[44];
+    cat(cat(t, "D\xE9" "bogueur : "), nom);
+    f = fenetre(t, large, haut);
+    if (f < 0) return;
+    if (x >= -1200) placer(f, x, y);
+    etirable(f, LMIN, HMIN);
+    active = 1;
+    img = 0;
+}
+/* Le noyau n'a pas de fonction pour mettre une fenêtre devant : la mienne est refaite au même endroit, dans la même image de l'écran */
+void devant(void) {
+    int t[120], n, i, v;
+    if (active) return;
+    n = fenetres(t, 20);
+    for (i = 0; i < n && t[6 * i] != f; i++) ;
+    if (i == n) return;
+    v = f;
+    ouvre_fen(t[6 * i + 1], t[6 * i + 2]);
+    if (f < 0) f = v; else fermer_fenetre(v);
+}
+
+char *raisons[] = { "", "point d'arr\xEAt", "", "", "", "division par z\xE9ro", "acc\xE8s \xE0 0x", "pile pleine", "saut \xE0 0x", "BANK0 = ",
+                    "deuxi\xE8me banque de code : pas sous le d\xE9" "bogueur", "programme fini, code ", "arr\xEAt\xE9",
+                    "outil() ou plein() : pas sous le d\xE9" "bogueur", "banque(", "", "condition impossible \xE0 calculer" };
+
+void ou_ca(char *p) {              /* « , ligne 12 de CALC.C, dans calcule » : la première fonction qui a une ligne, en partant du bas */
+    int k, l;
+    for (k = 0; k < napp && !ligne_de(apc[k]); k++) ;
+    if (k == napp) { cath(cat(p, ", en 0x"), pc); return; }
+    if (k) { nom_fonction(apc[0]); p = cat(cat(p, ", dans "), txt); }
+    l = nom_fonction(apc[k]);
+    p = catn(cat(p, ", ligne "), l & 0x1FFF);
+    cat(cat(cat(cat(p, " de "), fnom[(l >> 13 & 7) - 1]), ", dans "), txt);
+}
+
+void arrete(int r, int d) {        /* le programme s'arrête : r = X_..., d = le détail (adresse, code de fin...) */
+    char t[160], *p;
+    int k;
+    raison = r;
+    info = d;
+    etat = r == X_FIN ? FINI : ARRETE;
+    releve();
+    p = cat(t, raisons[r]);
+    if (r == X_ACCES || r == X_SAUT) p = cath(p, d);
+    if (r == X_FIN) { if (d < 0) p = cat(p, "-"); catn(p, d < 0 ? -d : d); }
+    if (r == X_BANQUE) p = cat(catn(p, d), " : pas une banque du programme");
+    if (r == X_BANQUES) p = cat(catn(p, d), ") : sous le d\xE9" "bogueur, banque(0) \xE0 banque(3) seulement");
+    if (r != X_FIN) ou_ca(p);
+    if (r != X_LIGNE) dit(t, r == X_FIN || r == X_POINT || r == X_ARRET ? BLEU : ROUGE);
+    if (r == X_FIN) fin_prog();
+    for (k = rrouge = 0; k < 8; k++) { rrouge |= (reg[k] != vreg[k]) << k; vreg[k] = reg[k]; }
+    nouveau = 1;
+    adeb = 0;
+    if (img) { images(f, 0); img = 0; }
+    if (r != X_FIN) {
+        for (k = 0; k < napp - 1 && !ligne_de(apc[k]); k++) ;      /* on montre la première fonction qui a un source */
+        if (!ligne_de(apc[k])) k = 0;
+        choisi = k;
+        if ((curl = ligne_de(apc[k]))) va_voir(curl);
+    }
+    devant();
+}
+
+void repart(int quoi) {            /* F5 : 0 ; un pas : 1 ligne, 2 entrer, 3 sortir, 4 jusqu'à main */
+    if (etat != ARRETE) return;
+    if (quoi) debut_pas(quoi); else saute = 1;
+    etat = MARCHE;
+}
+void recommence(void) {
+    if (etat == RIEN) return;
+    if (etat != FINI) { etat = ARRETE; fin_prog(); }
+    depart();
+    etat = ARRETE;
+    if (avecsym) repart(4); else arrete(X_LIGNE, 0);
+}
+
+/* ---- commandes ---- */
+void bascule_en(int l) {
+    int r;
+    if (!l || !avecsym) return;
+    r = bascule(l);
+    if (!r) dit("pas de code \xE0 partir de cette ligne", BLEU);
+    if (r == -1) dit("d\xE9j\xE0 16 points d'arr\xEAt", BLEU);
+    if (r > 0 || r < -2) { curl = r; va_voir(r); }
+}
+
+void demande(int quoi, char *titre_, char *debut) {
+    saisie = quoi;
+    cat(cat(invite, titre_), quoi == S_VAL ? " = " : " : ");
+    cat(sais, debut);
+}
+
+void nom_choisi(void) {            /* l'expression de la rangée choisie, dans ex ; "" : aucune */
+    ex[0] = 0;
+    if (vsel < 0) return;
+    if (vsel < nvoir) strcpy(ex, voir[vsel]);
+    else { locales(); if (vsel - nvoir < nvl) { val_loc(vsel - nvoir, 0); strcpy(ex, txt); } }
+}
+
+void ajoute_var(char *s) {
+    if (nvoir == NVOIR) { dit("d\xE9j\xE0 12 variables choisies", BLEU); return; }
+    strcpy(voir[nvoir], s);
+    vmode[nvoir++] = 0;
+    vsel = vdeb = nvoir - 1;
+}
+
+void valide(void) {                /* Entrée dans la ligne de saisie */
+    int q, k, r;
+    char *p;
+    q = saisie;
+    saisie = 0;
+    for (p = sais; *p == ' '; p++) ;
+    if (q == S_VAR) { if (*p) ajoute_var(p); }
+    else if (q == S_VAL) {
+        if (!*p) return;
+        strcpy(txt, p);
+        r = change();
+        if (r) dit(r == 4 ? "valeur mal \xE9" "crite" : errval[r], BLEU);
+    } else if ((k = point_en(curl)) >= 0) {
+        ptn[k] = ptc[k] = pte[k][0] = 0;
+        r = 1;
+        for (q = 0; p[q]; q++) if (p[q] < '0' || p[q] > '9') r = 0;
+        if (*p && r) ptn[k] = atoi(p);
+        else if (*p) strcpy(pte[k], p);
+    }
+}
+
+void touche(int t, int mods) {
+    int maj, n, k;
+    char s[2];
+    maj = mods & MAJ;
+    if (saisie) {
+        n = strlen(sais);
+        if (t == T_ENTREE) valide();
+        else if (t == T_ECHAP) saisie = 0;
+        else if (t == T_ARRIERE) { if (n) sais[n - 1] = 0; }
+        else if (t >= 32 && t < 256 && n < (saisie == S_COND ? NCOND - 1 : NEXP - 1)) { sais[n] = t; sais[n + 1] = 0; }
+        return;
+    }
+    if (t == K_F5 && maj) recommence();
+    else if (t == K_F5) repart(0);
+    else if (t == K_F6) { f6_vu = 0; if (etat == MARCHE) arrete(X_ARRET, 0); }
+    else if (t == K_F10) repart(1);
+    else if (t == K_F11) repart(maj ? 3 : 2);
+    else if (t == K_F9 && maj) {
+        if (point_en(curl) < 0) bascule_en(curl);
+        if ((k = point_en(curl)) >= 0) {
+            if (ptn[k]) catn(txt, ptn[k]); else strcpy(txt, pte[k]);
+            demande(S_COND, "condition (i == 5), ou nombre de passages", txt);
+        }
+    } else if (t == K_F9) bascule_en(curl);
+    else if (t == K_F7) { if (nfic) { if (++vfic == nfic) vfic = 0; vy = 1; vx = 0; } }
+    else if (t == K_F2 && vsel >= 0) {
+        nom_choisi();
+        if (vsel >= nvoir) ajoute_var(ex);
+        if (vsel < nvoir && ++vmode[vsel] == 3) vmode[vsel] = 0;
+    } else if (t == T_SUPPR && vsel >= 0 && vsel < nvoir) {
+        for (k = vsel; k < nvoir - 1; k++) { strcpy(voir[k], voir[k + 1]); vmode[k] = vmode[k + 1]; }
+        nvoir--;
+        vsel = -1;
+    } else if (t == T_ENTREE || t == '=') {
+        nom_choisi();
+        if (ex[0] && etat == ARRETE) demande(S_VAL, ex, "");
+    } else if (t == T_HAUT || t == T_BAS) {
+        if (!curl) curl = vfic + 1 << 13 | vy;
+        n = (curl & 0x1FFF) + (t == T_BAS ? 1 : -1);
+        if ((curl >> 13 & 7) - 1 == vfic && n >= 1 && n <= flig[vfic]) curl = curl & 0xE000 | n;
+        if (n < vy && n > 0) vy = n;
+        if (n >= vy + HL) vy = n - HL + 1;
+    } else if (t == T_PGHAUT) defile(-HL);
+    else if (t == T_PGBAS) defile(HL);
+    else if (t == T_GAUCHE) vx = vx > 8 ? vx - 8 : 0;
+    else if (t == T_DROITE) { if (vx < 120) vx += 8; }
+    else if (t > 32 && t < 256 && !(mods & 0x11)) {
+        s[0] = t;
+        s[1] = 0;
+        demande(S_VAR, "variable \xE0 suivre", s);
+    }
+}
+
+void defile(int n) {
+    int m;
+    if (!nfic) return;
+    m = flig[vfic] - HL + 1;
+    vy += n;
+    if (vy > m) vy = m;
+    if (vy < 1) vy = 1;
+}
+
+void clic(struct evt *e) {
+    int l, k;
+    if (e->y < HB) {
+        k = bouton(e->x);
+        if (k) touche(k & 0x3FFF, k & 0x4000 ? MAJ : 0);
+        return;
+    }
+    if (e->x < large - CD && e->y < ybas) {        /* le source : la marge pose un point d'arrêt, le texte choisit la ligne */
+        l = vy + (e->y - HB >> 4);
+        if (!nfic || l > flig[vfic]) return;
+        curl = vfic + 1 << 13 | l;
+        if (e->boutons == B_DROIT) touche(K_F9, MAJ);
+        else if (e->x < MARGE) bascule_en(curl);
+        return;
+    }
+    if (e->y < ybas) {
+        k = vdeb + (e->y - HB - 96 >> 4);
+        if (e->y < HB + 96) return;
+        if (k == vsel) { touche(T_ENTREE, 0); return; }            /* un second clic sur la même : changer sa valeur */
+        vsel = k < nvoir + (etat == ARRETE ? locales() : 0) ? k : -1;
+        return;
+    }
+    k = adeb + (e->y - ybas - 16 >> 4);
+    if (e->x < CD && e->y >= ybas + 16 && e->y < ybas + 16 + 16 * NB && k < napp && etat == ARRETE) {
+        choisi = k;
+        if ((l = ligne_de(apc[k]))) { curl = l; va_voir(l); }
+    }
+}
+
+void molette(struct evt *e) {
+    int n;
+    n = e->touche;
+    if (e->y >= ybas) {
+        if (e->x < CD) { adeb -= n; return; }
+        mvue += n;
+        if (mvue > mnb - NB) mvue = mnb - NB;
+        if (mvue < 0) mvue = 0;
+    } else if (e->x < large - CD) defile(-3 * n);
+    else vdeb -= n;
+}
+
+/* ---- départ ---- */
+int charge_bk2(void) {             /* DEBUG.BK2 : 0, 1 absent, 2 fait pour un autre DEBUG.IRX */
+    int k, n, *p;
+    if (fichier_op(1, "/DEBUG.BK2", 0) && fichier_op(1, "DEBUG.BK2", 0)) return 1;
+    if (apific(7, &n, 0, 1) || !nbfic) return 1;
+    for (k = 0; !apific(7, tamp, 0, 256) && nbfic; k += n) {
+        n = nbfic;
+        if (n > 8192 - k) return 2;
+        ecrire_banque(bk[B_CODE2], k, tamp, n);
+    }
+    lire_banque(bk[B_CODE2], 0, &n, 1);
+    for (p = (int *)0xC000; p != _ldata; p++) n -= *p;
+    return k && !n ? 0 : 2;
+}
+
+char *refus[] = { "", " : introuvable (NOM.IRX)", " : ce n'est pas un programme .IRX ordinaire",
+                  " a une deuxi\xE8me banque de code : pas sous le d\xE9" "bogueur" };
+
+void prepare(void) {               /* charge tout ce qui porte ce nom */
+    char t[120], *p;
+    int r;
+    if (!nom[0]) { dit("usage : debug NOM [arguments]", ROUGE); return; }
+    if ((r = charge_prog())) { cat(cat(t, nom), refus[r]); dit(t, ROUGE); return; }
+    r = charge_sym();
+    p = cat(t, nom);
+    if (r == 1) { cat(p, ".SYM : absent ; ccd NOM.C le fabrique"); dit(t, BLEU); }
+    if (r == 2) { cat(p, ".SYM n'est pas celui de ce programme : ccd NOM.C le refait"); dit(t, ROUGE); }
+    if (!r && (r = charge_src()) >= 0) { cat(cat(t, fnom[r]), " : introuvable"); dit(t, ROUGE); }
+    if (trop) dit("trop de symboles ou de lignes : la suite manque", ROUGE);
+    etat = FINI;
+    recommence();
+}
+
+void lit_args(void) {              /* « NOM[.IRX|.C] arguments » */
+    char a[64], *p;
+    int i, k;
+    a[0] = 0;
+    lire_arguments(a, 64);
+    for (p = a; *p == ' '; p++) ;
+    for (i = k = 0; *p && *p != ' '; p++) {
+        nom[i++] = *p >= 'a' && *p <= 'z' ? *p - 32 : *p;
+        if (*p == '/') k = 0;
+        if (*p == '.' && !k) k = i;
+    }
+    nom[k ? k - 1 : i] = 0;
+    while (*p == ' ') p++;
+    strcpy(args, p);
+}
+
+int main(void) {
+    struct evt e;
+    int i, t, r;
+    for (i = 0; i < 14; i++) bk[i] = banque(i);
+    lit_args();
+    large = LARGE;
+    haut = HAUT;
+    vsel = sx = -1;
+    vy = 1;
+    if (version() < 0x0F01) return 1;
+    mesure();
+    ouvre_fen(-2000, 0);
+    if (f < 0) return 1;
+    if ((r = charge_bk2())) {
+        texte(f, 8, 8, r == 1 ? "DEBUG.BK2 absent de la carte." : "DEBUG.BK2 est fait pour un autre DEBUG.IRX.", NOIR, BLANC);
+        texte(f, 8, 24, "Copie DEBUG.IRX et DEBUG.BK2 ensemble \xE0 la racine de la carte.", NOIR, BLANC);
+        montrer(f);
+        do t = evenement(f, &e); while (t != FERMER && t != TOUCHE);
+        return 1;
+    }
+    prepare();
+    affiche(1);
+    for (;;) {
+        if (etat == MARCHE && !attend_e) {
+            tranche();
+            if (etat != MARCHE) affiche(1);
+            else if (change_msg) affiche(0);
+        }
+        i = etat == MARCHE && !attend_e;           /* le programme calcule : une image nous rend la main */
+        if (i != img) images(f, img = i);
+        t = evenement(etat == MARCHE && attend_e ? -1 : f, &e);
+        if (e.f != f) {
+            pour_lui(&e);
+            if (etat != MARCHE) affiche(1);
+            continue;
+        }
+        if (t == IMAGE || t == BOUGE || t == LACHE) continue;
+        if (t == FERMER) { fin_prog(); return 0; }
+        if (t == ACTIVE || t == INACTIVE) { active = t == ACTIVE; continue; }
+        if (t == TOUCHE) touche(e.touche, e.mods);
+        else if (t == APPUI) clic(&e);
+        else if (t == MOLETTE) molette(&e);
+        else if (t == TAILLE) {
+            if (redimensionner(f, e.x, e.y)) { large = e.x; haut = e.y; mesure(); }
+        }
+        affiche(1);
+    }
+}
