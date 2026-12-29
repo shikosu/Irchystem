@@ -22,4 +22,4 @@ int val_expr(int mode);
 int val_loc(int k, int mode);
 int change(void);
 /* vers la banque 1 */
-int rien(void);
+void souffle(int pct);

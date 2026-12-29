@@ -1,18 +1,49 @@
 /* charge.c : lire NOM.IRX, NOM.SYM (rapport 38 §2.1) et les sources ; préparer un départ. Banque 2. */
 
-int ouvre(char *ext) {             /* NOM + ext ; 0 : ouvert en lecture */
-    cat(cat(chemin, nom), ext);
-    tn = ti = 0;
-    return fichier_op(1, chemin, 0);
+/* Aucun tour ne dure longtemps : un fichier est lu brut dans la SDRAM (BRUT : les banques que le programme recevra), puis découpé. Entre
+   deux morceaux, souffle() (banque 1) montre l'avancement et rend la main s'il est temps. */
+enum { BRUT = B_PROG, NBRUT = 0x7E00 };            /* mots au plus : quatre banques, moins un secteur */
+
+void mots_brut(int b, unsigned i, int n, int ecrit) {  /* tamp : les n mots à partir du mot i, dans les banques bk[b] et suivantes ; un bloc de 256 */
+    if (ecrit) ecrire_banque(bk[b] + (i >> 13), i & 0x1FFF, tamp, n);
+    else lire_banque(bk[b] + (i >> 13), i & 0x1FFF, tamp, n);
 }
 
-int car(void) {                    /* caractère suivant du fichier ouvert, -1 à la fin */
-    if (ti == tn) {
-        ti = tn = 0;
-        if (apific(7, tamp, 1, 256) || !nbfic) return -1;
-        tn = nbfic;
+/* Le fichier « chemin » en entier, à partir du mot i de la banque b, max mots au plus : bn = mots lus. Rend 0, 1 (absent), 2 (trop long :
+   bn = max). C'est la première moitié de l'avancement. */
+int lit_brut(int b, unsigned i, unsigned max) {
+    int t[3];
+    unsigned n;
+    if (fichier_op(4, chemin, t) || t[2] & 0x10 || fichier_op(1, chemin, 0)) return 1;
+    n = (unsigned)t[1] >> 1 | t[0] << 15;          /* mots attendus : pour l'avancement seulement */
+    if (t[0] > 1 || n > max) n = max;
+    for (bn = 0; !apific(7, tamp, 0, 256) && nbfic; bn += nbfic) {
+        if (bn + nbfic > max) return 2;
+        mots_brut(b, i + bn, nbfic, 1);
+        souffle((bn >> 5) * 50 / ((n >> 5) + 1));
     }
-    return tamp[ti++];
+    return 0;
+}
+
+int lit_nomf(char *ext) {          /* NOM + ext dans BRUT, pour car() */
+    cat(cat(chemin, nom), ext);
+    tn = ti = bi = 0;
+    return lit_brut(BRUT, 0, NBRUT);
+}
+
+int car(void) {                    /* caractère suivant du fichier lu par lit_nomf(), -1 à la fin */
+    int w;
+    if (ti == tn) {
+        tn = bn - bi < 256 ? bn - bi : 256;
+        ti = 0;
+        if (!tn) return -1;
+        souffle(50 + (bi >> 5) * 50 / ((bn >> 5) + 1));
+        mots_brut(BRUT, bi, tn, 0);
+        bi += tn;
+        tn *= 2;
+    }
+    w = tamp[ti >> 1];
+    return ti++ & 1 ? w & 255 : w >> 8 & 255;
 }
 
 void remplit(int b, int a, int n, int v) {         /* n mots de la banque b, à partir de a, valent v */
@@ -36,14 +67,14 @@ int const16(int i) { return tamp[i] & 255 | tamp[i + 1] << 8; }    /* LLI, LUI *
 
 /* NOM.IRX, dans P. Rend 0, ou le numéro d'un message (debug.c) : 1 absent, 2 pas un programme .IRX ordinaire, 3 deux banques de code. */
 int charge_prog(void) {
-    int k;
-    if (!ouvre(".BK2")) return 3;
-    if (ouvre(".IRX")) return 1;
-    if (apific(7, tamp, 0, 1) || !nbfic || tamp[0] != 0xC000) return 2;
-    for (nmots = 0; !apific(7, tamp, 0, 256) && (k = nbfic); nmots += k) {
-        if (nmots + k > 8192) return 2;
-        ecrire_banque(bk[B_P], nmots, tamp, k);
-    }
+    int k, t[3];
+    cat(cat(chemin, nom), ".BK2");
+    if (!fichier_op(4, chemin, t)) return 3;
+    if ((k = lit_nomf(".IRX"))) return k;
+    if (bn > 8193 || lis1(bk[BRUT], 0) != 0xC000) return 2;
+    nmots = bn - 1;                /* sans le mot d'adresse */
+    recopie(bk[BRUT], 1, bk[B_P], 0, nmots < 8191 ? nmots : 8191);
+    if (nmots == 8192) ecris1(bk[B_P], 8191, lis1(bk[BRUT + 1], 0));
     /* le départ irx0.s : ses 24 premiers mots disent où sont les données ; puis l'appel de main */
     lire_banque(bk[B_P], 0, tamp, 32);
     if (nmots < 32 || tamp[0] != 0x4CFF || tamp[1] != 0x5CBF || (tamp[2] & 0xFF00) != 0x4200 || tamp[4] != 0x4400 || tamp[5] != 0x54A0) return 2;
@@ -105,7 +136,8 @@ int charge_sym(void) {
     remplit(bk[B_LIG], 0, 8192, 0);
     ecris1(bk[B_NOMS], 0, 0);      /* le nom 0 : vide */
     nnoms = 1;
-    if (ouvre(".SYM")) return 1;
+    if ((k = lit_nomf(".SYM")) == 1) return 1;
+    if (k) trop = 1;
     while ((c = car()) >= 0) {
         if (c < ' ') continue;
         a = 0;                     /* quatre chiffres hexadécimaux, puis un signe */
@@ -155,30 +187,35 @@ int charge_sym(void) {
 /* ---- les sources, tous lus au départ : pendant que le programme tourne, le seul flux de lecture du moniteur est à lui ---- */
 /* Rend le numéro du premier fichier introuvable, -1 : tous là ; trop : il n'y a plus de place. */
 int charge_src(void) {
-    int i, k, p, c, w, li, r, *q, idx[64], ni;
+    int i, k, c, w, li, r, n, idx[64], ni;
+    unsigned p, d;                 /* caractères déjà pris */
     r = -1;
-    p = li = 0;                    /* caractères et lignes déjà pris */
+    p = li = 0;
     for (i = 0; i < nfic; i++) {
         fdeb[i] = li;
         flig[i] = 0;
         for (k = strlen(nom); k > 0 && nom[k - 1] != '/'; k--) ;   /* à côté du programme */
         memcpy(chemin, nom, k);
         strcpy(chemin + k, fnom[i]);
-        if (fichier_op(1, chemin, 0)) { if (r < 0) r = i; continue; }
+        k = lit_brut(B_TXT, p >> 1, (TMAX - p) >> 1);
+        if (k == 1) { if (r < 0) r = i; continue; }
+        if (k) trop = 1;
         idx[0] = p;
         ni = 1;
-        while (!apific(7, tamp, 0, 256) && nbfic) {
-            if (p >= TMAX - 512 || li >= 8192 - 64) { trop = 1; break; }
-            ecrire_banque(bk[p & 0x4000 ? B_TXT2 : B_TXT], (p & 0x3FFF) >> 1, tamp, nbfic);
-            for (k = 0; k < 2 * nbfic; k++) {
+        for (d = 0; d < bn; d += n) {              /* où commence chaque ligne */
+            if (li >= 8192 - 600) { trop = 1; break; }
+            n = bn - d < 256 ? bn - d : 256;
+            souffle(50 + (d >> 5) * 50 / ((bn >> 5) + 1));
+            mots_brut(B_TXT, (p >> 1) + d, n, 0);
+            for (k = 0; k < 2 * n; k++) {
                 w = tamp[k >> 1];
                 c = k & 1 ? w & 255 : w >> 8 & 255;
                 if (c != 10) continue;
                 if (ni == 64) { ecrire_banque(bk[B_IDX], li, idx, 64); li += 64; ni = 0; }
-                idx[ni++] = p + k + 1;
+                idx[ni++] = p + 2 * d + k + 1;
             }
-            p += 2 * nbfic;
         }
+        p += 2 * d;
         ecrire_banque(bk[B_IDX], li, idx, ni);
         li += ni;
         flig[i] = li - fdeb[i];

@@ -13,6 +13,8 @@ int large, haut;
 int HL, LC, ybas;                  /* lignes de source ; ses colonnes ; le haut des deux cadres du bas */
 int vfic, vy, vx;                  /* le source montré : fichier, première ligne (1...), première colonne */
 int curl;                          /* la ligne choisie ((fichier + 1) << 13 | ligne), 0 : aucune */
+int avance_c = -1;                 /* pendant le chargement : pour cent ; sinon -1 */
+int montre_ent;                    /* 1 : la ligne d'état dit que le programme attend son entrée */
 char lb[136];
 char msgs[NMSG][LMSG];
 int mcol[NMSG], mnb, mvue;         /* couleur de chaque message ; leur nombre ; lignes remontées à la molette */
@@ -105,7 +107,7 @@ void source(void) {
         l = vfic + 1 << 13 | n;
         txt[0] = 0;
         p = BLANC;
-        if (nfic && n <= flig[vfic]) {
+        if (nfic && avance_c < 0 && n <= flig[vfic]) {
             lit_ligne(vfic, n, vx);
             if (l == ici) p = choisi ? PALE : JAUNE;
             catn(t, n);
@@ -116,8 +118,8 @@ void source(void) {
             texte(f, 16 + 8 * (4 - strlen(t)), y, t, c ? BLANC : NOIR, c ? BLEU : GRIS);
         } else rect(f, 0, y, MARGE - 4, 16, GRIS);
         rect(f, MARGE - 4, y, 4, 16, p);
-        if (!i && !nfic) cat(txt, etat == RIEN ? "" : "(pas de source : ccd NOM.C fabrique NOM.SYM)");
-        if (!i && nfic && !flig[vfic]) cat(cat(cat(txt, "("), fnom[vfic]), " : introuvable)");
+        if (!i && !nfic) cat(txt, etat == RIEN || avance_c >= 0 ? "" : "(pas de source : ccd NOM.C fabrique NOM.SYM)");
+        if (!i && nfic && avance_c < 0 && !flig[vfic]) cat(cat(cat(txt, "("), fnom[vfic]), " : introuvable)");
         tl(MARGE, y, LC, txt, NOIR, p);
     }
     if ((k = large - CD - MARGE - 8 * LC) > 0) rect(f, MARGE + 8 * LC, HB, k, 16 * HL, BLANC);
@@ -279,8 +281,10 @@ void etat_bas(void) {
     y = haut - 18;
     t[0] = 0;
     if (saisie) cat(cat(cat(t, invite), sais), "_");
+    else if (avance_c >= 0) cat(catn(cat(cat(cat(t, "chargement : "), chemin), " "), avance_c), " %");
     else if (etat == RIEN) cat(t, "rien \xE0 d\xE9" "boguer");
     else if (etat == FINI) cat(t, "programme fini : Maj+F5 pour recommencer");
+    else if (etat == MARCHE && montre_ent) cat(t, "le programme attend son entr\xE9" "e (F6 : l'arr\xEAter)");
     else if (etat == MARCHE) cat(t, "le programme tourne (F6 : l'arr\xEAter)");
     else {
         l = ligne_de(pc);
