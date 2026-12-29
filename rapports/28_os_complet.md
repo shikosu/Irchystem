@@ -36,7 +36,7 @@ Un lot est fini quand ses bancs et la régression sont à 0 échec sur v2lv, ave
 
 | Lot | Contenu | Dépend de | Difficulté |
 |---|---|---|---|
-| **S0** | Files d'événements en SDRAM (banques 46 et suivantes) : environ 5 000 mots rendus au noyau, moins le code d'accès | émulateur | à surveiller : temps par événement, `BANK1` remise avant de rendre la main |
+| **S0** (fait, sauf essai sur v2lv) | Files d'événements en SDRAM (banques 46 et suivantes) : environ 5 000 mots rendus au noyau, moins le code d'accès | émulateur | à surveiller : temps par événement, `BANK1` remise avant de rendre la main |
 | **S1** | Terminal en deux banques (rapport 16) | — | sans changement visible |
 | **S2** | Shell : `;`, `&&`, `\|\|`, `if`/`else`/`fi`, `while`, `for`, `test`, script au départ du Terminal | S1 | un script d'aujourd'hui doit donner le même résultat |
 | **S3** | Tubes `a \| b`, par un fichier de passage | S2 | pas de flux simultanés : `a` finit avant que `b` commence |
