@@ -19,6 +19,7 @@
    reste ouvert d'un tour à l'autre. */
 #include "irx.h"
 #include "im1.h"
+#include "plus.h"
 
 enum { L = 320, NR = 16, YL = 21, YE = YL + 16 * NR + 1, H = YE + 20, X0 = 15, NCOL = 37 };   /* la liste */
 enum { GL = 256, GH = 144, SPI = 36, NIMAX = 224, PART = 8 };   /* un GIF ; SPI : secteurs par image */
@@ -519,6 +520,7 @@ int main(void) {
     if (!un_seul) {
         f = fenetre("M\xE9" "dias", L, H);
         if (f < 0) return 1;
+        repetition(f, 1);
         lit_dossier();
         dessine();
     }

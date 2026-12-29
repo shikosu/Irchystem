@@ -1778,7 +1778,87 @@ def K24():
     e.verifier_fichier('après « o »', 'PL.TXT', ME.octets_de(a))
 
 
-SCENARIOS = [K01, K02, K03, K04, K05a, K05b, K05c, K05d, K05e, K05f, K05g, K05h, K09, K10, K11, K12, K13, K14, K15, K16, K17, K18, K19, K20, K21, K22, K23, K24]
+def K25():
+    """une touche tenue se répète (rapport 05 §6, fonction 69) : au bout de 0,4 s, 30 fois par seconde, et s'arrête au lâcher"""
+    e = Essai('K25')
+    e.demarrer({'T.TXT': b'a' * 200 + b'\r\n' + b'b\r\n' * 60, 'U.TXT': b'0123456789\r\n'})
+    f = e.ouvrir('T.TXT', octets=b'a' * 200 + b'\r\n' + b'b\r\n' * 60, titre=None)
+    cpu = e.b.cpu
+
+    def place():
+        t = str(e.etat(f, e.lire(f)[1]))
+        m = re.search(r'ligne (\d+)/(\d+)\s+col (\d+)', t)
+        e.exiger('la ligne d\'état se lit', m, t)
+        return int(m.group(1)), int(m.group(2)), int(m.group(3))
+
+    def tenir(hid, n, mods=()):
+        for m in mods:
+            cpu.touche(m, True)
+        cpu.touche(hid, True)
+        e.images(n)
+        cpu.touche(hid, False)
+        for m in mods:
+            cpu.touche(m, False)
+        e.images(4)
+
+    def debut():
+        e.k('debut')
+        e.images(4)
+    for n, att in ((10, 1), (20, 1), (60, 19), (120, 49)):
+        debut()
+        tenir(HID['droite'], n)
+        c = place()[2] - 1
+        e.ok('→ tenue %d images : %d pas attendus, à 2 près (exactement 1 avant 0,4 s)' % (n, att), c == 1 if att == 1 else abs(c - att) <= 2, c)
+        e.images(30)
+        e.ok('lâchée : le curseur ne bouge plus', place()[2] - 1 == c, place())
+    debut()
+    tenir(HID['bas'], 60)
+    l = place()[0] - 1
+    e.ok('↓ tenue une seconde : 19 lignes, à 2 près', abs(l - 19) <= 2, l)
+    tenir(HID['haut'], 120)
+    e.ok('↑ tenue : la première ligne, et rien de plus', place()[0] == 1, place())
+    debut()
+    cpu.touche(HID['droite'], True)
+    e.images(40)
+    cpu.touche(HID['gauche'], True)                   # une autre touche par-dessus : c'est elle qui se répète
+    e.images(120)
+    e.ok('← appuyée pendant → : retour au début', place()[2] == 1, place())
+    cpu.touche(HID['gauche'], False)
+    e.images(60)
+    e.ok('← lâchée, → encore tenue : plus rien (seule la dernière se répète)', place()[2] == 1, place())
+    cpu.touche(HID['droite'], False)
+    e.images(4)
+    n0 = place()[1]
+    tenir(HID['entree'], 60)
+    e.ok('Entrée tenue : une seule ligne', place()[1] == n0 + 1, place())
+    for _ in range(3):                                # trois actions séparées de plus : un Ctrl+Z répété en annulerait plusieurs
+        e.k('bas')
+        e.k('entree')
+    e.images(6)
+    tenir(BA.hid_lettre('z'), 60, (CTRL,))
+    e.ok('Ctrl+Z tenu : une seule annulation', place()[1] == n0 + 3, place())
+    for _ in range(3):
+        e.k('z', ctrl=True)
+    e.images(6)
+    e.ok('les trois autres : le texte de départ', place()[1] == n0, place())
+    debut()
+    tenir(BA.hid_lettre('x'), 60)
+    c = place()[2] - 1
+    e.ok('une lettre tenue une seconde : 19 lettres, à 2 près', abs(c - 19) <= 2, c)
+    tenir(HID['retour'], 120)
+    e.ok('Retour arrière tenu : elles partent', place()[2] == 1, place())
+    # une autre fenêtre prend le clavier pendant que la touche est tenue
+    debut()
+    g = None
+    cpu.touche(HID['droite'], True)
+    e.images(40)
+    g = e.ouvrir('U.TXT', ['0123456789'], titre=None)
+    e.images(60)
+    e.ok('la nouvelle fenêtre ne reçoit rien de la touche tenue pour l\'autre', re.search(r'col 1\b', str(e.etat(g, e.lire(g)[1]))), e.etat(g, e.lire(g)[1]))
+    cpu.touche(HID['droite'], False)
+
+
+SCENARIOS = [K01, K02, K03, K04, K05a, K05b, K05c, K05d, K05e, K05f, K05g, K05h, K09, K10, K11, K12, K13, K14, K15, K16, K17, K18, K19, K20, K21, K22, K23, K24, K25]
 
 
 # ======================================================================================================

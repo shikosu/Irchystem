@@ -122,6 +122,7 @@ Les fonctions du noyau sont appelées par la table en `0x1040` : `irx.h` déclar
 | 66 | `int temps_place(int p, unsigned *t)` | temps de processeur de la place *p* depuis son lancement, en ms sur 32 bits (`t[0]` fort, `t[1]` faible) ; rend comme `info_place` (version `0x0F02`, [rapport 36](36_images_et_reglages.md) §5) |
 | 67 | `int passer_devant(int f)` | ma fenêtre *f* passe devant et prend le clavier, comme par un clic sur son cadre ; 1, ou 0 si elle n'est pas à moi ou pas sur le bureau affiché (version `0x0F03`, [rapport 38](38_debogueur.md) §7) |
 | 68 | `int entree_prete(void)` | le nombre de caractères que `lire_parent` rendrait sans attendre ; 0 : il attendrait ; −1 : fin de l'entrée, ou pas de parent |
+| 69 | `int repetition(int f, int oui)` | dans ma fenêtre *f*, une touche tenue se répète (1) ou non (0, au départ) : après 0,4 s, puis 30 `TOUCHE` par seconde, une seule en attente ; caractères, flèches, Début, Fin, Page, Suppr, Retour arrière ; ni Entrée, ni Échap, ni F1 à F12, ni un caractère avec Ctrl ou Alt (version `0x0F04`) |
 
 `struct evt { int type, f, x, y, boutons, touche, mods; };`
 
@@ -190,7 +191,7 @@ La fenêtre **active** a son titre en gras (deux copies décalées d'un pixel, c
 - Touches spéciales : `0x100` + code HID. Par exemple F1 = `0x13A`, → `0x14F`, ← `0x150`, ↓ `0x151`, ↑ `0x152`. Exceptions : Échap = 27, Entrée = 13, Retour arrière = 8, Tab = 9.
 - `mods` est l'octet des modificateurs HID (`TOUCHES[7]`) : bit 0 Ctrl gauche, 1 Maj gauche, 2 Alt, 3 Cmd gauche, 4 Ctrl droit, 5 Maj droite, 6 AltGr, 7 Cmd droit.
 - Avec Ctrl ou Alt, `touche` reste le caractère de la touche (Ctrl+a donne 97, mods = 1), et pas un caractère de contrôle.
-- Une touche tenue donne **un seul** `TOUCHE` : pas de répétition en v1.
+- Une touche tenue donne **un seul** `TOUCHE`, sauf dans une fenêtre qui a demandé la répétition (fonction 69, version `0x0F04`).
 
 **Les boutons** : `SOU_ETAT[6:4]` (rapport 01) dit si un bouton a été appuyé depuis la dernière lecture, pas combien de fois. Un clic plus court qu'une image n'est donc jamais perdu : il donne `APPUI` puis `LACHE`. Deux clics du **même** bouton dans la même image n'en font qu'un.
 

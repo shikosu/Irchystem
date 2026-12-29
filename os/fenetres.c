@@ -24,6 +24,7 @@ struct fen {
 };
 struct fen fens[NFEN];
 int lmin[NFEN], hmin[NFEN];        /* zone utile la plus petite quand on l'étire (rapport 30 §2) ; lmin = 0 : elle ne s'étire pas */
+int rept[NFEN];                    /* 1 : une touche tenue s'y répète (rapport 05 §6, fonction 69) */
 enum { LMAX = ECRAN_L - 2 * BORD - 1, HMAX = ECRAN_H - BARRE - BORD };   /* la plus grande zone utile */
 
 /* Les files d'événements (rapport 29) : 32 places de 8 mots par fenêtre, en rond, celles de la fenêtre f au mot 256 f. */
@@ -409,6 +410,7 @@ int nouvelle(int place, char *titre, int l, int h) {
     w->place = place;
     taille(w, l, h);               /* zone utile neuve : blanche */
     lmin[f] = 0;
+    rept[f] = 0;
     copie_titre(w, titre);
     w->images = 0;
     w->nev = 0;

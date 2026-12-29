@@ -1050,12 +1050,12 @@ def _prio(e, touche, x=1150, y=451):
 
 
 def V18_priorite_valeurs(noyau):
-    """priorite() : version 0x0F03, 0 pour m de 0 à 3 et -1, -10 hors de -1 à 3, -9 quand un autre est le lecteur, fin du lecteur."""
+    """priorite() : version 0x0F04, 0 pour m de 0 à 3 et -1, -10 hors de -1 à 3, -9 quand un autre est le lecteur, fin du lecteur."""
     e = _prio_essai(noyau, 'V18')
     (ch, cl), = e.cl
     _lancer_prog(e, 'prio %d %d &' % (ch, cl), 'PRIO')
     v = [m[2] for m in e.sorties_uart('PRIO') if m[1] == 'V']
-    e.egal('version() = 0x0F03', v[:1], [str(0x0F03)])
+    e.egal('version() = 0x0F04', v[:1], [str(0x0F04)])
     for t, m, att in (('0', 0, 0), ('1', 1, 0), ('2', 2, 0), ('3', 3, 0), ('0', 0, 0), ('a', -2, -10), ('b', 4, -10), ('z', 100, -10), ('m', -1, 0)):
         e.egal('priorite(%d)' % m, _prio(e, t), att)
     e.egal('de nouveau lecteur : priorite(0)', _prio(e, '0'), 0)

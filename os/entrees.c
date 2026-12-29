@@ -379,12 +379,32 @@ int car(int c, int m) {
     return v ? v : 0x100 + c;
 }
 
+enum { REP_ATTENTE = 24, REP_PAS = 2, T_ARR = 8 };       /* en images : 0,4 s avant la première répétition, puis 30 par seconde */
+int tc, tf = -1, ti;               /* la touche qui peut se répéter, sa fenêtre (-1 : aucune), les images à attendre */
+
 void touche_lue(int d) {
     if (menu_ouvert && (d & 255) == 0x29) {    /* Échap ferme le menu (et ne va à personne) */
         menu_ferme();
         return;
     }
     if (active >= 0) poste(active, TOUCHE, 0, 0, 0, car(d & 255, d >> 8 & 255), d >> 8 & 255);
+    tc = d & 255;                  /* la dernière touche appuyée : la seule qui se répète */
+    tf = active;
+    ti = REP_ATTENTE;
+}
+
+/* Une fois par image : la touche tenue se répète si sa fenêtre l'a demandé, est toujours active et a pris la précédente : au lâcher, rien
+   ne reste dans la file. Caractères, flèches, Début, Fin, Page, Suppr et Retour arrière ; ni Entrée, ni Échap, ni les raccourcis. */
+void touche_repete(void) {
+    int c, m;
+    if (tf < 0) return;
+    if (tf != active || !rept[tf] || menu_ouvert || !(TOUCHES[tc >> 4 & 7] >> (tc & 15) & 1)) { tf = -1; return; }
+    if (--ti > 0) return;
+    ti = REP_PAS;
+    m = TOUCHES[7] & 255;
+    c = car(tc, m);
+    if (c >= 32 && c < 256 ? m & 0x9D : c != T_ARR && (c < 0x14A || c > 0x152)) return;
+    if (!a_type(fens + tf, TOUCHE)) poste(tf, TOUCHE, 0, 0, 0, c, m);
 }
 
 #ifdef IM1

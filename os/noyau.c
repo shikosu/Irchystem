@@ -56,7 +56,7 @@ void changer(int *de, int *vers) { (void)de; (void)vers; }   /* sur le Mac : pas
 int mien(int f) { return f >= 0 && f < NFEN && fens[f].prise && fens[f].place == courante; }
 
 /* ---- les fonctions de la table (§6) ---- */
-int n_version(void) { return 0x0F03; }   /* passer_devant(), entree_prete() (rapport 38 §7) */
+int n_version(void) { return 0x0F04; }   /* repetition() (rapport 05 §6) */
 
 int n_fenetre(char *t, int l, int h) {
     int f;
@@ -361,6 +361,12 @@ int n_passer_devant(int f) {       /* ma fenêtre passe devant et prend le clavi
     if (!mien(f) || !vue(fens + f)) return 0;
     activer(f);
     devant(f);
+    return 1;
+}
+
+int n_repetition(int f, int oui) {  /* fonction 69, version 0x0F04 : une touche tenue se répète, ou non, dans ma fenêtre f */
+    if (!mien(f)) return 0;
+    rept[f] = oui != 0;
     return 1;
 }
 
@@ -880,6 +886,7 @@ void une_image(void) {
 #ifdef IM1
     lire_entrees();
 #endif
+    touche_repete();
     maj_heure();
     arret_avance();
     for (f = 0; f < NFEN; f++) if (fens[f].prise && fens[f].images) poste(f, IMAGE, 0, 0, 0, 0, 0);

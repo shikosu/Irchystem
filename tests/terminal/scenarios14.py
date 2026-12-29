@@ -464,12 +464,12 @@ def S120d_femme(noyau):
 
 # ====================================================================================================== S121
 def S121a_lancements(noyau):
-    """S121 : gif, run, chemins, sans « .imx », programme renommé ; 0x1003 et 0x1004, la ligne non modifiée, version() = 0x0F03."""
+    """S121 : gif, run, chemins, sans « .imx », programme renommé ; 0x1003 et 0x1004, la ligne non modifiée, version() = 0x0F04."""
     e = Essai14('S121a', noyau, [fichier('P640', 'A'), ('f', 'ANIM.IMX', octets(CFG['gif'])), ('d', 'SOUS'), ('f', 'SOUS/A.IMX', octets(CFG['gif'])),
                                  ('f', 'SOUS/GIF.IMX', octets(CFG['gif'])), ('f', 'SOUS/A.IMA', octets(MEDIAS['P640']))])
     e.pret()
     r = e.cmd('version')
-    e.ok('version() = 0x0F03', any('0f03' in l.lower() for l in r.sortie), str(r.sortie))
+    e.ok('version() = 0x0F04', any('0f04' in l.lower() for l in r.sortie), str(r.sortie))
     e.ouvrir(('carre', 'carre', 'carre'))
     e.maxp = e.places()
     for cmd in ('run gif.imx a.ima', 'run /gif.imx a.ima', 'run gif a.ima', 'run gif.imx a.ima 32', 'run anim.imx a.ima', 'run anim a.ima', 'run sous/a.imx a.ima',

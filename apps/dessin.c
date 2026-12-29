@@ -1168,6 +1168,7 @@ int main(void) {
     if (i) return trop_vieux(i == 1 ? "DESSIN.BK2 introuvable." : "DESSIN.BK2 ne va pas : copier les deux.");
     f = fenetre("Dessin", LARGE, HAUTEUR);
     if (f < 0) return 1;
+    repetition(f, 1);
     ep = 1;
     couleurs();
     c1 = NOIR;

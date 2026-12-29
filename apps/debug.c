@@ -424,6 +424,7 @@ int main(void) {
         return 1;
     }
     etirable(f, LMIN, HMIN);
+    repetition(f, 1);
     tsouffle = ms() - 60;          /* le code est lu : la suite dans un nouveau tour */
     prepare();
     affiche(1);

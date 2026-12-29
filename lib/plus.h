@@ -1,4 +1,4 @@
-/* plus.h : les fonctions 62 à 66 du noyau (rapport 30, version 0x0F01 ; 66 : rapport 36, 0x0F02) : presse-papiers, fenêtres que l'on étire, réglages. À inclure
+/* plus.h : les fonctions 62 à 69 du noyau (rapport 30, version 0x0F01 ; 66 : rapport 36, 0x0F02) : presse-papiers, fenêtres que l'on étire, réglages. À inclure
    après irx.h. À part, comme arret.h, pour qu'irx.h ne prenne pas plus de place de noms dans cc.
    Avant 0x0F01, ces places de la table sont vides (un appel relancerait le moniteur) : regarder version() d'abord. */
 struct noyau_plus {
@@ -9,6 +9,7 @@ struct noyau_plus {
     int (*temps_place)(int p, unsigned *t);                        /* 66 : version 0x0F02 */
     int (*passer_devant)(int f);                                   /* 67 : version 0x0F03 */
     int (*entree_prete)(void);                                     /* 68 */
+    int (*repetition)(int f, int oui);                             /* 69 : version 0x0F04 */
 };
 #define NOYAU_PLUS ((struct noyau_plus *)0x107E)   /* 0x1040 + 62 */
 
@@ -40,3 +41,8 @@ int temps_place(int p, unsigned *t) { return NOYAU_PLUS->temps_place(p, t); }
    attendrait ; -1 : la fin de l'entrée, ou pas de parent. */
 int passer_devant(int f) { return NOYAU_PLUS->passer_devant(f); }
 int entree_prete(void) { return NOYAU_PLUS->entree_prete(); }
+
+/* Version 0x0F04. Dans ma fenêtre f, une touche tenue se répète (oui = 1) : après 0,4 s, 30 TOUCHE par seconde au plus, jamais plus d'une
+   en attente. Caractères, flèches, Début, Fin, Page haut et bas, Suppr, Retour arrière ; ni Entrée, ni Échap, ni F1 à F12, ni avec Ctrl ou
+   Alt. Au départ : non. Rend 1, ou 0 (pas à moi, ou noyau plus ancien : rien ne se passe). */
+int repetition(int f, int oui) { return version() >= 0x0F04 ? NOYAU_PLUS->repetition(f, oui) : 0; }

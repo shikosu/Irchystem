@@ -647,6 +647,7 @@ int main(void) {
     titre_fenetre();
     effacer(f, BLANC);
     if (version() >= 0x0F01) etirable(f, LMIN, HMIN);
+    repetition(f, 1);
     if (version() < 0x0F01) { msg("il faut Irchystem 0x0F01 ou plus"); mode = M_FIN; }
     else if (bk[13] < 0) { msg("pas assez de banques"); mode = M_FIN; }
     else if ((r = charge_bk2())) return sans_bk2(r);

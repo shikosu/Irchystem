@@ -69,3 +69,4 @@
         .word _n_temps_place       ; 66 : rapport 36, version 0x0F02
         .word _n_passer_devant     ; 67 : rapport 38, version 0x0F03
         .word _n_entree_prete      ; 68
+        .word _n_repetition        ; 69 : version 0x0F04

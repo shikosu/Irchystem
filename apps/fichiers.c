@@ -1246,6 +1246,12 @@ void etirable_(int fen, int lmin, int hmin) {
     p(fen, lmin, hmin);
 }
 
+void repetition_(int fen, int oui) {   /* la fonction 69 : une touche tenue se répète (rapport 05 §6), même raison */
+    int (*p)(int, int);
+    p = *(int *)(0x1040 + 69);
+    p(fen, oui);
+}
+
 int redimensionner_(int fen, int large, int haut_) {
     int (*p)(int, int, int);
     p = *(int *)(0x1040 + 64);
@@ -1287,6 +1293,7 @@ int main(void) {
     f = fenetre("Fichiers", L, H);
     if (f < 0) return 1;
     if (version() >= 0x0F01) etirable_(f, L0, 200);
+    if (version() >= 0x0F04) repetition_(f, 1);
     lit_dossier();
     compte_libre();
     redessine();
