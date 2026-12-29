@@ -308,7 +308,7 @@ void bilan(char *d) {
         if (faitd) p = compte(p, faitd, "dossier");
         p = cat(p, fait + faitd > 1 ? " supprim\xE9s" : " supprim\xE9");
     }
-    if (passe) p = cat(compte(cat(p, ", "), passe, "pass"), passe > 1 ? "\xE9s" : "\xE9");
+    if (passe) cat(nb(cat(p, ", "), passe), passe > 1 ? " pass\xE9s" : " pass\xE9");
 }
 
 void texte_suppr(void) {
