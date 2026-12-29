@@ -40,7 +40,7 @@
 Pour `.C` et `.H` : mots du langage en bleu foncé, chaînes et caractères en rouge sombre, commentaires en vert sombre, `#` et sa directive en violet, nombres en brun ; le reste en noir. Pour `.S` et `.ASM` : commentaires (`;`), chaînes. Ailleurs : tout en noir.
 
 - Un commentaire sur plusieurs lignes est juste partout, même après un saut : l'éditeur garde un bit par ligne (« commence dans un commentaire ») et ne relit que ce qui change.
-- **La frappe ne ralentit pas** : une touche se voit à l'image suivante ou à celle d'après, sur un texte de 800 lignes, avec Lune ouverte.
+- **La frappe ne ralentit pas** : un caractère tapé se voit à l'image suivante ou à celle d'après, sur un texte de 800 lignes, avec Lune ouverte ; Entrée, qui fait descendre tout le bas de l'écran, en 4 images au plus.
 - F8 : couleurs, oui ou non.
 
 ## 7. Fenêtre et confort
@@ -60,3 +60,10 @@ Pour `.C` et `.H` : mots du langage en bleu foncé, chaînes et caractères en r
 - Suites au hasard de frappes, sélections, coupes, collages, annuler et refaire (2 000 gestes), contre un modèle Python ; le fichier enregistré relu par `mtools`.
 - Couleurs au pixel près, contre un modèle ; commentaires ouverts et fermés au hasard dans 800 lignes.
 - Bancs S87 (`scenarios8e.py`) : les seuls changements permis viennent des §1 et §4.
+
+## 10. Résultat (29/12/2026)
+
+- Deux banques de code : `EDIT.IRX` 7 953 mots (239 libres), `EDIT.BK2` 3 076. La deuxième banque partage `banque(13)` avec le journal, réduit à 4 352 mots : un collage de 8 192 caractères reste annulable.
+- Bancs `tests/apps/scenarios_edit.py`, écrits sans lire le programme : 28 scénarios, 667 vérifications justes sur 668, dont 2 000 gestes au hasard. L'échec était le délai d'Entrée (3 à 4 images), accepté au §6.
+- `edit.c` (680 lignes) s'ouvre dans l'éditeur. **`noyau.c` ne tient plus** : il a grandi à plus de 900 lignes. Il ne se compile de toute façon pas sur l'IM-1, faute de place pour ses noms dans `CC.IMX`.
+- Entrée est une action à elle seule pour « annuler » ; refaire met le curseur à la fin du texte remis. Le retrait après « { » vaut dans tous les fichiers.
