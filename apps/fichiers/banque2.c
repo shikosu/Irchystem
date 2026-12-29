@@ -94,7 +94,7 @@ int ascenseur(int *y) {
     if (ne <= NR) { *y = YL + 2; return t; }
     h = t / (ne / NR + 1);
     if (h < 12) h = 12;
-    *y = YL + 2 + mulhu((t - h) * haut, 65535u / (ne - NR) + 1);
+    *y = YL + 2 + mulhu(haut * (65535u / (ne - NR)), t - h + 1);
     return h;
 }
 
@@ -295,10 +295,7 @@ void ajoute_erreur(char *d, int r) {
 
 void bilan(char *d) {
     char *p;
-    if (job == J_COPIE) {
-        p = compte(d, fait, "fichier");
-        p = cat(p, fait > 1 ? " copi\xE9s" : " copi\xE9");
-    } else if (job == J_DEPL) {
+    if (job == J_DEPL) {
         p = compte(d, fait, "\xE9l\xE9ment");
         p = cat(p, fait > 1 ? " d\xE9plac\xE9s" : " d\xE9plac\xE9");
     } else {
@@ -306,7 +303,8 @@ void bilan(char *d) {
         if (fait || !faitd) p = compte(p, fait, "fichier");
         if (fait && faitd) p = cat(p, " et ");
         if (faitd) p = compte(p, faitd, "dossier");
-        p = cat(p, fait + faitd > 1 ? " supprim\xE9s" : " supprim\xE9");
+        p = cat(p, job == J_COPIE ? " copi\xE9" : " supprim\xE9");
+        if (fait + faitd > 1) p = cat(p, "s");
     }
     if (passe) cat(nb(cat(p, ", "), passe), passe > 1 ? " pass\xE9s" : " pass\xE9");
 }
