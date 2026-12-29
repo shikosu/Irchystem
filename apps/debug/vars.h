@@ -36,6 +36,7 @@ G int nnoms, nfon, nglo, nloc;                     /* mots pris dans B_NOMS ; en
 G int nfic;
 G char fnom[NFICS][14];
 G int fdeb[NFICS], flig[NFICS];                    /* sa première entrée dans B_IDX ; ses lignes (0 : pas lu) */
+G int abime;                                       /* 1 : NOM.SYM ne se lit pas */
 G int trop;                                        /* 1 : tout n'a pas tenu */
 
 /* ---- points d'arrêt ---- */
@@ -46,7 +47,7 @@ G char pte[NPT][NCOND];                            /* sa condition, "" : aucune 
 
 /* ---- un pas en cours ---- */
 G int pasq;                                        /* 0 : aucun ; 1 ligne suivante ; 2 entrer ; 3 sortir ; 4 jusqu'au début de main */
-G int pas_sp, pas_prof, pas_lig, pas_ret, pas_a, pas_b;   /* R6, profondeur et ligne au départ ; adresse de retour ; les lignes de pas_a à pas_b - 1 sont marquées */
+G int pas_pc, pas_sp, pas_prof, pas_lig, pas_ret, pas_a, pas_b;   /* R6, profondeur et ligne au départ ; adresse de retour ; les lignes de pas_a à pas_b - 1 sont marquées */
 
 /* ---- la pile des appels, telle qu'on la montre ---- */
 G int napp, appels;                                /* rangées ; profondeur réelle */

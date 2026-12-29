@@ -51,7 +51,7 @@ int bascule(int l) {
     m = a = 0;
     for (i = 0; i < fincode - 0xC000; i += 64) {
         lire_banque(bk[B_LIG], i, w, 64);
-        for (k = 0; k < 64; k++) if ((v = w[k]) && (v ^ l) >> 13 == 0 && (v - l & 0x1FFF) < 4096 && (!m || (v - m & 0x1FFF) >= 4096)) {
+        for (k = 0; k < 64 && 0xC000 + i + k != fincode; k++) if ((v = w[k]) && (v ^ l) >> 13 == 0 && (v - l & 0x1FFF) < 4096 && (!m || (v - m & 0x1FFF) >= 4096)) {
             m = v;
             a = 0xC000 + i + k;
         }
@@ -91,12 +91,15 @@ int point(int i) {                 /* le point d'arrêt i vient d'être atteint 
    Pour s'arrêter à la ligne suivante, un arrêt est posé au début de toutes les autres lignes de la fonction (« entrer » : du programme), et
    là où elle rend la main ; ils sont enlevés au premier arrêt. Entre les deux, le programme va à toute vitesse. */
 void marque_lignes(int oui) {
-    int w[64], i, k, n;
+    int w[64], i, k, n, f, d, e;
+    f = fonction(pas_pc);          /* la ligne d'où l'on part n'arrête pas, sauf dans une autre fonction écrite sur la même ligne */
+    d = f < 0 ? 0 : f_debut(f);
+    e = f < 0 ? 0 : f_debut(f + 1);
     for (i = pas_a; i < pas_b; i += 64) {
         n = pas_b - i;
         if (n > 64) n = 64;
         lire_banque(bk[B_LIG], i & 0x1FFF, w, n);
-        for (k = 0; k < n; k++) if (w[k] && w[k] != pas_lig) pose(i + k, oui);
+        for (k = 0; k < n; k++) if (w[k] && (w[k] != pas_lig || i + k < d || i + k >= e)) pose(i + k, oui);
     }
 }
 
@@ -113,19 +116,21 @@ int *appel_vrai(int *p, int *d) {  /* le dernier vrai appel à partir de p, de n
 
 /* quoi : 1 ligne suivante, 2 entrer, 3 sortir, 4 la première ligne de main. Sans symboles, une ligne est une instruction. */
 void debut_pas(int quoi) {
-    int k, d, *p;
+    int i, k, d, *p;
     pas_sp = et[6];
     pas_prof = et[E_PROF];
     pas_lig = quoi == 4 ? 0 : ligne_de(et[E_PC]);
     pas_a = pas_b = pas_ret = 0;
-    saute = 1;
+    pas_pc = et[E_PC];
+    saute = quoi != 4;             /* main commence peut-être par sa première ligne : ne pas la dépasser */
     if (avecsym && !pas_lig && quoi < 3) quoi = 3;                 /* dans une bibliothèque : jusqu'au programme */
     pasq = quoi;
     k = fonction(et[E_PC]);
     if (avecsym && k >= 0 && quoi != 3) {
-        pas_a = quoi == 2 ? 0xC000 : f_debut(k);
-        pas_b = quoi == 2 ? fincode : f_debut(k + 1);
-        if (quoi != 2 && avant_lignes(et[E_PC])) pas_sp = 0;
+        i = quoi == 2 || quoi == 4;                                /* tout le programme (main(argc, argv) part d'une bibliothèque) */
+        pas_a = i ? 0xC000 : f_debut(k);
+        pas_b = i ? fincode : f_debut(k + 1);
+        if (!i && avant_lignes(et[E_PC])) pas_sp = 0;
     }
     d = pas_prof;
     if ((avecsym || quoi == 3) && (p = appel_vrai((int *)et[E_TOP], &d)) && p[0] != adepart) pas_ret = p[0];
@@ -161,7 +166,7 @@ int avance(void) {
     a = et[E_PC];
     for (i = 0; i < npt; i++) if (pta[i] == a && (r = point(i))) return r;
     if (pasq && (a == pas_ret && et[E_PROF] < pas_prof
-                 || a >= pas_a && a < pas_b && lis1(bk[B_LIG], a) && (pasq == 2 || (unsigned)et[6] >= pas_sp))) return X_LIGNE;
+                 || a >= pas_a && a < pas_b && lis1(bk[B_LIG], a) && (pasq == 2 || pasq == 4 || (unsigned)et[6] >= pas_sp))) return X_LIGNE;
     saute = 1;                     /* pas pour nous : l'instruction se fait, et l'on continue */
     return X_TEMPS;
 }

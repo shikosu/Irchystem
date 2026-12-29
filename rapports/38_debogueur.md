@@ -1,6 +1,6 @@
 # 38. Le débogueur : `DEBUG.IRX` (lot P3)
 
-**v1.2, 29/12/2026** (étude du §2.1, réalisé au §7 ; noyau `0x0F03`). Contrat. Logiciel seulement : le processeur n'a ni point d'arrêt, ni pas à pas.
+**v1.3, 29/12/2026** (étude du §2.1, réalisé au §7 ; noyau `0x0F03` ; petits sources). Contrat. Logiciel seulement : le processeur n'a ni point d'arrêt, ni pas à pas.
 
 **Fini quand**, sur l'IM-1, on trouve sans `printf` pourquoi un programme écrit dans l'éditeur se trompe : on l'arrête sur une ligne, on lit ses variables, on avance ligne par ligne.
 
@@ -115,7 +115,7 @@ Pas de `outil()` ni de `plein()`, pas de deuxième banque de code (Terminal, éd
 | Part du temps donnée au programme quand il calcule | 28 ms sur deux images : le bureau reste à 30 images par seconde |
 | Dans Irchystem, une boucle simple | 750 000 instructions par seconde, débogueur seul |
 | Un pas, écran redessiné | environ 45 ms |
-| Tailles | `DEBUG.IRX` 7 714 mots (478 libres), `DEBUG.BK2` 5 671 mots (2 009 libres), 6 032 de variables ; `CCD.IRX` 761 |
+| Tailles | `DEBUG.IRX` 7 780 mots (412 libres), `DEBUG.BK2` 5 834 mots (1 846 libres), 6 034 de variables ; `CCD.IRX` 761 |
 | Éditeur (`Maj+F6`) | 1 mot dans la banque 1, 20 pour la ligne d'aide (218 libres) ; 146 dans la banque 2 |
 
 **Précisions et écarts**
@@ -125,14 +125,18 @@ Pas de `outil()` ni de `plein()`, pas de deuxième banque de code (Terminal, éd
 - Registres permis en lecture : touches, temps, LED, UART, son, carte graphique ; en écriture : LED, UART, son, `GFX_CMD`, `GWIN_BANK`. La carte SD, la souris et l'affichage sont au noyau.
 - Le noyau travaille dans la pile du programme : un appel avec moins de 64 mots libres donne `pile pleine`. Une adresse fausse donnée au noyau (là où il écrirait, et les textes qu'il lirait) donne `accès à`.
 - `NOM.BK2` sur la carte : le programme est refusé dès le départ.
+- `NOM.SYM` absent, d'un autre programme, illisible ou sans aucune ligne : un message, et on débogue sans symboles, arrêté au début de `main`.
+- `F11` entre aussi dans une fonction écrite sur la même ligne que l'appel ; une fonction qui s'appelle elle-même sur une seule ligne se fait d'un coup.
 - À un arrêt, la fenêtre du débogueur passe devant et prend le clavier, sauf si on regarde un autre bureau.
 - Le chargement se fait par tranches d'environ 60 ms, avec l'avancement dans la ligne d'état ; jamais 200 ms d'affilée (151 au plus : le premier tour, qui lit `DEBUG.BK2`). Un fichier reste donc ouvert d'un tour à l'autre, contre la règle d'`irx.h` : le débogueur garde l'état du flux de lecture du moniteur (`0x7E80` à `0x7E86`) et le remet, pour qu'un autre programme puisse lire la carte pendant ce temps.
 - Une fonction de plus de 1 024 instructions est refusée par `ccg` (« fonction trop longue ») ; la limite de `cc` est 832, mais il en fait moins pour le même C.
 - Bureaux tourne sous le débogueur, mais son image n'est pas comparée : il dessine les fenêtres de l'écran, qui ne sont plus les mêmes.
 - Seize points d'arrêt, douze variables suivies, 128 appels gardés (les plus récents), 32 768 caractères de source en tout.
 
-**Essais** : `outils/test_ccg.py` ; `tests/debug/test_interp.py` (l'interpréteur contre `build/emu` : 76 passages de `tests/c` et 293 programmes au hasard, d'une traite, pas à pas et avec un point d'arrêt toutes les sept instructions ; 987 594 instructions suivies une par une) ; `tests/debug/essai_debug.py` (742 vérifications : `epreuve.c` et ses appels au noyau, Calculatrice et Démineur image par image, pas et points d'arrêt au hasard contre la suite des instructions, les vingt fautes dans une fonction, une boucle et un appel imbriqué, la fenêtre lue à l'écran, `ccd` et `Maj+F6` avec les outils de l'IM-1).
+**Essais** : `outils/test_ccg.py` ; `tests/debug/test_interp.py` (l'interpréteur contre `build/emu` : 76 passages de `tests/c` et 293 programmes au hasard, d'une traite, pas à pas et avec un point d'arrêt toutes les sept instructions ; 987 594 instructions suivies une par une) ; `tests/debug/essai_debug.py` (887 vérifications : `epreuve.c` et ses appels au noyau, Calculatrice et Démineur image par image, pas et points d'arrêt au hasard contre la suite des instructions, les vingt fautes dans une fonction, une boucle et un appel imbriqué, la fenêtre lue à l'écran, `ccd` et `Maj+F6` avec les outils de l'IM-1).
 
 De `tests/c`, quatre programmes ne sont pas comparés : `fichiers`, `nu` et `volatils` touchent la mémoire du moniteur ou l'écran texte (des fautes, ici), `ligne` lit le nom du programme. Rien n'est encore essayé sur les vraies cartes.
+
+**Corrigé après les bancs écrits sans lire le code** (suite `debug`), tous sur de très petits sources : les variables globales et les struct manquaient dans `NOM.SYM` si le programme n'avait aucune variable sans valeur de départ (`ccg` écrivait leurs marques dans un morceau que `as` supprime) ; un `main` sans prologue passait sa première ligne ; un programme de 30 ou 31 mots était refusé ; un `.SYM` abîmé était cru. L'essai `petits` (20 sources minuscules, 8 `.SYM` abîmés) les garde.
 
 **Ce qui manque** : l'essai sur les vraies cartes ; plus de 32 768 caractères de source (Musique : la fin de ses sources ne se voit pas).

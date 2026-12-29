@@ -77,7 +77,7 @@ int charge_prog(void) {
     if (nmots == 8192) ecris1(bk[B_P], 8191, lis1(bk[BRUT + 1], 0));
     /* le départ irx0.s : ses 24 premiers mots disent où sont les données ; puis l'appel de main */
     lire_banque(bk[B_P], 0, tamp, 32);
-    if (nmots < 32 || tamp[0] != 0x4CFF || tamp[1] != 0x5CBF || (tamp[2] & 0xFF00) != 0x4200 || tamp[4] != 0x4400 || tamp[5] != 0x54A0) return 2;
+    if (nmots < 30 || tamp[0] != 0x4CFF || tamp[1] != 0x5CBF || (tamp[2] & 0xFF00) != 0x4200 || tamp[4] != 0x4400 || tamp[5] != 0x54A0) return 2;
     a_ldata = const16(2);
     a_bss = const16(6);
     a_end = const16(17);
@@ -90,12 +90,14 @@ int charge_prog(void) {
 
 /* ---- NOM.SYM ---- */
 int nombre16(int c, int b) {       /* un nombre en base b à partir du caractère c */
-    int v;
-    for (v = 0; ; c = car()) {
-        c = c >= 'A' ? c - 'A' + 10 : c - '0';
-        if (c < 0 || c >= b) return v;                             /* le caractère qui le finit est pris */
-        v = v * b + c;
+    int v, k, n;
+    for (v = n = 0; ; c = car(), n++) {
+        k = c >= 'A' ? c - 'A' + 10 : c - '0';
+        if (k < 0 || k >= b) break;                                /* le caractère qui le finit est pris */
+        v = v * b + k;
     }
+    if (!n || c != ' ' && c != 10) abime = 1;
+    return v;
 }
 int mot_nom(void) {                /* le mot suivant, rangé dans B_NOMS sans son « _ » ; rend sa place */
     int c, d, n, w[34];
@@ -104,6 +106,7 @@ int mot_nom(void) {                /* le mot suivant, rangé dans B_NOMS sans so
     c = car();
     if (c == '_') c = car();
     for (; c > ' '; c = car()) if (n < 33) w[n++] = c;
+    if (!n || c != ' ' && c != 10) abime = 1;
     w[n++] = 0;
     if (nnoms + n > 8192) { trop = 1; return 0; }
     ecrire_banque(bk[B_NOMS], nnoms, w, n);
@@ -128,24 +131,28 @@ int cherche_fic(void) {            /* le fichier dont le nom suit ; son numéro,
     return nfic++;
 }
 
-/* 0 ; 1 : absent ; 2 : ce n'est pas celui de ce programme */
+/* 0 ; 1 : absent ; 2 : ce n'est pas celui de ce programme ; 3 : illisible, ou aucune ligne de source. Pas 0 : on fait comme s'il n'y était pas */
+int refuse_sym(int r) { avecsym = nfon = nglo = nloc = nfic = trop = 0; fincode = a_ldata; return r; }
 int charge_sym(void) {
-    int c, a, t, n, v, k, f;
-    avecsym = nnoms = nfon = nglo = nloc = nfic = trop = 0;
+    int c, a, t, n, v, k, f, nl;
+    refuse_sym(nl = abime = 0);
     f = -1;
     remplit(bk[B_LIG], 0, 8192, 0);
     ecris1(bk[B_NOMS], 0, 0);      /* le nom 0 : vide */
     nnoms = 1;
     if ((k = lit_nomf(".SYM")) == 1) return 1;
     if (k) trop = 1;
-    while ((c = car()) >= 0) {
+    while ((c = car()) >= 0 && !abime) {
         if (c < ' ') continue;
         a = 0;                     /* quatre chiffres hexadécimaux, puis un signe */
         for (k = 0; k < 4; k++) {
-            a = a << 4 | (c > '9' ? c - 'A' + 10 : c - '0');
+            n = c > '9' ? c - 'A' + 10 : c - '0';
+            if (n < 0 || n > 15 || c > '9' && c < 'A') abime = 1;
+            a = a << 4 | n;
             c = car();
         }
         t = c;
+        if ((unsigned)a >> 13 != 6) abime = 1;                     /* toujours une place dans le code */
         if (t == '!') fincode = a;
         else if (t == ' ') {       /* une fonction */
             n = mot_nom();
@@ -158,6 +165,7 @@ int charge_sym(void) {
             continue;
         } else if (t == ':') {
             v = nombre16(car(), 10);
+            nl++;
             if (f >= 0 && v < 8192) ecris1(bk[B_LIG], a, f + 1 << 13 | v);
             continue;
         } else if (t == '}') {
@@ -177,11 +185,12 @@ int charge_sym(void) {
             }
             continue;
         }
-        while (c >= ' ') c = car();                                /* la fin de la ligne */
+        if (t != '!' || car() != 10) abime = 1;                    /* un signe inconnu */
     }
-    if (fincode > a_ldata || !nfon) return 2;
+    if (abime || !nl) return refuse_sym(3);
+    if (fincode > a_ldata) return refuse_sym(2);
     for (k = 0; k < nfon; k++) if (lis1(bk[B_SYM], ST_FON + 4 * k) == amain) { avecsym = 1; return 0; }
-    return 2;
+    return refuse_sym(2);
 }
 
 /* ---- les sources, tous lus au départ : pendant que le programme tourne, le seul flux de lecture du moniteur est à lui ---- */

@@ -118,7 +118,7 @@ void source(void) {
             texte(f, 16 + 8 * (4 - strlen(t)), y, t, c ? BLANC : NOIR, c ? BLEU : GRIS);
         } else rect(f, 0, y, MARGE - 4, 16, GRIS);
         rect(f, MARGE - 4, y, 4, 16, p);
-        if (!i && !nfic) cat(txt, etat == RIEN || avance_c >= 0 ? "" : "(pas de source : ccd NOM.C fabrique NOM.SYM)");
+        if (!i && !nfic && etat != RIEN && avance_c < 0) cat(cat(cat(txt, "(pas de source : il vient avec ccd "), nom), ".C)");
         if (!i && nfic && avance_c < 0 && !flig[vfic]) cat(cat(cat(txt, "("), fnom[vfic]), " : introuvable)");
         tl(MARGE, y, LC, txt, NOIR, p);
     }
