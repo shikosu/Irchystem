@@ -198,9 +198,9 @@ def quads(n, rangs=15):
 SIX = ['vert', 'gris', 'rouge', 'bleu', 'jaune', 'orange']
 SEPT = SIX + ['peau']
 L256 = (plate(), quads(256), [SIX[i % 6] for i in range(256)])
-L384 = (plate(384), quads(256, 23), [SIX[i % 6] for i in range(256)])
+L512 = (plate(512), quads(512, 31), [SIX[i % 6] for i in range(512)])
 _ROND = [[int(round(800 * math.cos(2 * math.pi * i / 64))), int(round(800 * math.sin(2 * math.pi * i / 64))), -z * 10] for z in range(4) for i in range(64)]
-L64 = (_ROND, [[64 * (k % 4) + i for i in range(64)] for k in range(20)], [SIX[k % 6] for k in range(20)])
+L64 = (_ROND, [[64 * (k % 4) + i for i in range(64)] for k in range(32)], [SIX[k % 6] for k in range(32)])
 
 # Un fichier qui ne perd rien, écrit autrement que le modeleur : commentaires, zéros en trop, entiers, faces avant usemtl, numéros négatifs,
 # usemtl répété, majuscules, sommet qui ne sert à rien, valeurs entre -1 et 0, ± 999,9.
@@ -223,7 +223,7 @@ class Sess(Session):
                 with open(p, 'rb') as fh:
                     return fh.read()
             entrees = [('f', 'IRCHYS.IMX', octets(NOYAU)), ('f', 'DEMARRE.TXT', b'TERMINAL.IRX\r\n' if terminal else b'MODELE.IRX\r\n')]
-            entrees += [('f', 'MODELE.' + x, octets(B.PROG[:-3] + x)) for x in ('IRX', 'BK2', 'BK3')]
+            entrees += [('f', 'MODELE.' + x, octets(B.PROG[:-3] + x)) for x in ('IRX', 'BK2', 'BK3', 'BK4')]
             if terminal:
                 entrees += [('f', 'TERMINAL.' + x, octets(B.R + '/build/carte_sd/TERMINAL.' + x)) for x in ('IRX', 'BK2')]
             entrees += [('d', d) for d in dossiers]
@@ -533,7 +533,7 @@ def g_interne():
         d = attendu_texte(v, f, c)
         ok('%s : écrit puis relu, identique' % nom, analyser(d) == (v, f, c) and lu_dix(d.decode()) == (v, f, c) and meme_objet(d, v, f, c)[0], analyser(d) if isinstance(analyser(d), str) else '')
     ok('FORMAT ne perd rien, CUBE non plus', perd(FORMAT) == [] and perd(CUBE_T) == [], perd(FORMAT))
-    ok('256 sommets, 256 faces, 1 024 coins ; 1 280 coins', (len(L256[0]), len(L256[1]), sum(map(len, L256[1]))) == (256, 256, 1024) and (len(L64[0]), sum(map(len, L64[1]))) == (256, 1280))
+    ok('256 sommets, 256 faces, 1 024 coins ; 2 048 coins', (len(L256[0]), len(L256[1]), sum(map(len, L256[1]))) == (256, 256, 1024) and (len(L64[0]), sum(map(len, L64[1]))) == (256, 2048))
     for t in PERTES.values():
         ok('perte vue : %r' % t[1], perd(CUBE_T + t[1]) != [])
     for t in SANS_PERTE.values():
@@ -590,7 +590,7 @@ def g_format():
     e.boite()
     e.vider()
     e.enregistrer('tout supprimé puis une boîte : fichier plus court', None, ['gris'] * 6)
-    ok('aucun fichier de plus ou de moins', e.s.racine() == sorted(['IRCHYS.IMX', 'DEMARRE.TXT', 'MODELE.IRX', 'MODELE.BK2', 'MODELE.BK3', 'FORMAT.OBJ', 'PIECE.OBJ', 'CUBE.OBJ']), e.s.racine())
+    ok('aucun fichier de plus ou de moins', e.s.racine() == sorted(['IRCHYS.IMX', 'DEMARRE.TXT', 'MODELE.IRX', 'MODELE.BK2', 'MODELE.BK3', 'MODELE.BK4', 'FORMAT.OBJ', 'PIECE.OBJ', 'CUBE.OBJ']), e.s.racine())
     # objets créés ici
     e.neuf()
     e.cylindre(7, 125, 101)
@@ -1474,11 +1474,11 @@ def g_pleine():
 
 # ---------------------------------------------------------------- les limites
 def g_limites():
-    fichiers = {'L256.OBJ': texte_de(*L256), 'L384.OBJ': texte_de(*L384), 'L64.OBJ': texte_de(*L64)}
+    fichiers = {'L256.OBJ': texte_de(*L256), 'L512.OBJ': texte_de(*L512), 'L64.OBJ': texte_de(*L64)}
     v = grille()
     fichiers['SOM.OBJ'] = texte_de(v, [[0, 15, 255]])        # 253 sommets ne servent à aucune face
     e = Gardeur('limites', fichiers)
-    for nom, (v, f, c) in (('L256.OBJ', L256), ('L384.OBJ', L384), ('L64.OBJ', L64), ('SOM.OBJ', (v, [[0, 15, 255]], ['vert']))):
+    for nom, (v, f, c) in (('L256.OBJ', L256), ('L512.OBJ', L512), ('L64.OBJ', L64), ('SOM.OBJ', (v, [[0, 15, 255]], ['vert']))):
         e.ouvrir(nom)
         e.fil()
         att = attendu_texte(v, f, c)

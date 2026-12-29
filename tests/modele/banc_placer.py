@@ -350,6 +350,7 @@ class Placeur(A.Assembleur):
         self.cliquer_case(nom)
         r = self.i_modele(nom)
         if r is None:
+            self.s.attendre(lambda: not self.liste_i(), 600)        # 512 faces superposées : 2 s
             self.s.juger('%s inséré : la liste se ferme' % nom, not self.liste_i(), self.lignes())
         return r
 
@@ -425,7 +426,10 @@ def g_interne():
     ok('quatre PIECE.OBJ : 256 sommets, 200 faces, 896 coins', (len(v), len(f), sum(map(len, f))) == (256, 200, 896))
     v, f, c, _ = inserer(v, f, c, p)
     ok('la cinquième : 320 sommets, 250 faces, 1 120 coins', (len(v), len(f), sum(map(len, f))) == (320, 250, 1120))
-    ok('la sixième : trop de faces', inserer(v, f, c, p) == 'trop de faces')
+    for n in range(3):
+        v, f, c, _ = inserer(v, f, c, p)
+    ok('la huitième : 512 sommets, 400 faces', (len(v), len(f)) == (512, 400))
+    ok('la neuvième : trop de sommets', inserer(v, f, c, p) == 'trop de sommets')
     v, f, c, _ = inserer([], [], [], p)
     v, f, c, sel = inserer(v, f, c, p)
     w = premiere(variantes_tourner(v, sel, 2, 90))
@@ -861,22 +865,22 @@ def g_liste():
 def g_limites():
     piece = open(PIECE, encoding='latin-1').read()
     e = depart_fichier('pl_limites', 'PIECE.OBJ', {'PIECE.OBJ': piece})
-    for n in (2, 3, 4, 5):
+    for n in range(2, 9):
         ok('PIECE numéro %d' % n, e.i('PIECE.OBJ') is None)
-    verif_insertion(e, 'cinq pièces : 320 sommets, 250 faces')
+    verif_insertion(e, 'huit pièces : 512 sommets, 400 faces')
     ref = e.contenu()
-    ok('le modèle refuse la sixième', inserer(e.verts, e.faces, e.coul, e.texte_de_('PIECE.OBJ')) is not None)
+    ok('le modèle refuse la neuvième', inserer(e.verts, e.faces, e.coul, e.texte_de_('PIECE.OBJ')) is not None)
     e.ouvrir_i()
     e.cliquer_case(e.objet)
-    e.dit('PIECE.OBJ contient maintenant les cinq (contenu() l\'a enregistré) : inséré', 'trop de sommets')
+    e.dit('PIECE.OBJ contient maintenant les huit (contenu() l\'a enregistré) : inséré', 'trop de sommets')
     e.fermer_i()
-    ok('sixième : objet identique', e.contenu() == ref)
+    ok('neuvième : objet identique', e.contenu() == ref)
     # sommets, faces, coins : juste à la limite, puis un de trop
     huit = boite_t((-10, -10, -10), (10, 10, 10))
-    cas = [('V376', rempli(376, [QUAD]), huit, None), ('V377', rempli(377, [QUAD]), huit, 'trop de sommets'),
-           ('F128', rempli(4, [QUAD] * 128), rempli(4, [QUAD] * 128), None), ('F129', rempli(4, [QUAD] * 129), rempli(4, [QUAD] * 128), 'trop de faces'),
-           ('K640', texte_de(ROND, [list(range(64))] * 10), texte_de(ROND, [list(range(64))] * 10), None),
-           ('K643', texte_de(ROND, [list(range(64))] * 10 + [[0, 1, 2]]), texte_de(ROND, [list(range(64))] * 10), 'trop de coins')]
+    cas = [('V504', rempli(504, [QUAD]), huit, None), ('V505', rempli(505, [QUAD]), huit, 'trop de sommets'),
+           ('F256', rempli(4, [QUAD] * 256), rempli(4, [QUAD] * 256), None), ('F257', rempli(4, [QUAD] * 257), rempli(4, [QUAD] * 256), 'trop de faces'),
+           ('K1024', texte_de(ROND, [list(range(64))] * 16), texte_de(ROND, [list(range(64))] * 16), None),
+           ('K1027', texte_de(ROND, [list(range(64))] * 16 + [[0, 1, 2]]), texte_de(ROND, [list(range(64))] * 16), 'trop de coins')]
     for nom, objet, ajout, msg in cas:
         g = depart_fichier('pl_lim_' + nom, nom + '.OBJ', {nom + '.OBJ': objet, 'AJOUT.OBJ': ajout})
         r = inserer(g.verts, g.faces, g.coul, ajout)

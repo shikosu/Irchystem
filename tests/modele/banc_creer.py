@@ -50,11 +50,11 @@ def compacter(v, f, sel):
 
 def limites(v, f):
     """Le message du §7, ou None."""
-    if len(v) > 384:
+    if len(v) > 512:
         return 'trop de sommets'
-    if len(f) > 256:
+    if len(f) > 512:
         return 'trop de faces'
-    if sum(map(len, f)) > 1280:
+    if sum(map(len, f)) > 2048:
         return 'trop de coins'
     if any(abs(c) > 9999 for q in v for c in q):
         return 'au-delà de 999,9 mm'
@@ -1076,12 +1076,13 @@ def fichier_plein(nv, faces):
 def g_limites():
     cerc = [(round(30 * math.cos(2 * math.pi * i / 64), 1), round(30 * math.sin(2 * math.pi * i / 64), 1), 0) for i in range(64)]
     tri = [[0, 1, 16]]
+    tris = [t for j in range(17) for i in range(15) for a in [i + 16 * j] for t in ([a, a + 1, a + 16], [a + 1, a + 17, a + 16])]
     haut = ([(-5, -5, 990), (5, -5, 990), (5, 5, 990), (-5, 5, 990), (0, 0, 985)], [[0, 1, 2, 3], [1, 0, 4], [2, 1, 4], [3, 2, 4], [0, 3, 4]])
-    objets = {'S376.OBJ': fichier_plein(376, tri), 'S377.OBJ': fichier_plein(377, tri), 'F250.OBJ': fichier_plein(32, tri * 250),
-              'F251.OBJ': fichier_plein(32, tri * 251), 'C1256.OBJ': (cerc, [list(range(64))] * 19 + [list(range(40))]),
-              'C1257.OBJ': (cerc, [list(range(64))] * 19 + [list(range(41))]), 'CUBE.OBJ': CUBE, 'HAUT.OBJ': haut}
+    objets = {'S504.OBJ': fichier_plein(504, tri), 'S505.OBJ': fichier_plein(505, tri), 'F506.OBJ': fichier_plein(288, tris[:506]),
+              'F507.OBJ': fichier_plein(288, tris[:507]), 'C2024.OBJ': (cerc, [list(range(64))] * 31 + [list(range(40))]),
+              'C2025.OBJ': (cerc, [list(range(64))] * 31 + [list(range(41))]), 'CUBE.OBJ': CUBE, 'HAUT.OBJ': haut}
     e = Createur('limites', objets)
-    for nom, msg in (('S376', None), ('S377', 'trop de sommets'), ('F250', None), ('F251', 'trop de faces'), ('C1256', None), ('C1257', 'trop de coins')):
+    for nom, msg in (('S504', None), ('S505', 'trop de sommets'), ('F506', None), ('F507', 'trop de faces'), ('C2024', None), ('C2025', 'trop de coins')):
         e.ouvrir(nom + '.OBJ')
         r = e.boite()
         ok('%s : le modèle donne %s' % (nom, msg), r == msg, r)
@@ -1102,21 +1103,23 @@ def g_limites():
     e.bouger_forme(0, -300)
     e.compte('deux cylindres de 64 côtés : 256 sommets')
     e.cylindre(64)
-    e.compte('trois cylindres de 64 côtés : 384 sommets')
+    e.bouger_forme(0, 600)
+    e.cylindre(64)
+    e.compte('quatre cylindres de 64 côtés : 512 sommets')
     for outil, quoi in (('b', 'boîte'), ('c', 'cylindre')):
         e.saisir(outil, [None])
-        e.message('%s au-delà de 384 sommets' % quoi, 'trop de sommets')
+        e.message('%s au-delà de 512 sommets' % quoi, 'trop de sommets')
         e.s.touche(ECHAP)
     e.commencer()
     for p in CARRE_PTS[:3]:
         e.cliquer(p)
     e.s.touche(ENTREE)
-    e.message('contour au-delà de 384 sommets', 'trop de sommets')
+    e.message('contour au-delà de 512 sommets', 'trop de sommets')
     e.s.touche(ECHAP)
-    e.etat('384 sommets : inchangé')
+    e.etat('512 sommets : inchangé')
     if e.prendre([e.face_vers((0, 0, 1), (1, 0, 0))]):
         e.extrusion(10)
-        e.message('extrusion au-delà de 384 sommets', 'trop de sommets')
+        e.message('extrusion au-delà de 512 sommets', 'trop de sommets')
         e.s.touche(ECHAP)
         e.compte('inchangé')
     e.ouvrir('HAUT.OBJ')
