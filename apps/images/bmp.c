@@ -8,28 +8,12 @@
    1 280 x 1 280 au plus. RLE et le reste : BM_INCONNU. Un fichier plus court que ce qu'il annonce : BM_COUPE.
    555 -> 565 : le vert prend son bit de poids fort en plus (g6 = g5 * 2 + g5 / 16).
 
-   Écriture : bm_ecrit(chemin, l, h, fn) écrit 16 bits RGB565 (BI_BITFIELDS, masques F800 07E0 001F), de bas en haut ; fn(y, d) met
-   la ligne y (0 = en haut) dans d[0 .. l - 1]. En cas d'échec l'ancien fichier reste tel quel. Rend 0 ou un code BM_... */
+   Écriture (seulement avec BM_AVEC_ECRITURE défini) : bm_ecrit(chemin, l, h) écrit 16 bits RGB565 (BI_BITFIELDS, masques F800 07E0
+   001F), de bas en haut ; bm_rangee(y, d), que le programme définit avant d'inclure ce fichier, met la ligne y (0 = en haut) dans
+   d[0 .. l - 1]. Rend un code BM_... (> 0) si le fichier n'a pas pu être créé ; sinon il reste OUVERT : 0, ou -1 après une
+   écriture ratée, et c'est au programme de le fermer juste ou de l'abandonner (necrire = 0 ; erfic = r != 0 ; fermer()). L'ancien fichier reste tel quel après un abandon. */
 
-enum { BM_MAX = 1280 };
-enum { BM_OK = 0, BM_INTROUVABLE, BM_INCONNU, BM_COUPE, BM_GRAND, BM_CARTE, BM_PLEINE, BM_ECRITURE, BM_PASBMP };
-
-int bm_l, bm_h, bm_bpp;            /* de l'image ouverte */
-int bm_haut_en_bas;                /* 1 : la première ligne du fichier est celle du haut */
-int bm_rang;                       /* lignes déjà rendues par bm_ligne() */
-int bm_mots;                       /* mots d'une ligne du fichier */
-int bm_format;                     /* 1, 4, 8, 24, 32, 565, 555 ; 33 : 32 bits en ordre inhabituel */
-int bm_pos[3];                     /* format 33 : place (0 à 3) de R, V, B dans les 4 octets */
-int bm_pix[BM_MAX + 2];
-int bm_brut[BM_MAX * 2 + 4];       /* les mots d'une ligne : octet du fichier d'abord en poids fort */
-int bm_pal[256];
-unsigned bm_sec[256], bm_fat[256];
-int bm_i;                          /* prochain octet dans bm_sec (512 : il faut le suivant) */
-int bm_faute;
-unsigned bm_clh, bm_cll;           /* cluster en cours */
-int bm_cls;                        /* prochain secteur dans ce cluster */
-unsigned bm_fah, bm_fal;           /* secteur de FAT présent dans bm_fat */
-int bm_fok;
+#include "images/bmp.h"
 
 char *bm_erreur(int c) {
     if (c == BM_INTROUVABLE) return "fichier introuvable";
@@ -343,7 +327,7 @@ int bm_ouvre(char *chemin) {
     th = t[0];
     tl = t[1];
     if (!th && tl < 54) return BM_COUPE;
-    if (!ouvrir(chemin)) return BM_CARTE;
+    if (fichier_op(1, chemin, 0)) return BM_CARTE;
     bm_cll = BM_FS_CL[0];
     bm_clh = BM_FS_CL[1];
     bm_cls = 0;
@@ -442,13 +426,14 @@ int bm_ligne(void) {
     return y;
 }
 
+#ifdef BM_AVEC_ECRITURE
 /* ---- l'écriture ---- */
 void bm_met32(int *d, unsigned v) {            /* 4 octets poids faible d'abord, dans deux mots */
     d[0] = bm_retourne(v);
     d[1] = 0;
 }
 
-int bm_ecrit(char *chemin, int l, int h, void (*fn)(int y, int *d)) {
+int bm_ecrit(char *chemin, int l, int h) {
     int r, y, n;
     unsigned oh, ol, a;
     int *e;
@@ -477,15 +462,13 @@ int bm_ecrit(char *chemin, int l, int h, void (*fn)(int y, int *d)) {
     bm_met32(e + 27, 0xF800);
     bm_met32(e + 29, 0x07E0);
     bm_met32(e + 31, 0x001F);
-    r = ecrire_carte(e, 0, 66);
+    r = NOYAU->ecrire_carte(e, 0, 66);
     for (y = h - 1; y >= 0 && !r; y--) {
         bm_pix[l] = 0;             /* le complément à 4 octets */
-        fn(y, bm_pix);
+        bm_rangee(y, bm_pix);
         bm_echange(bm_pix, bm_brut, n >> 1);
-        r = ecrire_carte(bm_brut, 0, n);
+        r = NOYAU->ecrire_carte(bm_brut, 0, n);
     }
-    necrire = erfic = 0;
-    if (r) erfic = 1;
-    if (!fermer()) return BM_PLEINE;
-    return BM_OK;
+    return r ? -1 : BM_OK;
 }
+#endif
