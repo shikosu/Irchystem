@@ -1,6 +1,7 @@
 #!/bin/sh
 # faire.sh : fabrique Irchystem dans build/os/ (rapport 05 §11) :
 #   IRCHYS.IMX     le noyau (os/noyau.c et ce qu'il inclut), en 0x1000
+#   FICHIERS.BK2   la deuxième banque de code de FICHIERS.IRX (rapport 34)
 #   *.IRX          les programmes de apps/ (et ceux des essais, tests/noyau/progs/), en 0xC000 (code) et 0xA000 (données)
 #   BIN/*.IRX      les programmes texte de apps/bin/ (wc, grep, cp, ps, mkdir...) : le dossier /BIN de la carte (rapport 08, choix T21). Le menu
 #                  du fond ne liste que les .IRX de la racine ; le Terminal cherche NOM.IRX dans le dossier courant, puis /BIN, puis la racine.
@@ -29,10 +30,13 @@ head -1 $B/noyau.sym
 for c in apps/*.c tests/noyau/progs/*.c; do
     n=$(basename $c .c)
     N=$(echo $n | tr a-z A-Z)
+    [ $n = fichiers ] && continue      # deux banques de code : apps/fichiers/faire.sh
     $CC -t 0xC000 -d 0xA000 -s irx0.s -I lib -I apps -o $B/$n.s $c || exit 1
     $AS -s -I lib $B/$n.s $B/$N.IRX > $B/$n.sym || exit 1
     echo "$N.IRX : $(head -1 $B/$n.sym)"
 done
+# le gestionnaire de fichiers (rapport 34) : FICHIERS.IRX et sa deuxième banque de code FICHIERS.BK2
+sh apps/fichiers/faire.sh $B || exit 1
 # les programmes texte de apps/bin/ : build/os/BIN/N.IRX, mis dans /BIN de la carte (plus à la racine : on enlève ceux d'avant)
 rm -rf $B/BIN
 mkdir -p $B/BIN || exit 1
@@ -57,5 +61,5 @@ PY=${PYTHON:-/Users/shikosu/Documents/IM-1/.venv/bin/python}
 MEDIAS=$(for n in GIF PLAY FILM; do echo ${IM1_MEDIAS:-$HOME/Documents/IM-1-irchystem/exemples}/$n.IMX; done)
 LIB=$(for f in lib/*.h lib/*.c lib/*.s; do echo $f; done)
 BIN=$(for f in $B/BIN/*.IRX; do echo BIN/$(basename $f)=$f; done)
-PYTHONDONTWRITEBYTECODE=1 $PY os/carte_sd.py $B/irchys.img $B/IRCHYS.IMX $B/DEMARRE.TXT $AIDE $B/*.IRX \
+PYTHONDONTWRITEBYTECODE=1 $PY os/carte_sd.py $B/irchys.img $B/IRCHYS.IMX $B/DEMARRE.TXT $AIDE $B/*.IRX $B/FICHIERS.BK2 \
     CC.IMX=build/cc_im1.imx AS.IMX=build/as_im1.imx $MEDIAS $LIB $BIN

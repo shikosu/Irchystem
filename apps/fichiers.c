@@ -29,54 +29,40 @@
 #include "im1.h"
 #include "banques.h"
 #include "arret.h"
+#define G
+#include "vars.h"
+#include "appels.h"
+#include "commun.c"
 
-enum { L0 = 440, H0 = 380, YL = 22, RH = 18, BAS = 52, MAXE = 400, NNOM = 13, TE = 16, PMAX = 128, COURT = 63 };
-enum { G_DOSSIER = 0, G_PROG, G_TEXTE, G_IMAGE, G_OBJET, G_AUTRE };
-enum { K_F2 = 0x13B, K_F5 = 0x13E, K_F7 = 0x140 };
-enum { NBT = 7, B_OUVRIR = 0, B_COPIER, B_COUPER, B_COLLER, B_RENOMMER, B_SUPPR, B_DOSS };
-
-int f;                             /* la fenêtre */
-int L = L0, H = H0, NR = 17;       /* sa zone utile, ses lignes */
-char ici[PMAX];                    /* le dossier montré : « / » ou « /A/B » */
-
-/* ---- les entrées : TE mots chacune dans banque(0) (nom, genre et attributs, taille) ; ord[] : leur ordre ---- */
-int bk_e, bk_x;                    /* les banques des entrées, et des noms gardés pendant qu'on relit */
-int ord[MAXE], sel[MAXE], ne;      /* à la place i : la case de l'entrée, choisie ou non */
-int haut, cur = -1, ancre = -1;    /* 1re ligne montrée, ligne du clavier, départ d'un choix par Maj */
-int ent[TE];                       /* l'entrée lue : ent[0..12] le nom, ent[13] genre << 8 | attributs, ent[14] et [15] la taille */
-int ent2[TE];
-char msg[80];                      /* le message du bas */
-int libre_t[5], libre_et;          /* place_carte : 1 le compte est en cours, 0 fait, -1 raté */
 unsigned clic_t;                   /* le dernier appui, pour le double clic */
-int clic_i = -1;
+int clic_i;
+char vieux[16];                    /* le nom d'avant, pendant qu'on le récrit */
+int prot, pol, confirme, fermeture;
+int idx[NIV], lgs[NIV], lgd[NIV], dex[NIV];   /* par niveau : la place dans le dossier, les longueurs d'avant, le dossier d'arrivée existait */
+char jsrc[PMAX], jdst[PMAX];       /* le dossier d'où partent les noms, celui où ils vont */
+char srcp[PMAX], dstp[PMAX];       /* les mêmes, au niveau où l'on est */
+char es[PMAX], ed[PMAX];           /* l'entrée en cours : son chemin, et celui de sa copie */
+char nmd[16];                      /* son nom à l'arrivée */
+int at;                            /* ses attributs et sa taille */
+unsigned th, tl;
+unsigned vu_f, vu_d;               /* ce que disait la question de la suppression */
+unsigned rh, rl;                   /* octets du fichier pas encore copiés */
+char csrc[PMAX];                   /* le dossier des noms retenus */
+int ccoupe;
 
-/* ---- textes ---- */
-char *cat(char *d, char *s) { while (*s) *d++ = *s++; *d = 0; return d; }
-
-/* h:l sur 32 bits, les milliers séparés d'une espace ; rend la fin */
-char *nombre(char *d, unsigned h, unsigned l) {
-    char t[16];
-    int k, c;
-    unsigned x, q, r;
-    k = c = 0;
-    do {
-        r = h % 10;
-        h /= 10;
-        x = r << 8 | l >> 8;
-        q = x / 10;
-        r = x % 10;
-        x = r << 8 | (l & 255);
-        l = q << 8 | x / 10;
-        if (c == 3) { t[k++] = ' '; c = 0; }
-        t[k++] = '0' + x % 10;
-        c++;
-    } while (h || l);
-    while (k) *d++ = t[--k];
-    *d = 0;
-    return d;
-}
-
-char *nb(char *d, unsigned n) { return nombre(d, 0, n); }
+int mon_flux(void);
+void relit(void);
+void redessine(void);
+void arrete(int r);
+void repond(int k);
+void retient(int coupe);
+void colle(void);
+void renomme(void);
+void supprime(void);
+void nouveau(void);
+void saisit(int c, int mods);
+void applique_nom(void);
+void ferme(void);
 
 void message(char *s) {
     int i;
@@ -93,6 +79,13 @@ void message2(char *nom, char *s) {   /* « NOM : s » */
 void message3(char *a, char *b) {
     char t[160];
     cat(cat(t, a), b);
+    message(t);
+}
+
+void message_erreur(char *nom, int r) {
+    char t[160];
+    cat(cat(t, nom), " : ");
+    ajoute_erreur(t, r);
     message(t);
 }
 
@@ -129,6 +122,35 @@ int op(int o, char *p, int *t) {
 int liste(char *p, int n, char *nom, int *t) {
     int r;
     r = lister(court(p), n, nom, t);
+    revient();
+    return r;
+}
+
+int renomme_long(char *de, char *vers) {   /* les deux depuis le même dossier si un chemin est long */
+    int n, m, k, i, r;
+    char d[PMAX], v[PMAX];
+    n = strlen(de);
+    m = strlen(vers);
+    if (n <= COURT && m <= COURT) return renommer(de, vers);
+    for (k = 0, i = 1; i <= COURT && i < n && i < m && de[i] == vers[i]; i++) if (de[i] == '/') k = i;
+    for (i = 0; i < k; i++) d[i] = de[i];
+    d[k] = 0;
+    if (k) changer_dossier(d);
+    r = renommer(k ? de + k + 1 : de, k ? vers + k + 1 : vers);
+    if (k) changer_dossier("/");
+    return r;
+}
+
+int cree_long(char *p) {
+    int r;
+    r = creer_dossier(court(p));
+    revient();
+    return r;
+}
+
+int enleve_long(char *p) {
+    int r;
+    r = enlever_dossier(court(p));
     revient();
     return r;
 }
@@ -173,9 +195,6 @@ int genre_de(char *n, int attr) {
 }
 
 /* ---- la liste ---- */
-void ent_lit(int i, int *d) { lire_banque(bk_e, ord[i] * TE, d, TE); }
-int ent_genre(int *e) { return e[13] >> 8; }
-
 int avant(int *a, int *b) {        /* a se range avant b : les dossiers, puis par nom */
     int x, y;
     x = ent_genre(a) != G_DOSSIER;
@@ -227,12 +246,6 @@ void lit_dossier(void) {
     }
 }
 
-int nsel(void) {
-    int i, n;
-    for (i = n = 0; i < ne; i++) n += sel[i];
-    return n;
-}
-
 int premier_sel(void) {
     int i;
     for (i = 0; i < ne; i++) if (sel[i]) return i;
@@ -244,185 +257,9 @@ void vide_sel(void) {
     for (i = 0; i < ne; i++) sel[i] = 0;
 }
 
-/* ---- le dessin ---- */
-void cadre(int x, int y, int l, int h, int c) {
-    rect(f, x, y, l, 1, c);
-    rect(f, x, y + h - 1, l, 1, c);
-    rect(f, x, y, 1, h, c);
-    rect(f, x + l - 1, y, 1, h, c);
-}
-
-void page_blanche(int x, int y) {
-    rect(f, x + 2, y, 12, 16, BLANC);
-    cadre(x + 2, y, 12, 16, NOIR);
-}
-
-void icone(int x, int y, int g) {
-    int k;
-    if (g == G_DOSSIER) {
-        rect(f, x, y + 2, 7, 3, NOIR);
-        rect(f, x + 1, y + 3, 5, 2, 0xFE60);
-        rect(f, x, y + 4, 16, 11, NOIR);
-        rect(f, x + 1, y + 5, 14, 9, 0xFE60);
-    } else if (g == G_PROG) {
-        rect(f, x + 1, y + 2, 14, 12, BLANC);
-        rect(f, x + 1, y + 2, 14, 4, BLEU);
-        cadre(x, y + 1, 16, 14, NOIR);
-        rect(f, x + 3, y + 8, 6, 1, SOMBRE);
-        rect(f, x + 3, y + 11, 9, 1, SOMBRE);
-    } else if (g == G_IMAGE) {
-        rect(f, x + 1, y + 2, 14, 12, 0x9E1F);
-        cadre(x, y + 1, 16, 14, NOIR);
-        rect(f, x + 3, y + 4, 3, 3, 0xFE60);
-        for (k = 0; k < 6; k++) rect(f, x + 9 - k, y + 8 + k, 2 * k + 1, 1, 0x2444);
-    } else if (g == G_OBJET) {
-        cadre(x + 1, y + 5, 10, 10, 0xB000);
-        cadre(x + 5, y + 1, 10, 10, 0xB000);
-        ligne(f, x + 1, y + 5, x + 5, y + 1, 0xB000);
-        ligne(f, x + 10, y + 5, x + 14, y + 1, 0xB000);
-        ligne(f, x + 1, y + 14, x + 5, y + 10, 0xB000);
-        ligne(f, x + 10, y + 14, x + 14, y + 10, 0xB000);
-    } else {
-        page_blanche(x, y);
-        if (g == G_TEXTE) for (k = 4; k < 14; k += 3) rect(f, x + 4, y + k, 8, 1, SOMBRE);
-        else {
-            rect(f, x + 9, y, 5, 5, GRIS);
-            cadre(x + 9, y, 5, 5, NOIR);
-        }
-    }
-}
-
-void dessine_ligne(int k) {        /* la k-ième ligne montrée */
-    int i, y, fond, enc;
-    char s[20];
-    i = haut + k;
-    y = YL + RH * k;
-    fond = i < ne && sel[i] ? BLEU : BLANC;
-    enc = i < ne && sel[i] ? BLANC : NOIR;
-    rect(f, 0, y, L - 12, RH, fond);
-    if (i >= ne) return;
-    ent_lit(i, ent);
-    icone(6, y + 1, ent_genre(ent));
-    texte(f, 28, y + 1, ent, enc, fond);
-    if (ent_genre(ent) == G_DOSSIER) strcpy(s, "dossier");
-    else nombre(s, ent[14], ent[15]);
-    texte(f, L - 20 - 8 * strlen(s), y + 1, s, enc, fond);
-}
-
-int ascenseur(int *y) {            /* sa hauteur ; *y : son haut */
-    int t, h;
-    t = RH * NR - 4;
-    if (ne <= NR) { *y = YL + 2; return t; }
-    h = t / (ne / NR + 1);
-    if (h < 12) h = 12;
-    *y = YL + 2 + mulhu((t - h) * haut, 65535u / (ne - NR) + 1);
-    return h;
-}
-
-void dessine_liste(void) {
-    int k, y, h;
-    for (k = 0; k < NR; k++) dessine_ligne(k);
-    rect(f, 0, YL + RH * NR, L - 12, H - BAS - YL - RH * NR, BLANC);
-    rect(f, L - 12, YL, 12, H - BAS - YL, GRIS);
-    if (ne <= NR) return;
-    h = ascenseur(&y);
-    rect(f, L - 10, y, 8, h, SOMBRE);
-}
-
-void dessine_chemin(void) {
-    char s[80];
-    int n, m;
-    rect(f, 0, 0, L, YL - 1, GRIS);
-    rect(f, 0, YL - 1, L, 1, NOIR);
-    rect(f, 2, 2, 20, 17, BLANC);
-    cadre(2, 2, 20, 17, NOIR);
-    texte(f, 8, 3, "^", ici[1] ? NOIR : SOMBRE, TRANSPARENT);
-    n = strlen(ici);
-    m = (L - 34) >> 3;
-    if (m > 70) m = 70;
-    if (n <= m) strcpy(s, ici);
-    else cat(cat(s, "..."), ici + n - m + 3);
-    texte(f, 28, 3, s, NOIR, TRANSPARENT);
-}
-
-char *nom_bouton[NBT] = { "Ouvrir", "Copier", "Couper", "Coller", "Renommer", "Suppr.", "+Doss." };
-int x_bouton[NBT] = { 3, 63, 123, 183, 243, 319, 379 };
-int l_bouton(int b) { return 8 * strlen(nom_bouton[b]) + 10; }
-
-int cnb;                           /* le presse-papiers de la fenêtre : nombre de noms */
-
-int peut(int b) {
-    int n;
-    if (b == B_DOSS) return 1;
-    if (b == B_COLLER) return cnb > 0;
-    n = nsel();
-    if (b == B_OUVRIR || b == B_RENOMMER) return n == 1;
-    return n > 0;
-}
-
-void bouton(int x, int y, int l, char *s, int encre) {
-    rect(f, x, y, l, 22, BLANC);
-    cadre(x, y, l, 22, NOIR);
-    texte(f, x + ((l - 8 * strlen(s)) >> 1), y + 3, s, encre, TRANSPARENT);
-}
-
-void dessine_boutons(void) {
-    int b;
-    rect(f, 0, H - BAS, L, 26, GRIS);
-    rect(f, 0, H - BAS, L, 1, NOIR);
-    for (b = 0; b < NBT; b++) bouton(x_bouton[b], H - BAS + 2, l_bouton(b), nom_bouton[b], peut(b) ? NOIR : SOMBRE);
-}
-
-void dessine_etat(void) {
-    char s[80], *p;
-    int i, n;
-    unsigned h, l;
-    rect(f, 0, H - 26, L, 26, GRIS);
-    rect(f, 0, H - 26, L, 1, NOIR);
-    if (msg[0]) {
-        for (i = 0; msg[i] && i < (L - 8) >> 3 && i < 78; i++) s[i] = msg[i];
-        s[i] = 0;
-        texte(f, 6, H - 21, s, NOIR, TRANSPARENT);
-        return;
-    }
-    n = nsel();
-    if (n) {
-        h = l = 0;
-        for (i = 0; i < ne; i++) if (sel[i]) {
-            ent_lit(i, ent);
-            if (ent_genre(ent) != G_DOSSIER) {
-                l += ent[15];
-                if (l < (unsigned)ent[15]) h++;
-                h += ent[14];
-            }
-        }
-        p = nb(s, n);
-        p = cat(p, n > 1 ? " choisis, " : " choisi, ");
-        p = nombre(p, h, l);
-        cat(p, " octets");
-    } else if (!ne) strcpy(s, "dossier vide");
-    else cat(nb(s, ne), ne > 1 ? " \xE9l\xE9ments" : " \xE9l\xE9ment");
-    texte(f, 6, H - 21, s, NOIR, TRANSPARENT);
-    if (libre_et == 1) strcpy(s, "place : calcul...");
-    else if (libre_et) strcpy(s, "place : ?");
-    else {
-        h = libre_t[0];
-        l = libre_t[1];
-        if (h || l >= 10240) cat(nb(s, h << 6 | l >> 10), " Mo libres");
-        else cat(nb(s, l), " Ko libres");
-    }
-    texte(f, L - 6 - 8 * strlen(s), H - 21, s, NOIR, TRANSPARENT);
-}
-
-void dessine(void) {
-    dessine_chemin();
-    dessine_liste();
-    dessine_boutons();
-    dessine_etat();
-    montrer(f);
-}
-
 /* ---- la place libre, par tranches ---- */
+int n_rep(void) { return qui == Q_REMPL ? 3 : 2; }
+
 void compte_libre(void) {
     libre_et = 1;
     images(f, 1);
@@ -434,7 +271,7 @@ void avance_libre(void) {
     if (r == 1) return;
     libre_et = r;
     images(f, 0);
-    dessine_etat();
+    if (mode != M_QUEST) dessine_etat();
     montrer(f);
 }
 
@@ -517,6 +354,554 @@ void relit(void) {
     cale();
 }
 
+/* ---- la fin du travail ---- */
+void finit(char *s) {              /* s : le message */
+    message(s);
+    job = ph = 0;
+    mode = M_NORM;
+    images(f, 0);
+    if (version() >= 0x0B01) arret(fermeture == 2 ? ARRET_ANNULE : ARRET_LAISSE);
+    if (fermeture == 1) quitter(0);
+    fermeture = 0;
+    relit();
+    compte_libre();
+    redessine();
+}
+
+/* Arrête le travail ; r = 0 : on l'a demandé, sinon l'erreur r sur « quoi ». Le fichier en cours de copie est abandonné. */
+char *quoi_err;
+void arrete(int r) {
+    char s[160], t[80];
+    if (ph == PH_FICHIER && mon_flux()) fichier_op(5, 0, 0);
+    ph = PH_FAIT;
+    if (fait + faitd) bilan(t); else strcpy(t, "rien de fait");
+    if (!r) cat(cat(s, "Arr\xEAt\xE9 : "), t);
+    else {
+        cat(cat(s, quoi_err), " : ");
+        ajoute_erreur(s, r);
+        if (fait + faitd) cat(cat(cat(s + strlen(s), " ("), t), ")");
+    }
+    finit(s);
+}
+
+void rate(int r, char *chemin) {
+    quoi_err = dernier(chemin);
+    arrete(r);
+}
+
+void refuse(char *s) {             /* avant d'avoir rien fait */
+    finit(s);
+}
+
+/* ---- parcourir ce que le travail prend ----
+   Sans récursion : srcp et dstp grandissent d'un nom à chaque niveau, idx[] retient la place dans chaque dossier. */
+int niveaux(char *p) {
+    int n;
+    if (!p[1]) return 0;
+    for (n = 0; *p; p++) n += *p == '/';
+    return n;
+}
+
+int dedans(char *a, char *b) {     /* b est a, ou est dans a */
+    int i;
+    if (!a[1]) return 1;
+    for (i = 0; a[i] && a[i] == b[i]; i++) ;
+    return !a[i] && (!b[i] || b[i] == '/');
+}
+
+/* NOM~1.EXT, NOM~2.EXT... : le premier qui manque dans le dossier d */
+int autre_nom(char *d, char *nom) {
+    char base[10], ext[6], p[PMAX], *s;
+    int i, k, n, t[3];
+    for (i = 0; nom[i] && nom[i] != '.' && i < 8; i++) base[i] = nom[i];
+    base[i] = 0;
+    strcpy(ext, nom + i);
+    for (n = 1; n < 100; n++) {
+        k = 8 - (n > 9 ? 3 : 2);
+        for (i = 0; base[i] && i < k; i++) nom[i] = base[i];
+        nom[i++] = '~';
+        s = nb(nom + i, n);
+        strcpy(s, ext);
+        if (joint(p, d, nom) && op(4, p, t) == -1) return 1;
+    }
+    return 0;
+}
+
+/* L'entrée suivante : 1 (nm, nmd, es, ed, at, th:tl), 2 à la fin d'un dossier, 0 à la fin de tout, -1 (le travail est arrêté). */
+int prochain(void) {
+    int t[3], r;
+    if (!niv) {
+        if (it >= nit) return 0;
+        lire_banque(bk_j, it * TE, ent, NNOM);
+        strcpy(nm, ent);
+    } else {
+        r = liste(srcp, idx[niv], nm, t);
+        if (r < 0) { rate(r, srcp); return -1; }
+        if (!r) return 2;
+    }
+    strcpy(nmd, nm);
+    if (!joint(es, srcp, nm)) { refuse("chemin trop long"); return -1; }
+    if (!niv) {
+        r = op(4, es, t);
+        if (r) { rate(r, es); return -1; }
+        if (job == J_COPIE && !strcmp(jsrc, jdst) && !autre_nom(jdst, nmd)) { rate(-4, es); return -1; }
+    }
+    at = t[2];
+    th = t[0];
+    tl = t[1];
+    if (job != J_SUPPR && !joint(ed, dstp, nmd)) { refuse("chemin trop long"); return -1; }
+    return 1;
+}
+
+void descend(int existait) {
+    niv++;
+    lgs[niv] = strlen(srcp);
+    lgd[niv] = strlen(dstp);
+    strcpy(srcp, es);
+    strcpy(dstp, ed);
+    idx[niv] = 0;
+    dex[niv] = existait;
+}
+
+void remonte_niveau(void) {
+    srcp[lgs[niv]] = 0;
+    dstp[lgd[niv]] = 0;
+    niv--;
+}
+
+void suivante(void) {
+    if (niv) idx[niv]++; else it++;
+}
+
+void au_debut(void) {
+    it = niv = 0;
+    strcpy(srcp, jsrc);
+    strcpy(dstp, jdst);
+    dex[0] = 1;
+}
+
+/* ---- l'examen : avant de toucher à quoi que ce soit ---- */
+void examine(void) {
+    nf = nd = nconf = tot = 0;
+    ph = PH_EXAMEN;
+    au_debut();
+}
+
+void lance_travail(void) {
+    ph = PH_FAIT;
+    fait = faitd = passe = avc = 0;
+    au_debut();
+}
+
+void question(int q) {             /* le texte est déjà dans qtexte */
+    mode = M_QUEST;
+    qui = q;
+}
+
+void fin_examen(void) {
+    if (job == J_SUPPR) {
+        if (confirme && nf == vu_f && nd == vu_d) lance_travail();
+        else {
+            confirme = 0;
+            vu_f = nf;
+            vu_d = nd;
+            texte_suppr();
+            question(Q_SUPPR);
+        }
+    } else if (nconf && !pol) {
+        texte_conflit();
+        question(Q_REMPL);
+    } else lance_travail();
+}
+
+void pas_examen(void) {
+    int r, t[3], deja, dos;
+    r = prochain();
+    if (r < 0) return;
+    if (!r) { fin_examen(); return; }
+    if (r == 2) {
+        remonte_niveau();
+        suivante();
+        return;
+    }
+    dos = at & 0x10;
+    if (!dos && at & 6 && job != J_DEPL) { message2(nm, "fichier cach\xE9"); refuse(msg); return; }
+    deja = 0;
+    if (job != J_SUPPR) {
+        if (!niv) {
+            if (dos && dedans(es, ed)) { refuse("impossible : un dossier dans lui-m\xEAme"); return; }
+            if (dedans(ed, jsrc) && strcmp(ed, jsrc)) { refuse("impossible : le dossier d'arriv\xE9" "e contient la source"); return; }
+        }
+        if (dex[niv] && !op(4, ed, t)) {
+            deja = 1;
+            if ((t[2] ^ at) & 0x10) { message2(nmd, dos ? "un fichier porte ce nom" : "un dossier porte ce nom"); refuse(msg); return; }
+            if (!dos) {
+                if (t[2] & 6) { message2(nmd, "fichier cach\xE9"); refuse(msg); return; }
+                nconf++;
+            }
+        }
+        if (dos && niveaux(ed) > 8) { refuse("impossible : plus de 8 niveaux de dossiers"); return; }
+    }
+    if (dos) {
+        if (niv >= NIV - 2) { refuse("impossible : plus de 8 niveaux de dossiers"); return; }
+        nd++;
+        descend(deja);
+    } else {
+        nf++;
+        tot += (th << 7 | tl >> 9) + ((tl & 511) != 0) + 1;
+        suivante();
+    }
+}
+
+/* ---- la copie d'un fichier ----
+   Choix après mesure (rapport 34 §4) : le flux d'écriture du moniteur reste ouvert d'une image à l'autre, et la source est lue
+   secteur par secteur, ici, comme dans medias.c : aucun flux de lecture ne reste ouvert. Tant qu'il y a un flux d'écriture, le
+   noyau refuse à tous les autres d'écrire (-9), de supprimer, de renommer, et outil() : ni la source ni le dossier d'arrivée
+   ne changent. À chaque reprise, mon_flux() vérifie pourtant que le flux est bien le mien, tel que je l'ai laissé. */
+#define FS_CL  ((unsigned *)0x7EC8)
+#define X_WON  (*(unsigned *)0x7E87)
+#define W_FC   ((unsigned *)0x7ED6)
+#define FS_LEN ((unsigned *)0x7ED8)
+
+int mon_flux(void) {
+    return X_WON == 1 && FS_LEN[0] == el && FS_LEN[1] == eh && (!(eh | el) || W_FC[0] == wfl && W_FC[1] == wfh);
+}
+
+void commence_copie(void) {
+    int r;
+    r = op(1, es, 0);
+    if (r) { rate(r, es); return; }
+    cll = FS_CL[0];
+    clh = FS_CL[1];
+    r = op(2, ed, 0);              /* rien d'écrit sous ce nom avant la fermeture : l'ancien reste entier */
+    if (r) { rate(r, ed); return; }
+    cls = fok = 0;
+    rh = th;
+    rl = tl;
+    eh = el = 0;
+    ph = PH_FICHIER;
+}
+
+void copie_secteur(void) {
+    unsigned n;
+    int r;
+    if (!(rh | rl)) {
+        r = apific(10, 0, 0, 0);   /* fermé juste : le nouveau fichier prend sa place */
+        ph = PH_FAIT;
+        if (r) { rate(r == 0x1004 || r == 0x1005 ? -7 : -8, ed); return; }
+        fait++;
+        avc++;
+        suivante();
+        return;
+    }
+    n = rh || rl > 512 ? 512 : rl;
+    if (!secteur()) { rate(-8, es); return; }
+    r = ecrire_carte(sec, 0, n);
+    if (r) { rate(r == 0x1004 || r == 0x1005 ? -7 : -8, ed); return; }
+    if (rl < n) rh--;
+    rl -= n;
+    el += n;
+    if (el < n) eh++;
+    wfl = W_FC[0];
+    wfh = W_FC[1];
+    avc++;
+}
+
+/* ---- le travail lui-même ---- */
+int remplace_par(void) {           /* es prend la place du fichier ed : l'ancien n'est supprimé qu'une fois le nouveau en place */
+    char tmp[PMAX], n[10];
+    int i, r, t[3];
+    strcpy(n, "~R0.TMP");
+    for (i = 0; i < 10; i++) {
+        n[2] = '0' + i;
+        if (!joint(tmp, dstp, n)) return -6;
+        if (op(4, tmp, t) == -1) break;
+    }
+    r = renomme_long(ed, tmp);
+    if (r) return r;
+    r = renomme_long(es, ed);
+    if (r) {
+        renomme_long(tmp, ed);     /* remis comme avant */
+        return r;
+    }
+    return op(3, tmp, 0);
+}
+
+void pas_travail(void) {
+    int r, t[3], dos;
+    if (ph == PH_FICHIER) { copie_secteur(); return; }
+    r = prochain();
+    if (r < 0) return;
+    if (!r) {
+        char s[80];
+        bilan(s);
+        if (job == J_DEPL && !strcmp(jsrc, csrc)) cnb = 0;
+        finit(s);
+        return;
+    }
+    if (r == 2) {                  /* la fin d'un dossier */
+        strcpy(es, srcp);
+        remonte_niveau();
+        if (job == J_COPIE) suivante();
+        else {
+            r = enleve_long(es);
+            if (!r) {
+                if (job == J_SUPPR) faitd++;
+                if (!niv) it++;
+            } else if (r == -5 && job == J_DEPL) suivante();   /* des fichiers passés y restent */
+            else rate(r, es);
+        }
+        return;
+    }
+    dos = at & 0x10;
+    if (job == J_SUPPR) {
+        if (dos) descend(0);
+        else {
+            r = op(3, es, 0);
+            if (r) { rate(r, es); return; }
+            fait++;
+            if (!niv) it++;        /* dans un dossier, les suivants ont avancé d'une place */
+        }
+        return;
+    }
+    r = op(4, ed, t);
+    if (r && r != -1) { rate(r, ed); return; }
+    if (!r && (t[2] ^ at) & 0x10) { rate(-4, ed); return; }
+    if (dos && (job == J_COPIE || !r)) {
+        if (r && (r = cree_long(ed))) { rate(r, ed); return; }
+        descend(1);
+    } else if (!r && pol != P_REMPLACER) {
+        passe++;                   /* déjà là, et « Passer » */
+        suivante();
+    } else if (job == J_COPIE) commence_copie();
+    else {
+        r = r ? renomme_long(es, ed) : remplace_par();
+        if (r) { rate(r, es); return; }
+        fait++;
+        if (!niv) it++;
+    }
+}
+
+/* Un peu du travail : PART ms. */
+void travaille(void) {
+    int t;
+    if (ph == PH_FICHIER && !mon_flux()) {
+        ph = PH_FAIT;              /* ce flux n'est plus à moi : je n'y touche plus, sauf s'il porte encore ma chaîne */
+        if (X_WON == 1 && W_FC[0] == wfl && W_FC[1] == wfh) fichier_op(5, 0, 0);
+        rate(-9, ed);
+        return;
+    }
+    t = ms();
+    do {
+        if (ph == PH_EXAMEN) pas_examen();
+        else pas_travail();
+    } while (job && mode != M_QUEST && (unsigned)(ms() - t) < PART);
+    if (!job) return;
+    dessine_bas();
+    montrer(f);
+}
+
+/* Démarre le travail j sur les nit noms de bk_j, de jsrc vers jdst. */
+void demande_protege(void) {
+    strcpy(qtexte, prot & 1 ? "IRCHYS.IMX est le noyau d'Irchystem. Continuer ?"
+                            : "/BIN contient les commandes du Terminal. Continuer ?");
+    question(Q_PROT);
+}
+
+int protege(char *nom) {
+    if (!strcmp(nom, "IRCHYS.IMX")) return 1;
+    return !strcmp(nom, "BIN") ? 2 : 0;
+}
+
+void demarre_travail(int j) {
+    int i;
+    job = j;
+    ph = 0;
+    pol = confirme = fermeture = prot = 0;
+    fait = faitd = passe = 0;
+    if (version() >= 0x0B01) arret(ARRET_RETIENS);
+    images(f, 1);
+    if (libre_et == 1) libre_et = -1;
+    if (j != J_COPIE && !jsrc[1])
+        for (i = 0; i < nit; i++) {
+            lire_banque(bk_j, i * TE, ent, NNOM);
+            prot |= protege(ent);
+        }
+    if (prot) demande_protege();
+    else examine();
+}
+
+/* ---- les réponses ---- */
+void repond(int k) {
+    mode = M_NORM;
+    if (qui == Q_ARRET) {
+        if (!k) {
+            fermeture = 1;
+            arrete(0);
+        } else {
+            fermeture = 0;
+            if (version() >= 0x0B01) arret(ARRET_ANNULE);
+            if (version() >= 0x0B01) arret(ARRET_RETIENS);
+        }
+    } else if (k == n_rep() - 1) {
+        job = ph = 0;
+        finit("annul\xE9");
+    } else if (qui == Q_PROT) {
+        prot &= prot - 1;
+        if (prot) demande_protege();
+        else if (job == J_RENOMME) applique_nom();
+        else examine();
+    } else if (qui == Q_SUPPR) {
+        confirme = 1;
+        examine();                 /* on recompte : ce qui est supprimé est ce qui a été dit */
+    } else {
+        pol = k ? P_PASSER : P_REMPLACER;
+        lance_travail();
+    }
+}
+
+void ferme(void) {
+    if (job && ph && ph != PH_EXAMEN) {
+        fermeture = 2;
+        strcpy(qtexte, "Un travail est en cours. L'arr\xEAter et fermer ?");
+        question(Q_ARRET);
+        redessine();
+    } else quitter(0);
+}
+
+/* ---- Copier, Couper, Coller, Supprimer ---- */
+
+void retient(int coupe) {
+    int i;
+    char s[60];
+    for (i = cnb = 0; i < ne; i++) if (sel[i]) {
+        ent_lit(i, ent);
+        ecrire_banque(bk_p, cnb++ * TE, ent, NNOM);
+    }
+    strcpy(csrc, ici);
+    ccoupe = coupe;
+    cat(compte(s, cnb, "nom"), coupe ? " \xE0 d\xE9placer" : " \xE0 copier");
+    message(s);
+}
+
+void colle(void) {
+    int i;
+    if (ccoupe && !strcmp(csrc, ici)) { message("d\xE9j\xE0 dans ce dossier"); return; }
+    for (i = 0; i < cnb; i++) {
+        lire_banque(bk_p, i * TE, ent, NNOM);
+        ecrire_banque(bk_j, i * TE, ent, NNOM);
+    }
+    nit = cnb;
+    strcpy(jsrc, csrc);
+    strcpy(jdst, ici);
+    demarre_travail(ccoupe ? J_DEPL : J_COPIE);
+}
+
+void prend_choix(void) {           /* les noms choisis deviennent ceux du travail */
+    int i;
+    for (i = nit = 0; i < ne; i++) if (sel[i]) {
+        ent_lit(i, ent);
+        ecrire_banque(bk_j, nit++ * TE, ent, NNOM);
+    }
+    strcpy(jsrc, ici);
+}
+
+void supprime(void) {
+    prend_choix();
+    strcpy(jdst, ici);
+    demarre_travail(J_SUPPR);
+}
+
+/* ---- Renommer et nouveau dossier : le nom s'écrit sur la ligne ---- */
+void renomme(void) {
+    ren = premier_sel();
+    ent_lit(ren, ent);
+    strcpy(vieux, ent);
+    strcpy(saisie, ent);
+    montre_ligne(ren);
+    cur = ancre = ren;
+    mode = M_NOM;
+}
+
+void nouveau(void) {
+    ren = -1;
+    saisie[0] = 0;
+    haut = 0;
+    mode = M_NOM;
+}
+
+int nom_bon(char *s) {             /* un nom 8.3 permis (comme fa_nom83 du noyau) */
+    int i, j, p;
+    char *q;
+    j = p = 0;
+    for (i = 0; s[i]; i++) {
+        if (s[i] == '.') {
+            if (p || !j) return 0;
+            p = 1;
+            j = 0;
+            continue;
+        }
+        for (q = "\"*+,/:;<=>?[\\]|"; *q && *q != s[i]; q++) ;
+        if (*q || s[i] <= ' ' || s[i] >= 127 || j == (p ? 3 : 8)) return 0;
+        j++;
+    }
+    return j;
+}
+
+void applique_nom(void) {          /* « saisie » devient le nom de « vieux » */
+    char de[PMAX], vers[PMAX];
+    int r, i;
+    job = 0;
+    images(f, 0);
+    if (version() >= 0x0B01) arret(ARRET_LAISSE);
+    if (!joint(de, ici, vieux) || !joint(vers, ici, saisie)) { message("chemin trop long"); return; }
+    r = renomme_long(de, vers);
+    if (r) message_erreur(vieux, r);
+    relit();
+    i = cherche_nom(r ? vieux : saisie);
+    if (i >= 0) choisit_seul(i);
+    compte_libre();
+}
+
+void valide_nom(void) {
+    char p[PMAX];
+    int r, t[3], i;
+    if (!nom_bon(saisie)) { message("nom invalide"); return; }
+    if (!joint(p, ici, saisie)) { message("chemin trop long"); return; }
+    if (ren >= 0 && !strcmp(saisie, vieux)) { mode = M_NORM; return; }
+    if (op(4, p, t) != -1) { message2(saisie, "existe d\xE9j\xE0"); return; }
+    mode = M_NORM;
+    if (ren < 0) {
+        r = cree_long(p);
+        if (r) message_erreur(saisie, r);
+        relit();
+        i = cherche_nom(saisie);
+        if (i >= 0) choisit_seul(i);
+        compte_libre();
+    } else {
+        prot = !ici[1] ? protege(vieux) : 0;
+        if (prot) {
+            job = J_RENOMME;
+            ph = 0;
+            demande_protege();
+        } else applique_nom();
+    }
+}
+
+void saisit(int c, int mods) {
+    int n;
+    n = strlen(saisie);
+    if (c == T_ECHAP) mode = M_NORM;
+    else if (c == T_ENTREE) valide_nom();
+    else if (c == T_ARRIERE) { if (n) saisie[n - 1] = 0; }
+    else if (c == T_SUPPR) saisie[0] = 0;
+    else if (!(mods & 0x11) && c > 32 && c < 127 && n < 12) {
+        if (c >= 'a' && c <= 'z') c -= 32;
+        saisie[n] = c;
+        saisie[n + 1] = 0;
+    }
+}
+
 void lance(char *prog, char *nom) {
     int t[3], r;
     if (op(4, prog, t)) { message3(prog + 1, " introuvable"); return; }
@@ -554,19 +939,17 @@ int ligne_a(int x, int y) {        /* l'entrée sous (x, y), ou -1 */
     return k < ne ? k : -1;
 }
 
-int bouton_a(int x, int y) {
-    int b;
-    if (y < H - BAS + 2 || y >= H - BAS + 24) return -1;
-    for (b = 0; b < NBT; b++) if (x >= x_bouton[b] && x < x_bouton[b] + l_bouton(b)) return b;
-    return -1;
-}
-
 int ctrl_tenu(void) { return tenue(0x170) || tenue(0x174); }
 int maj_tenue(void) { return tenue(0x171) || tenue(0x175); }
 
 void action(int b) {
     if (!peut(b)) return;
     if (b == B_OUVRIR) ouvre(premier_sel());
+    else if (b == B_COPIER || b == B_COUPER) retient(b == B_COUPER);
+    else if (b == B_COLLER) colle();
+    else if (b == B_RENOMMER) renomme();
+    else if (b == B_SUPPR) supprime();
+    else nouveau();
 }
 
 void clic_liste(int i) {
@@ -595,7 +978,14 @@ void clic_liste(int i) {
 void appui(int x, int y) {
     int a, h;
     msg[0] = 0;
-    if (y < YL) {
+    if (mode == M_QUEST) {
+        a = reponse_a(x, y);
+        if (a >= 0) repond(a);
+    } else if (job) {
+        if (y >= H - 25 && y < H - 3 && x >= L - 82 && x < L - 6) arrete(0);
+    } else if (mode == M_NOM) {
+        mode = M_NORM;             /* un clic ailleurs : on abandonne le nom */
+    } else if (y < YL) {
         if (x >= 2 && x < 22 && y >= 2 && y < 19) remonte();
     } else if (y < H - BAS) {
         if (x >= L - 12) {         /* l'ascenseur : une page */
@@ -608,7 +998,7 @@ void appui(int x, int y) {
         a = bouton_a(x, y);
         if (a >= 0) action(a);
     }
-    dessine();
+    redessine();
 }
 
 void va(int i, int mods) {         /* au clavier */
@@ -622,12 +1012,27 @@ void va(int i, int mods) {         /* au clavier */
 void touche(int c, int mods) {
     int i;
     msg[0] = 0;
-    if (mods & 0x11) {
+    if (mode == M_QUEST) {
+        if (c >= 'A' && c <= 'Z') c += 32;
+        if (c == T_ECHAP || c == T_ENTREE) repond(n_rep() - 1);
+        else if (qui == Q_SUPPR) { if (c == 's') repond(0); else if (c == 'a') repond(1); }
+        else if (qui == Q_REMPL) { if (c == 'r') repond(0); else if (c == 'p') repond(1); else if (c == 'a') repond(2); }
+        else if (qui == Q_PROT) { if (c == 'c') repond(0); else if (c == 'a') repond(1); }
+        else { if (c == 'a') repond(0); else if (c == 'c') repond(1); }
+    } else if (job) {
+        if (c == T_ECHAP) arrete(0);
+    } else if (mode == M_NOM) saisit(c, mods);
+    else if (mods & 0x11) {
         if (c >= 'A' && c <= 'Z') c += 32;
         if (c == 'a') {
             for (i = 0; i < ne; i++) sel[i] = 1;
-        }
-    } else if (c == T_HAUT) va(cur - 1, mods);
+        } else if (c == 'c' && peut(B_COPIER)) retient(0);
+        else if (c == 'x' && peut(B_COUPER)) retient(1);
+        else if (c == 'v' && peut(B_COLLER)) colle();
+    } else if (c == K_F2) { if (peut(B_RENOMMER)) renomme(); }
+    else if (c == T_SUPPR) { if (peut(B_SUPPR)) supprime(); }
+    else if (c == K_F7) nouveau();
+    else if (c == T_HAUT) va(cur - 1, mods);
     else if (c == T_BAS) va(cur + 1, mods);
     else if (c == T_PGHAUT) va(cur - NR, mods);
     else if (c == T_PGBAS) va(cur + NR, mods);
@@ -636,11 +1041,17 @@ void touche(int c, int mods) {
     else if (c == T_ENTREE) { if (nsel() == 1) ouvre(premier_sel()); }
     else if (c == T_ARRIERE) remonte();
     else if (c == K_F5) { relit(); compte_libre(); }
+    redessine();
+}
+
+void redessine(void) {
     dessine();
+    montrer(f);
 }
 
 void molette(int n) {
     int h;
+    if (mode == M_NOM) return;
     h = haut;
     haut -= 3 * n;
     cale();
@@ -661,26 +1072,59 @@ void depart(void) {                /* le dossier de l'argument, sinon le courant
     changer_dossier("/");
 }
 
+/* FICHIERS.BK2 -> banque(0) (rapport 16 §2) ; 0 : bon, 1 : absent, 2 : fabriqué pour un autre FICHIERS.IRX */
+extern int _ldata[];               /* __ldata : la fin de mon code et de mes constantes */
+int charge(void) {
+    int k, n, *p;
+    if (fichier_op(1, "/FICHIERS.BK2", 0) && fichier_op(1, "FICHIERS.BK2", 0)) return 1;
+    if (apific(7, &n, 0, 1) || !nbfic) return 1;
+    for (k = 0; !apific(7, tlire, 0, TLIRE) && nbfic; k += n) {
+        n = nbfic;
+        if (n > 8192 - k) return 2;
+        ecrire_banque(banque(0), k, tlire, n);
+    }
+    lire_banque(banque(0), 0, &n, 1);          /* son premier mot : la somme des miens */
+    for (p = (int *)0xC000; p != _ldata; p++) n -= *p;
+    return k && !n ? 0 : 2;
+}
+
 int main(void) {
     struct evt e;
     int t;
     if (version() < 0x0D01) return 1;
-    bk_e = banque(0);
-    bk_x = banque(3);
+    bk_e = banque(1);
+    bk_p = banque(2);
+    bk_j = banque(3);
+    bk_x = banque(4);
     if (bk_x < 0) return 1;
+    L = L0; H = H0; NR = 17;
+    cur = ancre = clic_i = cible_g = -1;
+    t = charge();
+    if (t) {
+        f = fenetre("Fichiers", L, H);
+        if (f < 0) return 1;
+        effacer(f, BLANC);
+        texte(f, 8, 8, t == 1 ? "FICHIERS.BK2 introuvable." : "FICHIERS.BK2 ne va pas : copier les deux.", NOIR, TRANSPARENT);
+        montrer(f);
+        while (evenement(f, &e) != FERMER) ;
+        return 2;
+    }
     depart();
     f = fenetre("Fichiers", L, H);
     if (f < 0) return 1;
     lit_dossier();
     compte_libre();
-    dessine();
+    redessine();
     for (;;) {
         t = evenement(f, &e);
-        if (t == FERMER) break;
-        if (t == APPUI) { if (e.boutons == B_GAUCHE) appui(e.x, e.y); }
+        if (t == FERMER) ferme();
+        else if (t == APPUI) { if (e.boutons == B_GAUCHE) appui(e.x, e.y); }
         else if (t == TOUCHE) touche(e.touche, e.mods);
         else if (t == MOLETTE) molette(e.touche);
-        else if (t == IMAGE) { if (libre_et == 1) avance_libre(); }
+        else if (t == IMAGE) {
+            if (job) { if (mode != M_QUEST) travaille(); }
+            else if (libre_et == 1) avance_libre();
+        }
     }
     return 0;
 }
