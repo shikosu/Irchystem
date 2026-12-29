@@ -53,8 +53,12 @@
    Ctrl+N nouveau (demande largeur et hauteur, 1 à 640 x 1 à 480), Ctrl+O ouvrir, Ctrl+S enregistrer (demande le nom s'il n'y en a
    pas ; Ctrl+Maj+S : sous un autre nom). « .BMP » est ajouté à un nom sans point. Dans un dialogue : Entrée valide, Échap abandonne,
    Tab change de champ ; boutons « OK » et « Annuler ».
+   Lire et enregistrer avancent par tranches de 40 ms, le bureau vivant : « Lecture... 37 % (Échap : annuler) », « Enregistrement...
+   37 % (Échap : annuler) » ; pendant ce temps rien d'autre n'agit (« Fermer » attend la fin). L'écriture garde le flux du moniteur
+   ouvert d'une image à l'autre, comme FICHIERS.IRX (rapport 34 §4) : les autres programmes ne peuvent alors pas écrire. Abandonnée,
+   elle laisse l'ancien fichier intact.
    Travail non enregistré (Ctrl+N, Ctrl+O, « Fermer ») : « Enregistrer ? o / n / Échap » (boutons Oui, Non, Annuler) ; et arret().
-   Messages : « Enregistrement... », « NOM enregistré. », « NOM : carte pleine. », « NOM : la carte ne s'écrit pas. », « Lecture... »,
+   Messages : « Enregistrement... », « NOM enregistré. », « NOM : carte pleine. », « NOM : la carte ne s'écrit pas. », « NOM : enregistrement annulé. », « Lecture... », « lecture annulée »,
    « remplissage incomplet : trop compliqué »,
    « NOM : » + message de bmp.c, « nouveau dessin », « image trop grande (640 x 480) », « pas assez de mémoire ». */
 #include "irx.h"
@@ -497,6 +501,19 @@ void images_oui(void) {
 
 /* lecture : les lignes vont dans la réserve ; la feuille d'avant reste tant qu'on n'a pas tout lu */
 char lire_nom[64];
+int fait_pc;                       /* l'avancement montré, en % */
+int pose_y;                        /* les lignes lues sont toutes là : la prochaine à mettre dans la feuille ; -1 sinon */
+
+void avancement(char *quoi, int n, int sur) {      /* « quoi 37 % (Échap : annuler) » quand le nombre change */
+    char t[60], *p;
+    n = muldiv(n, 100, sur);
+    if (n == fait_pc) return;
+    fait_pc = n;
+    p = cat(nombre(cat(cat(t, quoi), "... "), n), " % (\xC9" "chap : annuler)");
+    message(t);
+    etat();
+    montrer(f);
+}
 
 void ouvre(char *n) {
     char t[48];
@@ -515,6 +532,8 @@ void ouvre(char *n) {
     }
     nu = pos = 0;                  /* la réserve d'annulation sert à la lecture */
     pend = 2;
+    pose_y = -1;
+    fait_pc = -1;
     message("Lecture...");
     images_oui();
 }
@@ -524,7 +543,7 @@ void lit_un_peu(void) {
     int y;
     t = ms();
     attend_carte();
-    do {
+    while (pose_y < 0) {
         y = bm_ligne();
         if (y < 0) {
             pend = 0;
@@ -532,48 +551,103 @@ void lit_un_peu(void) {
             break;
         }
         u_charge_ligne(y);
-        if (bm_rang == bm_h) {
+        if (bm_rang == bm_h) pose_y = 0;
+        if (ms() - t >= 40) break;
+    }
+    while (pend && pose_y >= 0 && ms() - t < 40) {     /* la nouvelle image prend la place de l'ancienne : plus d'Échap */
+        pose_y = u_charge_fin(pose_y);
+        if (pose_y == bm_h) {
             pend = 0;
-            for (y = 0; y < bm_h; ) y = u_charge_fin(y);
             pose_taille(bm_l, bm_h);
             strcpy(nom, lire_nom);
             mes[0] = 0;
             propre();
-            break;
         }
-    } while (ms() - t < 30);
+    }
     images_oui();
+    if (pend) { if (pose_y < 0) avancement("Lecture", bm_rang, bm_h); } else tout();
+}
+
+/* ---- enregistrer par tranches (rapport 34 §4) : le flux d'écriture du moniteur reste ouvert d'une image à l'autre ; tant qu'il
+   l'est, le noyau refuse les autres écritures. À chaque reprise, on vérifie que c'est toujours le nôtre, tel qu'on l'a laissé. ---- */
+#define X_WON  (*(unsigned *)0x7E87)
+#define W_FC   ((unsigned *)0x7ED6)
+#define FS_LEN ((unsigned *)0x7ED8)
+
+int enr_y;                         /* la prochaine ligne à écrire ; -2 : le fichier n'est pas encore créé */
+int enr_w[4];
+
+void retiens_flux(void) {
+    enr_w[0] = W_FC[0];
+    enr_w[1] = W_FC[1];
+    enr_w[2] = FS_LEN[0];
+    enr_w[3] = FS_LEN[1];
+}
+
+int mon_flux(void) { return X_WON == 1 && W_FC[0] == enr_w[0] && W_FC[1] == enr_w[1] && FS_LEN[0] == enr_w[2] && FS_LEN[1] == enr_w[3]; }
+
+void rate_enregistre(char *s) {    /* l'ancien fichier reste */
+    pend = 0;
+    images_oui();
+    message_nom(s);
+    arret(ARRET_ANNULE);
+    suite = S_RIEN;
+    quitter_apres = 0;
     tout();
 }
 
-void enregistre_maintenant(void) {
+void arrete_enregistre(void) {     /* Échap */
+    if (enr_y != -2 && mon_flux()) fichier_op(5, 0, 0);
+    rate_enregistre("enregistrement annul\xE9.");
+}
+
+void refus(int e) {
     char t[48];
-    int e, y;
-    pend = 0;
-    images_oui();
-    attend_carte();
-    e = bm_ecrit_debut(nom, sw, sh);
-    if (e <= 0) {                  /* le fichier est ouvert : fermé juste, ou abandonné (l'ancien reste) */
-        for (y = sh - 1; y >= 0 && !e; y--) e = bm_ecrit_ligne(y, sw);
-        necrire = 0;
-        erfic = e != 0;
-        e = fermer() ? BM_OK : BM_PLEINE;
-    }
-    if (e) {
-        if (e == BM_PLEINE) strcpy(t, "carte pleine."); else bm_texte(e, t);
-        message_nom(t);
-        arret(ARRET_ANNULE);
-        suite = S_RIEN;
-        quitter_apres = 0;
+    if (e == BM_PLEINE) strcpy(t, "carte pleine."); else bm_texte(e, t);
+    rate_enregistre(t);
+}
+
+void enregistre_un_peu(void) {
+    unsigned t;
+    int e;
+    t = ms();
+    if (enr_y == -2) {
+        attend_carte();
+        e = bm_ecrit_debut(nom, sw, sh);
+        if (e > 0) { refus(e); return; }
+        enr_y = sh - 1;
+        if (e < 0) { fichier_op(5, 0, 0); refus(BM_PLEINE); return; }
+        retiens_flux();
+    } else if (!mon_flux()) {
+        refus(BM_ECRITURE);
         return;
     }
+    attend_carte();
+    while (enr_y >= 0 && ms() - t < 40) {
+        e = bm_ecrit_ligne(enr_y, sw);
+        if (e) {
+            fichier_op(5, 0, 0);
+            refus(e == 0x1004 || e == 0x1005 ? BM_PLEINE : BM_ECRITURE);
+            return;
+        }
+        enr_y--;
+        retiens_flux();
+    }
+    if (enr_y >= 0) { avancement("Enregistrement", sh - 1 - enr_y, sh); return; }
+    necrire = erfic = 0;
+    if (!fermer()) { refus(BM_PLEINE); return; }
+    pend = 0;
+    images_oui();
     message_nom("enregistr\xE9.");
     propre();
     continue_suite();
+    tout();
 }
 
-void enregistre(void) {            /* à la prochaine IMAGE, pour que le message se voie */
+void enregistre(void) {            /* à partir de la prochaine IMAGE */
     pend = 1;
+    enr_y = -2;
+    fait_pc = -1;
     message("Enregistrement...");
     images_oui();
 }
@@ -1120,17 +1194,23 @@ int main(void) {
     for (;;) {
         evenement(f, &e);
         if (e.type == IMAGE) {
-            if (pend == 1) { enregistre_maintenant(); tout(); }
+            if (pend == 1) enregistre_un_peu();
             else if (pend == 2) lit_un_peu();
             else if (pend == 3) { remplit_un_peu(); tout(); }
             continue;
         }
-        if (pend) {                /* une lecture ou un remplissage : le reste attend */
-            if (pend == 3 && ((e.type == TOUCHE && e.touche == T_ECHAP) || e.type == FERMER)) { arrete_remplir(); tout(); }
-            if (pend) {
-                if (e.type == FERMER) quitter_apres = 1;
+        if (pend) {                /* une lecture, un enregistrement ou un remplissage : le reste attend */
+            if (e.type == TOUCHE && e.touche == T_ECHAP) {
+                if (pend == 1) arrete_enregistre();
+                else if (pend == 2) { if (pose_y < 0) { pend = 0; images_oui(); message("lecture annul\xE9" "e"); tout(); } }
+                else { arrete_remplir(); tout(); }
                 continue;
             }
+            if (e.type == FERMER) {
+                if (pend == 3) arrete_remplir();
+                else quitter_apres = 1;
+            }
+            if (pend) continue;
         }
         if (e.type == FERMER) { demande(S_QUITTER); tout(); }
         else if (e.type == TOUCHE) {
