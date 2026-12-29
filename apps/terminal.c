@@ -223,7 +223,8 @@ void faute(char *nom, int code) {
 
 void erreur_arg(char *c, int k) { faute_txt(c, argm[k]); }
 
-void maj_images(void) { images(f, prog >= 0 || ligne_on || script_on || rep); }
+int charge;                        /* 1 : TERMINAL.BK2 est en train d'être lu (charge.c) */
+void maj_images(void) { images(f, prog >= 0 || ligne_on || script_on || rep || charge); }
 
 /* ---- la ligne en cours ---- */
 void invite(void) {                /* à la racine : irchystem> ; ailleurs : le dossier courant, irchystem /A/B> (choix T3) */
@@ -350,19 +351,39 @@ void touche(int t) {
     } else if (!fleche(t) && t >= 32 && t < 256 && t != 127 && ncmd < maxcmd) tape(t);
 }
 
+int profil;                        /* /PROFIL.SH attend que la banque 2 soit là : l'invite aussi */
+
+void ouvert(void) {                /* la banque 2 est là */
+    bk = banque(1);
+    if (profil && !lance_profil()) invite();
+    profil = 0;
+    maj_images();
+}
+
 int main(void) {
     struct evt e;
-    int v;
+    int v, t[3];
     f = fenetre("Terminal", L, H);
     if (f < 0) return 1;
     mab = banque(0) - 1;           /* mes variables sont dans la banque d'avant (irx.h) */
     fond();
-    if ((v = charge_bk2())) return sans_bk2(v);
+    /* sans argument : /PROFIL.SH d'abord, s'il y en a un (regardé avant d'ouvrir TERMINAL.BK2) */
+    profil = !lire_arguments(tmp, 2) && !fichier_op(4, "/PROFIL.SH", t) && !(t[2] & 0x10);
+    if (ouvre_bk2()) return sans_bk2(1);
     bk = banque(1);
-    if (lire_arguments(tmp, 2) || !lance_profil()) invite();      /* sans argument : /PROFIL.SH d'abord, s'il y en a un */
+    if (!profil) invite();
     maj_images();
     montrer(f);
     while (evenement(f, &e) != FERMER) {
+        if (charge && (e.type == IMAGE || e.type == TOUCHE && (e.touche == T_ENTREE || e.touche == T_TAB))) {
+            if (e.type == IMAGE) {
+                v = lit_bk2(MORCEAU);
+                if (v) v = ouvre_bk2() ? 1 : finit_bk2(0);
+            } else v = finit_bk2(1);
+            if (v) return sans_bk2(v);
+            if (!charge) ouvert();
+            if (e.type == IMAGE && !rep) { montrer(f); continue; }
+        }
         if (e.type == TOUCHE) {
             rep = 0;
             if (e.touche == T_PGHAUT) voir(vue + NL - 1);
