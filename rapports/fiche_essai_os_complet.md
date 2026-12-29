@@ -1,6 +1,6 @@
 # Fiche d'essai : l'OS complet (rapports 28 à 38)
 
-**Tout a été vérifié dans l'émulateur, rien encore sur les vraies cartes.** Compte 45 minutes, en trois fois si tu veux : A est le plus important, B et C peuvent attendre.
+**Essayé par Téo sur les vraies cartes le 29/12/2026 (noyau `0f03`) : les trois séries sont bonnes**, résultats à la fin. Compte 45 minutes, en trois fois si tu veux : A est le plus important, B et C peuvent attendre.
 
 **Seuls les fichiers de la microSD changent.** Les trois cartes gardent leurs bitstreams : `cpu_rapide_vid0.fs`, `es_molette.fs`, `gfx_v2_lignev_720.fs`.
 
@@ -124,7 +124,7 @@ afconvert -f WAVE -d LEI16@15750 -c 1 morceau.mp3 MORCEAU.WAV
 
 **Série B : tout marche** (shell, éditeur, `cc`, débogueur). B3 : les flèches ne se répétaient pas quand on restait appuyé. Corrigé dans le noyau `0f04` (`repetition()`, [rapport 05](05_noyau_et_fenetres.md) §6), pas encore essayé sur les cartes.
 
-Série C : à faire.
+**Série C : « tout est bon »** (images, musique, réglages, Dessin, calculatrice, jeux, vidéo, GIF, modeleur).
 
 ## Si ça ne va pas
 

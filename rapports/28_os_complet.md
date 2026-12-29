@@ -81,7 +81,7 @@ Un lot est fini quand ses bancs et la régression sont à 0 échec sur v2lv, ave
 
 ## 4 bis. Où en est chaque lot (29/12/2026)
 
-Tout est vérifié dans l'émulateur (v2lv) ; **rien encore sur les vraies cartes** : [fiche_essai_os_complet.md](fiche_essai_os_complet.md).
+Vérifié dans l'émulateur (v2lv), puis **par Téo sur les vraies cartes le 29/12/2026, noyau `0f03` : les trois séries sont bonnes** ([fiche_essai_os_complet.md](fiche_essai_os_complet.md)). Pas encore sur les cartes : la répétition des touches (noyau `0f04`), le curseur dans les noms, `IMV3`.
 
 | Lot | État | Rapport |
 |---|---|---|
