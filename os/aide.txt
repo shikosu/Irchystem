@@ -13,6 +13,7 @@ ls [-l] [CHEMIN]
 cat FICHIER...
   Écrit les fichiers l'un après l'autre. Un fichier introuvable : un
   message, puis le suivant, et le code 1 à la fin.
+  Sans FICHIER, dans un tube : son entrée.
 @rm
 rm [-f] FICHIER...
   Supprime les fichiers. Un dossier se supprime avec rmdir.
@@ -37,12 +38,15 @@ wc FICHIER...
   Pour chaque fichier : lignes, mots et octets, puis son nom. Avec plus
   d'un fichier, une ligne total à la fin. Un mot : des caractères sans
   espace, tabulation, CR ni LF.
+  Sans FICHIER, dans un tube : son entrée, sans nom.
 @head
 head [-n N] FICHIER
   Les N premières lignes (10 par défaut). N de 0 à 32767.
+  Sans FICHIER, dans un tube : son entrée.
 @tail
 tail [-n N] FICHIER
   Les N dernières lignes (10 par défaut). Le fichier est lu deux fois.
+  Sans FICHIER, dans un tube : son entrée.
 @grep
 grep [-i] [-n] [-v] [-c] MOTIF FICHIER...
   Les lignes qui contiennent MOTIF (un texte, pas une expression : entre
@@ -51,11 +55,13 @@ grep [-i] [-n] [-v] [-c] MOTIF FICHIER...
   -v : les lignes qui ne le contiennent pas. -c : seulement leur nombre.
   Avec plusieurs fichiers, chaque ligne commence par NOM:
   Code 0 si une ligne au moins est choisie, 1 sinon, 2 en cas d'erreur.
+  Sans FICHIER, dans un tube : son entrée.
 @hexdump
 hexdump [-n N] FICHIER
   Les octets en hexadécimal, 16 par ligne : la position, les octets, puis
   les caractères (. pour ceux qui ne s'écrivent pas). -n N : seulement
   les N premiers octets.
+  Sans FICHIER, dans un tube : son entrée.
 @df
 df
   La place libre et la taille de la carte SD, en Ko. Échap l'arrête.
@@ -104,6 +110,7 @@ Page haut, Page bas : le texte passé (448 lignes) ; taper une touche, ou
 une sortie qui arrive, ramène en bas. La molette fait pareil, trois
 lignes par cran, dans la fenêtre sous le pointeur.
 Échap : arrête la commande. Ctrl+D : fin de ce que l'on tape.
+| [ ] # : AltGr + 6, 5, ) et 3 (depuis le noyau 0x0F01).
 @bin
 /BIN : les programmes texte (cp mv wc head tail grep hexdump df heure
   aide mkdir rmdir ps kill mem uptime version carte bureau eteindre).
@@ -206,6 +213,10 @@ unset NOM
 sh FICHIER [ARG...]
   Fait les lignes du fichier, une par tour. $0 à $9 : le nom et les
   arguments. Une erreur arrête le script. Échap l'arrête aussi.
+  Voir aussi : aide if, aide while, aide for, aide enchainer.
+  /PROFIL.SH, s'il existe, est fait à l'ouverture de chaque Terminal.
+  Dans un script, les erreurs d'un if ou d'un while, et celles d'un && ou
+  d'un || (sauf sa dernière commande), n'arrêtent pas le script.
 @exit
 exit [N]
   Dans un script : le finit avec le code N. Sinon : ferme le Terminal.
@@ -221,3 +232,79 @@ COMMANDE > FICHIER    COMMANDE >> FICHIER
   Écrit ce que la commande écrit dans FICHIER (> le remplace, >> ajoute).
   Les messages d'erreur restent à l'écran. Une seule redirection par
   ligne.
+@enchainer
+a ; b     a, puis b
+a && b    b seulement si a réussit (code 0)
+a || b    b seulement si a échoue
+a | b     la sortie de a devient l'entrée de b (aide tubes)
+  && et || ont la même priorité, de gauche à droite ; ; vient après.
+  $? est à jour entre deux commandes. Entre guillemets, ; | & sont des
+  caractères ordinaires. Échap arrête toute la ligne.
+@tubes
+COMMANDE | COMMANDE | ...
+  La première finit avant que la suivante commence : sa sortie est gardée
+  en mémoire, 16000 caractères au plus. cat, grep, head, tail, wc,
+  hexdump et more lisent leur entrée sans nom de fichier ; un
+  programme la lit par getchar(). Les erreurs restent à l'écran.
+  Pas dans un tube : cc, as, cd, sh, exit, NOM=valeur, &, un bloc.
+  Exemple : ls | grep IRX | wc
+@test
+test EXPRESSION        [ EXPRESSION ]
+  Code 0 si c'est vrai, 1 si c'est faux, 2 si c'est mal écrit.
+  -f NOM : un fichier. -d NOM : un dossier. -e NOM : l'un des deux.
+  -n MOT : pas vide. -z MOT : vide.
+  A = B, A != B : des mots égaux, différents.
+  A -eq B, -ne, -lt, -le, -gt, -ge : des nombres de -32768 à 32767.
+  ! EXPRESSION : le contraire. Entre [ et ] : des espaces.
+@[
+[ EXPRESSION ]
+  Comme test (aide test). Des espaces autour des crochets.
+@true
+true
+  Ne fait rien, et réussit (code 0).
+@false
+false
+  Ne fait rien, et échoue (code 1).
+@let
+let NOM=EXPRESSION
+  Calcule en 16 bits signés : + - * / % ( ) et - devant  ; base 10
+  et 0x... ; noms de variables avec ou sans $ (vide : 0). Priorités du C.
+  Exemple : let N=(N+1)*2
+@read
+read NOM
+  Lit une ligne au clavier dans la variable (40 caractères au plus).
+  Code 1 sur Ctrl+D (fin de l'entrée). Échap arrête toute la ligne (130).
+@more
+more [FICHIER]
+  Montre une page à la fois. Espace : la page suivante. Entrée : 1 ligne
+  de plus. q ou Échap : fin. Sans FICHIER, dans un tube : son entrée.
+@if
+if LISTE
+  ...
+elif LISTE
+  ...
+else
+  ...
+fi
+  LISTE : des commandes ; le code de la dernière décide. Sur une seule
+  ligne, then est obligatoire : if test -f A.C; then cc A.C; fi
+  Dans un script, ou sur une ligne ; 8 blocs l'un dans l'autre au plus.
+@while
+while LISTE
+  ...
+done
+  Fait les commandes tant que LISTE réussit. Sur une seule ligne, do est
+  obligatoire : while test $N -lt 3; do let N=N+1; done
+  Voir : aide break, aide continue. Échap arrête la boucle.
+@for
+for X in MOTS...
+  ...
+done
+  Un tour par mot, mis dans la variable X. Variables et jokers des
+  MOTS : remplacés au départ. for F in *.TXT; do cat $F; done
+@break
+break
+  Sort de la boucle la plus proche.
+@continue
+continue
+  Passe au tour suivant de la boucle la plus proche.

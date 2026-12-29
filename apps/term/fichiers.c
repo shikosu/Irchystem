@@ -1,19 +1,12 @@
 /* fichiers.c : les commandes de fichiers du Terminal (contrat 08 §4.1, lot 2B) : ls, cat. Les autres (rm, cp, mv, wc, head, tail, grep,
    hexdump, df) sont des programmes texte à part : apps/bin/rm.c, cp.c, mv.c, wc.c, head.c, tail.c, grep.c, hexdump.c, df.c, avec apps/term/texte.h
-   (décision du coordinateur, 22/12 : le Terminal dépassait 8 192 mots) ; ils sont dans /BIN (choix T21, lot 4B). Inclus par terminal.c APRÈS les primitives du §4.6 (ecrit, ecrit_n, ecrit_32, faute, faute_txt, interrompu,
-   option, erreur_arg, cede) : ce fichier ne parle jamais à la fenêtre, seulement à elles.
+   (décision du coordinateur, 22/12 : le Terminal dépassait 8 192 mots) ; ils sont dans /BIN (choix T21, lot 4B). En banque de code 2 (rapport 16), inclus par banque2.c APRÈS les primitives du §4.6 (ecrit, ecrit_n, ecrit_32, faute, faute_txt, interrompu,
+   erreur_arg) : ce fichier ne parle jamais à la fenêtre, seulement à elles.
 
    Chaque commande est une fonction int c_NOM(int n, char **a) : a[0] est le mot tapé, elle rend le code du §3.5.
    Les fichiers se lisent par le flux du moniteur en mode 0 (2 octets par mot, octet haut d'abord, CR gardés), par blocs de
    256 mots rangés dans tlire[] de libc.c (on n'appelle jamais lire() ici) ; la taille exacte vient de fichier_op(4).
    Les compteurs de plus de 16 bits sont des paires {haut, bas}. Pas de gros tableau local : tout est global (préfixe fx_). */
-
-char fx_l[204];                    /* une ligne ; un nom rempli d'espaces ; un message composé */
-int fx_t[3];                       /* fichier_op(4) : taille haute, taille basse, attributs */
-unsigned fx_rh, fx_rl;             /* octets du fichier ouvert pas encore lus */
-int fx_pos, fx_nb;                 /* octet courant et octets du bloc dans tlire[] */
-int fx_err;                        /* 1 : la lecture a échoué */
-int fx_cont;                       /* fx_ligne : 1 si la ligne continue au prochain appel */
 
 /* « CMD : arrêté » (Échap, §3.8) */
 int fx_stop(char *c) {
@@ -23,6 +16,28 @@ int fx_stop(char *c) {
 
 int fx_maj(int c) { return c >= 'a' && c <= 'z' ? c - 32 : c; }
 #include "term/joker.c"
+
+int option(char **a, int n, char *permises, int *dr) {
+    int i, k;
+    char *s, b[24];
+    *dr = 0;
+    for (i = 1; i < n; i++) {
+        s = a[i];
+        if (s[0] != '-' || !s[1]) break;
+        for (s++; *s; s++) {
+            for (k = 0; permises[k] && permises[k] != *s; k++) ;
+            if (!permises[k]) {
+                strcpy(b, "option inconnue -");
+                b[17] = *s;
+                b[18] = 0;
+                faute_txt(a[0], b);
+                return -1;
+            }
+            *dr |= 1 << k;
+        }
+    }
+    return i;
+}
 
 /* « CMD : il manque... / trop d'arguments » (k : voir erreur_arg) ; rend 2 */
 int fx_arg(char *c, int k) {
@@ -188,7 +203,7 @@ int cat_un(char *nom) {
 
 int c_cat(int n, char **a) {
     int i, r, k;
-    if (n < 2) return fx_arg(a[0], 3);
+    if (n < 2) return tb_in ? cat_tube() : fx_arg(a[0], 3);
     r = 0;
     for (i = 1; i < n; i++) {
         k = pour_tous(a[i], cat_un);

@@ -53,7 +53,7 @@ SEC = B8.SEC                                       # 25 200 000
 SORTIE = os.path.join(ICI, 'sortie', 's13')
 OPTS = dict(apps=None, noyau=None, ref=None)
 E_FULLD, E_FULLC = 0x1004, 0x1005
-VERSION = 0x0E01
+VERSION = 0x0F01
 FAITS = []
 
 # nom : (secteurs par cluster, Mo)
@@ -212,6 +212,8 @@ def fabriquer(nom, sorte='petit', libres=None, fichiers=(), terminal=False):
     ent = [('f', 'IRCHYS.IMX', lire(OPTS['noyau']))]
     if terminal:
         ent += [('f', 'DEMARRE.TXT', b'Terminal=TERMINAL.IRX\r\n'), ('f', 'TERMINAL.IRX', lire(os.path.join(apps, 'TERMINAL.IRX')))]
+        if os.path.exists(os.path.join(apps, 'TERMINAL.BK2')):
+            ent.append(('f', 'TERMINAL.BK2', lire(os.path.join(apps, 'TERMINAL.BK2'))))
     else:
         ent += [('f', 'DEMARRE.TXT', b'Api=PLEINE.IRX\r\n'), ('f', 'PLEINE.IRX', lire(os.path.join(P8.GEN, 'PLEINE.IRX'))), ('f', 'OTE.IMX', lire(os.path.join(P8.GEN, 'OTE.IMX'))),
                 ('f', 'RIEN.IMX', lire(os.path.join(P8.GEN, 'RIEN.IMX'))), ('f', 'OUVERT.IMX', lire(os.path.join(P8.GEN, 'OUVERT.IMX')))]
@@ -530,11 +532,11 @@ def eparpilles(n):
 
 # ====================================================================================================== S112
 def S112(noyau):
-    """S112 : version() = 0x0E01, entrée 60 ; la fonction 60 écrit comme l'op 9 (petits et gros clusters)."""
+    """S112 : version() = 0x0F01, entrée 60 ; la fonction 60 écrit comme l'op 9 (petits et gros clusters)."""
     for sorte in ('petit', 'gros'):
         e = E13('S112' + sorte, sorte).boot()
         r = e.c('V')
-        e.egal('%s : version() = 0x0E01' % sorte, int(r.mots[1], 16), VERSION)
+        e.egal('%s : version() = 0x0F01' % sorte, int(r.mots[1], 16), VERSION)
         e.ok('%s : l\'entrée 60 de la table n\'est pas vide' % sorte, int(r.mots[2], 16) != 0, r.mots[2])
         for k, (taille, morceau) in enumerate([(1, 1), (511, 100), (512, 512), (513, 256), (e.cl, 1024), (e.cl + 1, 333), (3 * e.cl + 700, 1024), (0, 1024), (70000, 1024)]):
             for mode in (0, 1, 2):

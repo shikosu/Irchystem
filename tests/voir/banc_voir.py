@@ -449,7 +449,7 @@ def g_refus():
             ok('et on peut rouvrir', e.attend('A.V3D'), e.bandeau())
 
 
-TERM = {'TERMINAL.IRX': SD + 'TERMINAL.IRX', 'KILL.IRX': SD + 'BIN/KILL.IRX', 'MEM.IRX': SD + 'BIN/MEM.IRX', 'MKDIR.IRX': SD + 'BIN/MKDIR.IRX', 'MV.IRX': SD + 'BIN/MV.IRX'}
+TERM = {'TERMINAL.IRX': SD + 'TERMINAL.IRX', 'TERMINAL.BK2': SD + 'TERMINAL.BK2', 'KILL.IRX': SD + 'BIN/KILL.IRX', 'MEM.IRX': SD + 'BIN/MEM.IRX', 'MKDIR.IRX': SD + 'BIN/MKDIR.IRX', 'MV.IRX': SD + 'BIN/MV.IRX'}
 
 
 def terminal(nom, plus={}): return Ecran(nom, {**prepare(), **TERM, **plus}, ['Terminal=TERMINAL.IRX'], 69, 86)

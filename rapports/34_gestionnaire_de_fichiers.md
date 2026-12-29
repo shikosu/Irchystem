@@ -81,3 +81,11 @@ Une banque de code si possible (8 192 mots) ; sinon deux ([rapport 16](16_deux_b
 - Carte relue par `mtools` et `fsck.fat` après **chaque** opération, comparée à un modèle Python ; 300 opérations au hasard.
 - Carte pleine au milieu d'une copie ; Échap à chaque moment ; fichiers de 0, 1, 511, 512, 513 octets et de 2 Mo ; dossiers sur 8 niveaux ; 400 et 401 entrées ; deux fenêtres sur le même dossier, dont une y supprime ce que l'autre montre.
 - Chaque ligne des tableaux des §2 et §3 à la souris et au clavier. Lune ouverte pendant une copie de 2 Mo : images par seconde.
+
+## 7. Résultat des bancs (29/12/2026)
+
+`tests/apps/scenarios_fichiers.py`, écrit sans lire le programme : 53 scénarios, **2 816 vérifications justes sur 2 817**, carte émulée v2lv. Aucun fichier perdu, aucun fichier à moitié écrit sous son nom, y compris carte pleine, carte retirée, arrêt à chaque moment et 300 opérations au hasard.
+
+- Copie : 2 Mo en 18 s, bureau vivant. 401 petits fichiers : 54 s ; leur suppression : 29 s.
+- **Carte retirée pendant un déplacement qui remplace** : l'ancien fichier peut n'être plus que sous `~R0.TMP`, dans le dossier d'arrivée. Le message le dit.
+- Une carte retirée en pleine écriture garde quelques clusters perdus : `fsck` les rend, sur le Mac.

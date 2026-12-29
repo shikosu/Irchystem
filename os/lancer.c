@@ -65,7 +65,7 @@ void bk_ecrit(int b, int adr, char *s, int n) {
     BANK1 = b1;
 }
 #else
-unsigned mbanc[3][8192];           /* sur le Mac : les banques 41 à 43 */
+unsigned mbanc[7][8192];           /* sur le Mac : les banques 41 à 47 */
 void bk_lit(int b, int adr, char *d, int n) { int i; for (i = 0; i < n; i++) d[i] = mbanc[b - B_ARGS][adr + i]; }
 void bk_ecrit(int b, int adr, char *s, int n) { int i; for (i = 0; i < n; i++) mbanc[b - B_ARGS][adr + i] = s[i]; }
 #endif
@@ -199,11 +199,12 @@ int lancer(char *nom) { return lancer_arg(nom, "", 0); }
    quoi que ce soit (le moniteur n'a qu'un flux de lecture). Le fichier : 24 caractères au plus, un chemin depuis la
    racine (rapport 08 §6.6).
 
-   Les lignes du menu du fond (noms : 17 x 25 mots ; fichiers : 17 x 25 mots, rapport 08 §6.6) sont les 850 derniers
+   Les lignes du menu du fond, celles de la page montrée (noms : 17 x 25 mots ; fichiers : 17 x 25 mots, rapport 08 §6.6) sont les 850 derniers
    mots de tdem (lot 4A : les tableaux mnom, 425 mots, et mfic, 221 mots, quittent les variables du noyau : 646 mots de
    plus pour sa pile, malgré les chemins de 24 caractères) : DEMARRE.TXT est lu dans les
    1 198 premiers mots de tdem, analysé, puis seulement les programmes sont lancés (fa_ouvre se sert du début de tdem,
-   mots 0 à 703, voir fat.c, et lancer_arg() des mots 704 à 1071 ; le texte n'y sert plus). */
+   mots 0 à 703, voir fat.c, et lancer_arg() des mots 704 à 1071 ; le texte n'y sert plus). Les autres pages prennent leur
+   place : celles de DEMARRE.TXT sont gardées dans la banque 41, après les arguments (rapport 33). */
 enum { TDEM = 2048, NOMDEM = 24, TTEXTE = TDEM - NMENU * (NOMMENU + NOMDEM + 2) };
 extern int tdem[];                 /* TDEM mots : la place de la police, copiée en SDRAM au départ (gpolice_range(), gpu.c) */
 asm(".equ _tdem, _police");
@@ -211,12 +212,12 @@ char *menu_nom(int i) { return (char *)tdem + TTEXTE + (NOMMENU + 1) * i; }
 char *menu_fic(int i) { return (char *)tdem + TDEM - NMENU * (NOMDEM + 1) + (NOMDEM + 1) * i; }
 asm(".equ _mnom, _police + 1198");  /* le nom « mnom » (17 x 25 mots) reste dans noyau.sym pour les bancs : tdem + TTEXTE */
 
-int lit_demarre(void) {            /* rend le nombre de caractères */
+int lit_texte(char *nom, int max) {          /* au plus max caractères du fichier, dans tdem ; rend leur nombre */
     int k;
-    if (!ouvre_lecture("DEMARRE.TXT")) return 0;
+    if (!ouvre_lecture(nom)) return 0;
     k = 0;
-    while (k < TTEXTE) {
-        if (apific(7, tdem + k, 1, TTEXTE - k) || !nbfic) break;
+    while (k < max) {
+        if (apific(7, tdem + k, 1, max - k) || !nbfic) break;
         k += nbfic;
     }
     return k;
@@ -224,22 +225,24 @@ int lit_demarre(void) {            /* rend le nombre de caractères */
 #else
 int lancer_arg(char *nom, char *ligne, int lien) { (void)nom; (void)ligne; (void)lien; return -1; }
 int lancer(char *nom) { (void)nom; return -1; }
-int lit_demarre(void) { return 0; }
+int lit_texte(char *nom, int max) { (void)nom; (void)max; return 0; }
+enum { TTEXTE = 0 };
 int tdem[1];
 enum { NOMDEM = 24 };
-char mnom[NMENU][NOMMENU + 1], mfic[NMENU][NOMDEM + 1];
-char *menu_nom(int i) { return mnom[i]; }
-char *menu_fic(int i) { return mfic[i]; }
+char mnom[NMENU * (NOMMENU + NOMDEM + 2)];       /* les noms, puis les fichiers, comme dans tdem */
+char *menu_nom(int i) { return mnom + (NOMMENU + 1) * i; }
+char *menu_fic(int i) { return mnom + NMENU * (NOMMENU + 1) + (NOMDEM + 1) * i; }
 #endif
 
 /* Les programmes du menu du fond : les ndem lignes de DEMARRE.TXT d'abord ; menu_fond() (noyau.c) ajoute ceux de la
-   carte à chaque ouverture. */
+   carte à chaque ouverture. Dans la banque 41, à partir de DEM : les LDEM mots des lignes gardées dans tdem, noms puis fichiers. */
 int ndem;
+enum { DEM = 2048, LDEM = NMENU * (NOMMENU + NOMDEM + 2) };
 
 void demarre(void) {
     int n, i, j, k, e, c;
     char *m, *f;
-    n = lit_demarre();
+    n = lit_texte("DEMARRE.TXT", TTEXTE);
     mnb = 0;
     i = 0;
     while (i < n && mnb < NMENU - 1) {
@@ -269,5 +272,6 @@ void demarre(void) {
         i = j + 1;
     }
     ndem = mnb;
+    bk_ecrit(B_ARGS, DEM, menu_nom(0), LDEM);
     for (i = 0; i < ndem; i++) lancer(menu_fic(i));
 }

@@ -103,3 +103,18 @@ Essais, noyau `0x0C01`, dans l'émulateur : `banc_modele.py` 208 cas, `banc_edit
 Tirage, images par seconde : pièce 60 et 60 (un clic, tout), comme avant ; sphère de 240 faces 32 et 26, contre 26 et 20. Bureau complet avec cinq autres programmes : 30, comme avant.
 
 **Depuis l'étape 5b** ([rapport 21](21_modeleur_placer.md) §9) : banque 1, 7 330 mots, **862 libres** ; banque 2, 7 909 mots, **283 libres** ; banque 3, 5 377 mots, **2 815 libres**.
+
+## Le Terminal en deux banques (lot S1, 29/12/2026)
+
+Même méthode, dans `apps/term/` (`passage.s`, `appels.h`, `banque2.c`, `relie.py`, `faire.sh`). `TERMINAL.BK2` va à la racine de la carte, avec `TERMINAL.IRX`.
+
+| | Avant | Après |
+|---|---|---|
+| Banque 1 | 7 847 mots, 345 libres | 4 453 mots, **3 739 libres** : écran, saisie, redirections, programmes attachés |
+| Banque 2 | | 4 209 mots, **3 983 libres** : analyse des lignes, scripts, `ls`, `cat`, jokers, Tab, `cc`, `as` |
+| Ouverture, du bureau à l'invite | 149 ms | 182 ms |
+
+- `banque(0)` porte le code ; la sortie redirigée passe en `banque(1)`, le texte passé en `banque(2)` à `banque(5)`.
+- La banque 2 n'a aucune variable à elle. Ses chaînes (moins de 64 caractères) passent par la pile avant d'aller en banque 1 ; `relie.py` le vérifie.
+- `ps` montre la taille de la banque 1 seule.
+- Émulateur seulement ; pas encore essayé sur les vraies cartes.

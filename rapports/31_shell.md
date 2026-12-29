@@ -1,6 +1,6 @@
 # 31. Le shell : enchaîner, décider, répéter, tubes (lots S2 et S3)
 
-**v1.0, 29/12/2026.** Contrat. Suite du [rapport 08](08_terminal.md) §3, qui reste vrai sauf ce qui est écrit ici. Dans le Terminal seulement : ni le noyau ni `cc` ne changent. Le code va dans la deuxième banque du Terminal (lot S1).
+**v1.2, 29/12/2026** (précisions du §9). Contrat. Suite du [rapport 08](08_terminal.md) §3, qui reste vrai sauf ce qui est écrit ici. Dans le Terminal seulement : ni le noyau ni `cc` ne changent. Le code va dans la deuxième banque du Terminal (lot S1).
 
 **Règle d'or : un script ou une ligne d'aujourd'hui donne exactement le même résultat**, sauf s'il contient `;`, `|`, `&&` ou un des nouveaux mots hors des guillemets.
 
@@ -87,3 +87,20 @@ fi
 - `let` : 2 000 expressions au hasard, débordements compris.
 - Tubes : 0, 1, 15 999, 16 000 et 16 001 caractères ; trois tubes ; chaque filtre ; programme qui ne lit pas tout.
 - Régression : tous les bancs du Terminal (S80 à S103), 0 échec.
+
+## 9. Précisions (29/12/2026)
+
+- `|`, `[`, `]` et `#` se tapent par AltGr depuis le noyau `0x0F01` (rapport 05 §8) : avant, le clavier de l'IM-1 ne les avait pas.
+- Un mot réservé (`if`, `fi`, `done`…) n'en est un qu'à la place d'une commande : `echo fi` écrit `fi`.
+- Règle d'or : un `>` venu d'une variable redirige, comme aujourd'hui (`Z="> F" ; echo x $Z`). Seuls `;`, `|`, `&&` et `||` venus d'une variable sont ordinaires.
+- `let` : une variable vide vaut 0, même écrite `$Z` ; un résultat nul rend le code 0.
+- `for` : un joker ne prend pas les dossiers (rapport 10, choix N6) ; entre guillemets, le mot est pris tel quel.
+- Échap pendant `read` : code 130, et toute la ligne ou le script s'arrête.
+- Dans un script, `&&`, `||` ou `|` en fin de ligne : la commande est à la ligne suivante, comme dans `sh`. À l'invite, ou si le script finit là : `&& : pas à sa place`.
+- Un bloc est lu en entier avant de commencer : un 9e niveau, ou un `fi` qui manque, et rien du bloc de départ n'est fait.
+- Un corps vide est permis (`while true; do done`) : il ne fait rien, et Échap l'arrête.
+- Un bloc dans un tube : le message nomme le mot qui l'ouvre ou celui qui le ferme.
+- Le premier programme d'un tube garde le clavier : s'il lit son entrée, il attend, comme dans `sh`.
+- `read` lit toujours le clavier, même dans un tube. `more` redirigé ou au milieu d'un tube fait comme `cat`.
+- Le Terminal lit `TERMINAL.BK2` par morceaux après avoir montré l'invite : un fichier reste ouvert d'un tour à l'autre, contre la règle d'`irx.h`. Si la somme est fausse, tout est relu d'une traite.
+- Place après ce lot : banque 1, 644 mots libres ; banque 2, 220 ; pile, 275 mots jamais touchés.

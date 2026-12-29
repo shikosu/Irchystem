@@ -37,7 +37,7 @@ Un lot est fini quand ses bancs et la régression sont à 0 échec sur v2lv, ave
 | Lot | Contenu | Dépend de | Difficulté |
 |---|---|---|---|
 | **S0** (fait, sauf essai sur v2lv) | Files d'événements en SDRAM (banques 46 et suivantes) : environ 5 000 mots rendus au noyau, moins le code d'accès | émulateur | à surveiller : temps par événement, `BANK1` remise avant de rendre la main |
-| **S1** | Terminal en deux banques (rapport 16) | — | sans changement visible |
+| **S1** (fait, sauf essai sur les vraies cartes) | Terminal en deux banques (rapport 16) | — | sans changement visible |
 | **S2** | Shell : `;`, `&&`, `\|\|`, `if`/`else`/`fi`, `while`, `for`, `test`, script au départ du Terminal | S1 | un script d'aujourd'hui doit donner le même résultat |
 | **S3** | Tubes `a \| b`, par un fichier de passage | S2 | pas de flux simultanés : `a` finit avant que `b` commence |
 | **S4** | Presse-papiers commun : Ctrl+C, Ctrl+X, Ctrl+V dans l'éditeur et le Terminal | S0 | une banque du noyau, deux fonctions de plus |
@@ -94,8 +94,17 @@ Commit `d39c10a`, sur Linux, avec la branche `irchystem` d'IM-1 (`420b93b`), **c
 | … 3D et Lune | 327/327 |
 | … Terminal, S80 et S81 | 390/390 |
 
-**Pas encore vérifié ici :**
-- les cartes **v2 et v2 avec `LINE_V`**, celle qu'Irchystem vise : leurs outils d'émulation ne sont pas sur GitHub (`build/v2_lignev/im1k_v2`). Ils sont en cours de reconstruction à partir des branches `irchystem` et `carte-graphique` d'IM-1, avec les totaux des rapports 00 et 05 comme contrôle ;
-- `tests/noyau/mac_essai.py`, qui veut le dossier `IM-1-gfx`.
+**La carte v2.** Ses outils d'émulation (`build/v2_lignev/im1k_v2`) ne sont pas sur GitHub. Ils ont été **reconstruits** le 29/12 à partir des branches `irchystem` et `carte-graphique` d'IM-1. Contrôle, avec le code d'avant S0, 0 échec :
+
+| Carte | Noyau | Applications | 3D | S80 et S81 |
+|---|---|---|---|---|
+| v2lv | 433 | 210 | 327 | 390 |
+| v2 | 433 | 210 | | |
+| 10, avec les mêmes outils | 424 | | | |
+| Totaux publiés le 23/12 (v2lv) | 429 | 210 | 327 | 390 |
+
+Les 4 vérifications de plus viennent du banc, pas des outils : la carte 10 est passée de 420 à 424 depuis le 23/12, et la v2 en ajoute toujours 9. **Une réserve** : le rapport 18 d'IM-1 annonce des lignes horizontales environ 9 fois plus rapides sur la v2, et le modèle ne le montre pas. Les images sont justes ; les temps de `LINE` sont sans doute surestimés.
+
+`tests/noyau/mac_essai.py` tourne aussi avec ces outils : 0 échec.
 
 **Un lot n'est déclaré « fait » que vérifié sur v2lv.**

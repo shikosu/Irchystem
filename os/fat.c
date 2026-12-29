@@ -818,8 +818,11 @@ int ls_n = -1, ls_bout;            /* le dernier n rendu ; 0 on continue, 1 fin,
 mot16 ls_dh, ls_dl, ls_ch, ls_cl;  /* le dossier listé ; le curseur (copie de pa_…) */
 int ls_sec, ls_ent, ls_pn;
 
+void ls_garde(void) { ls_ch = pa_ch; ls_cl = pa_cl; ls_sec = pa_sec; ls_ent = pa_ent; ls_pn = pa_n; }
+void ls_reprend(void) { pa_ch = ls_ch; pa_cl = ls_cl; pa_sec = ls_sec; pa_ent = ls_ent; pa_n = ls_pn; }
+
 /* L'entrée suivante à montrer (pas effacée, pas un nom long ni un volume, ni « . » ni « .. ») : rend 1 (dans nom et t
-   si nom ≠ 0), 0 à la fin, −8. */
+   si nom ≠ 0, et son premier cluster dans fp_h, fp_l), 0 à la fin, −8. */
 int ls_entree(char *nom, int *t) {
     int k, c, a, r, v;
     while (!ls_bout) {
@@ -834,6 +837,8 @@ int ls_entree(char *nom, int *t) {
             t[0] = le16(k + 30);
             t[1] = le16(k + 28);
             t[2] = a;
+            tr_k = k;
+            fa_premier();
         }
         r = pa_suivante();
         if (r <= 0) ls_bout = r ? -8 : 1;
@@ -848,7 +853,7 @@ int n_lister(char *chemin, int n, char *nom, int *t) {
     if (e) return e;
     if (n < 0) return 0;
     if (n && n == ls_n + 1 && rs_h == ls_dh && rs_l == ls_dl) {   /* on reprend où l'appel d'avant s'est arrêté */
-        pa_ch = ls_ch; pa_cl = ls_cl; pa_sec = ls_sec; pa_ent = ls_ent; pa_n = ls_pn;
+        ls_reprend();
     } else {
         pa_debut(rs_h, rs_l);
         ls_bout = 0;
@@ -860,7 +865,7 @@ int n_lister(char *chemin, int n, char *nom, int *t) {
     }
     e = ls_entree(nom, t);
     ls_n = e > 0 ? n : -1;
-    ls_ch = pa_ch; ls_cl = pa_cl; ls_sec = pa_sec; ls_ent = pa_ent; ls_pn = pa_n;
+    ls_garde();
     return e;
 }
 

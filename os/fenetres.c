@@ -23,6 +23,8 @@ struct fen {
     int bur;                       /* bureau (rapport 06), 0 à 3 ; -1 : sur tous les bureaux */
 };
 struct fen fens[NFEN];
+int lmin[NFEN], hmin[NFEN];        /* zone utile la plus petite quand on l'étire (rapport 30 §2) ; lmin = 0 : elle ne s'étire pas */
+enum { LMAX = ECRAN_L - 2 * BORD - 1, HMAX = ECRAN_H - BARRE - BORD };   /* la plus grande zone utile */
 
 /* Les files d'événements (rapport 29) : 32 places de 8 mots par fenêtre, en rond, celles de la fenêtre f au mot 256 f. */
 struct fev { struct evt e; unsigned seq; };        /* un événement et son numéro d'ordre */
@@ -33,7 +35,7 @@ enum { B_FILES = 46 };
 struct fev FILES[NFEN * NEVT];
 int BANK1;                         /* (celui de fat.c) */
 #endif
-void coin(int x, int y);
+void cerne(int x, int y, int l, int h);
 void copie_titre(struct fen *w, char *s);
 int ordre[NFEN], nordre;           /* du fond vers l'avant */
 int active = -1;                   /* fenêtre qui a le clavier */
@@ -187,7 +189,7 @@ void dessine_fen(struct fen *w) {
         khors(1, 1, W - 2, H - 2, GRIS_);
         krect(1, 1, W - 2, 1, CLAIR_);
         krect(1, 1, 1, H - 2, CLAIR_);
-        coin(1, 1); coin(W - 13, 1); coin(1, H - 13); coin(W - 13, H - 13);
+        cerne(1, 1, 12, 12); cerne(W - 13, 1, 12, 12); cerne(1, H - 13, 12, 12); cerne(W - 13, H - 13, 12, 12);
         krect(4, 4, W - 8, BARRE - 5, GRIS_);
         krect(8, 5, 14, 13, SOMBRE_);
         krect(8, 5, 13, 12, CLAIR_);
@@ -207,21 +209,22 @@ void dessine_fen(struct fen *w) {
     kblit(0, 0, 0, w->s.large, w->h, BORD, BARRE);
 }
 
-void coin(int x, int y) {          /* un coin de redimensionnement */
-    krect(x, y, 12, 1, 0);
-    krect(x, y + 11, 12, 1, 0);
-    krect(x, y, 1, 12, 0);
-    krect(x + 11, y, 1, 12, 0);
+void cerne(int x, int y, int l, int h) {     /* quatre traits noirs d'un pixel : un coin de redimensionnement (12 x 12), ou le contour */
+    krect(x, y, l, 1, 0);
+    krect(x, y + h - 1, l, 1, 0);
+    krect(x, y, 1, h, 0);
+    krect(x + l - 1, y, 1, h, 0);
 }
 
 /* ---- les menus (§7 bis) : celui du fond (une ligne par programme, puis « Quitter Irchystem » et « Éteindre ») et celui d'une
    fenêtre (« Mettre en arrière », « Fermer »). Un seul ouvert à la fois, même aspect ; mtextes et mnb sont refaits
    à chaque ouverture ---- */
-enum { NMENU = 17, MLIGNE = 18, NOMMENU = 24 };   /* 16 programmes au plus (§7 bis), puis « Quitter Irchystem » ; NMENU compte aussi
-                                      les places gardées dans tdem (lancer.c) : « Éteindre » (rapport 11 §4) n'en a pas besoin */
+enum { NMENU = 17, MLIGNE = 18, NOMMENU = 24 };   /* 16 lignes par page (rapport 33), et « < NOM » dans celle d'un dossier : les places
+                                      gardées dans tdem (lancer.c) ; « Quitter Irchystem » et « Éteindre » n'en ont pas besoin */
 int menu_ouvert, mx, my, ml, mh, mnb, mchoix = -1;
 int mfen = -1;                     /* le menu ouvert est celui de la fenêtre mfen ; -1 : celui du fond */
 char *mtextes[NMENU + 1];
+int mdossiers;                     /* un bit par ligne (0 à 15) : c'est un dossier (rapport 33) */
 
 void menu_place(void) {
     int i, n;
@@ -238,18 +241,21 @@ void menu_place(void) {
 }
 
 void dessine_menu(void) {
-    int i;
+    int i, c, b;
     if (!coupe(mx, my, ml, mh)) return;
     ox = mx; oy = my;
     krect(0, 0, ml, mh, 0);
     krect(1, 1, ml - 2, mh - 2, GRIS_);
     krect(1, 1, ml - 2, 1, CLAIR_);
     krect(1, 1, 1, mh - 2, CLAIR_);
-    for (i = 0; i < mnb; i++) {
+    for (i = 0, b = 1; i < mnb; i++, b <<= 1) {
+        c = 0;
         if (i == mchoix) {
             krect(4, 4 + MLIGNE * i, ml - 8, MLIGNE, SOMBRE_);
-            ktexte(8, 5 + MLIGNE * i, mtextes[i], NOMMENU, 0xFFFF, CLE);
-        } else ktexte(8, 5 + MLIGNE * i, mtextes[i], NOMMENU, 0, CLE);
+            c = 0xFFFF;
+        }
+        ktexte(8, 5 + MLIGNE * i, mtextes[i], NOMMENU, c, CLE);
+        if (mdossiers & b) ktexte(ml - 16, 5 + MLIGNE * i, ">", 1, c, CLE);   /* à droite : « Quitter Irchystem » fait le menu assez large */
     }
 }
 
@@ -262,6 +268,25 @@ int menu_ligne(int x, int y) {     /* ligne du menu sous (x, y), ou -1 */
 
 /* ---- composition ---- */
 int px, py;                        /* le pointeur */
+int cox, coy, col, coh;            /* le contour de la fenêtre que l'on étire (rapport 30 §2), à l'écran ; col = 0 : aucun */
+
+/* Les quatre traits du contour, un par un : le rectangle entier ferait tout recomposer à chaque image. */
+void abime_contour(void) {
+    if (!col) return;
+    abime(cox, coy, col, 1);
+    abime(cox, coy + coh - 1, col, 1);
+    abime(cox, coy, 1, coh);
+    abime(cox + col - 1, coy, 1, coh);
+}
+
+/* Le contour devient (x, y, l, h) : l'ancien est effacé des deux écrans, comme tout ce qui est abîmé. */
+void contour(int x, int y, int l, int h) {
+    if (x == cox && y == coy && l == col && h == coh) return;
+    abime_contour();
+    cox = x; coy = y; col = l; coh = h;
+    abime_contour();
+}
+void etire_suit(void);             /* entrees.c : contour() d'après le geste en cours */
 
 void dessine_rect(int x0, int y0, int x1, int y1) {
     int i, k;
@@ -272,7 +297,7 @@ void dessine_rect(int x0, int y0, int x1, int y1) {
         if (vue(w) && w->x <= x0 && w->y <= y0 && w->x + w->W >= x1 && w->y + w->H >= y1) k = i;
     }
     if (k < 0) {
-        grect(x0, y0, x1 - x0, y1 - y0, FOND_);
+        grect(x0, y0, x1 - x0, y1 - y0, cfond);
         k = 0;
     }
     for (i = k; i < nordre; i++) {
@@ -286,6 +311,7 @@ void dessine_rect(int x0, int y0, int x1, int y1) {
     }
     kx0 = x0; ky0 = y0; kx1 = x1; ky1 = y1;
     ox = oy = 0;
+    if (col) cerne(cox, coy, col, coh);
     gsource(&gcurs);
     gcle(CLE);
     kblit(1, 0, 0, CURS_L, CURS_H, px, py);
@@ -296,6 +322,7 @@ void dessine_rect(int x0, int y0, int x1, int y1) {
 int compose(void) {
     int a, i;
     a = dcur ^ 1;
+    etire_suit();
     if (!ndmg[0] && !ndmg[1]) return 0;
     ndmg[2] = 0;
     for (i = 0; i < ndmg[dcur]; i++) ajoute(2, dx0[dcur][i], dy0[dcur][i], dx1[dcur][i], dy1[dcur][i]);
@@ -358,20 +385,30 @@ void deplace(int f, int x, int y) {
     abime_cadre(w);
 }
 
+int taille_ok(int l, int h) { return l >= 1 && h >= 1 && l <= LMAX && h <= HMAX; }
+
+/* La zone utile de w, qui vient de changer de surface : ses tailles, et une image blanche. */
+void taille(struct fen *w, int l, int h) {
+    w->w = l; w->h = h;
+    w->W = (l + 2 * BORD + 1) & -2;
+    w->H = h + BARRE + BORD;
+    gcible(&w->s);
+    gefface(0xFFFF);
+}
+
 /* Nouvelle fenêtre : rend son numéro, ou -1. */
 int nouvelle(int place, char *titre, int l, int h) {
     int f;
     struct fen *w;
-    if (l < 1 || h < 1 || l > ECRAN_L - 2 * BORD - 1 || h > ECRAN_H - BARRE - BORD) return -1;
+    if (!taille_ok(l, h)) return -1;
     for (f = 0; f < NFEN && fens[f].prise; f++) ;
     if (f == NFEN) return -1;
     w = fens + f;
     if (!gsurface(&w->s, l, h)) return -1;
     w->prise = 1;
     w->place = place;
-    w->w = l; w->h = h;
-    w->W = (l + 2 * BORD + 1) & -2;
-    w->H = h + BARRE + BORD;
+    taille(w, l, h);               /* zone utile neuve : blanche */
+    lmin[f] = 0;
     copie_titre(w, titre);
     w->images = 0;
     w->nev = 0;
@@ -381,8 +418,6 @@ int nouvelle(int place, char *titre, int l, int h) {
     if (casx + w->W > ECRAN_L || casy + w->H > ECRAN_H) casx = casy = 40;
     w->x = casx; w->y = casy;
     casx += 24; casy += 24;
-    gcible(&w->s);
-    gefface(0xFFFF);               /* zone utile neuve : blanche */
     ordre[nordre++] = f;
     abime_cadre(w);
     return f;

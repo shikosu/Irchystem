@@ -17,6 +17,7 @@ enum { TXO = 400 };
 char tx_o[TXO + 1];                /* la sortie en attente */
 int tx_no;
 char tx_arg[66];                   /* les arguments, coupés en mots sur place */
+int tx_tube;                       /* la marque du Terminal (rapport 31 §4) : bit 0, mon entrée est un tube ; bit 1, ma sortie en est un */
 char *tx_mots[18];
 int tx_ferme;                      /* 1 : le flux du moniteur n'est plus à moi (sortie rendue) : fx_bloc rouvre */
 
@@ -31,6 +32,7 @@ int tx_args(char *cmd) {
     tx_mots[0] = cmd;
     n = 1;
     s = d = tx_arg;
+    if (*s > 0 && *s < 4) { tx_tube = *s++; d = s; }
     while (n < 17) {
         while (*s == ' ') s++;
         if (!*s) break;
@@ -92,10 +94,12 @@ int tx_fin(int code) {
 }
 
 void faute_txt(char *nom, char *msg) {
+    if (tx_tube & 2) ecrit("\x02");     /* dans un tube, le Terminal met à l'écran ce qui est entre 2 et 3 */
     ecrit(nom);
     ecrit(" : ");
     ecrit(msg);
     ecrit("\n");
+    if (tx_tube & 2) ecrit("\x03");
 }
 
 int fx_maj(int c) { return c >= 'a' && c <= 'z' ? c - 32 : c; }
@@ -178,6 +182,11 @@ int fx_o(int i) {
 /* Ouvre NOM en lecture. Rend 0, ou écrit le message et rend 1 (un nom qui ne peut pas exister est « introuvable »). */
 int fx_ouvre(char *nom) {
     int r;
+    if (!nom) {                    /* pas de nom : mon entrée (le tube) */
+        fx_nom = 0;
+        fx_pos = fx_nb = fx_err = 0;
+        return 0;
+    }
     r = fichier_op(4, nom, fx_t);
     if (!r && fx_t[2] & 0x10) r = -2;
     if (!r) r = fichier_op(1, nom, 0);
@@ -198,8 +207,20 @@ int fx_arret;                      /* 1 : Échap tenue pendant une lecture ; le 
 int interrompu(void) { return tenue(0x129); }
 
 /* Le bloc suivant dans tlire[] (512 octets au plus, sans dépasser la taille) ; rend son nombre d'octets, 0 à la fin (ou Échap). */
+char tx_in[256];
+int tx_entree(void) {              /* un bloc de mon entrée dans tlire[], 2 caractères par mot comme un fichier ; 0 à la fin */
+    int i, n;
+    n = lire_parent(tx_in, 256);
+    for (i = 0; i < n; i++) {
+        if (i & 1) tlire[i >> 1] |= tx_in[i] & 255;
+        else tlire[i >> 1] = tx_in[i] << 8;
+    }
+    return n < 0 ? 0 : n;
+}
+
 int fx_bloc(void) {
     unsigned c;
+    if (!fx_nom) return tx_entree();
     if (fx_zero(&fx_rh)) return 0;
     if (interrompu()) {
         fx_arret = 1;
@@ -322,6 +343,7 @@ int fx_ht(int n, char **a, int *nn) {
     if (i < 0) return -1;
     *nn = 10;
     if (dr & 1 && (*nn = fx_nombre(a[0], n, a, &i)) < 0) return -1;
+    if (i >= n && tx_tube & 1) return i;      /* a[n] vaut 0 : l'entrée */
     if (i >= n || n - i > 1) {
         erreur_arg(a[0], i >= n ? 3 : 1);
         return -1;

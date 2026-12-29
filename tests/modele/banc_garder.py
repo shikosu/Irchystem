@@ -225,7 +225,7 @@ class Sess(Session):
             entrees = [('f', 'IRCHYS.IMX', octets(NOYAU)), ('f', 'DEMARRE.TXT', b'TERMINAL.IRX\r\n' if terminal else b'MODELE.IRX\r\n')]
             entrees += [('f', 'MODELE.' + x, octets(B.PROG[:-3] + x)) for x in ('IRX', 'BK2', 'BK3')]
             if terminal:
-                entrees.append(('f', 'TERMINAL.IRX', octets(B.R + '/build/carte_sd/TERMINAL.IRX')))
+                entrees += [('f', 'TERMINAL.' + x, octets(B.R + '/build/carte_sd/TERMINAL.' + x)) for x in ('IRX', 'BK2')]
             entrees += [('d', d) for d in dossiers]
             entrees += [('f', n, t if isinstance(t, bytes) else t.encode('latin-1')) for n, t in (fichiers or {}).items()]
             SD8.creer(img, entrees, spc=spc, size_mb=size_mb)
