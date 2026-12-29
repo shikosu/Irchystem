@@ -1,15 +1,60 @@
-/* edit.c : EDIT.IRX, l'éditeur de texte d'Irchystem (rapport 08 §5). Lancé par « edit FICHIER ».
+/* edit.c : EDIT.IRX et EDIT.BK2, l'éditeur de texte d'Irchystem (rapports 08 §5 et 35). Lancé par « edit FICHIER ».
 
-   Zone utile de 648 x 500, fond BLANC, texte NOIR en caractères de 8 x 16 : 80 colonnes x 30 lignes (le caractère (c, l) est en
-   x = 4 + 8 c, y = 2 + 16 l), puis la ligne d'état (bande GRIS de y = 484 à 500). Curseur : pavé noir de 8 x 15, le caractère
-   dessous en blanc. Une ligne de plus de 80 colonnes : tout le texte se décale de 40 colonnes quand le curseur sort à droite
-   (ou revient quand il sort à gauche). Une tabulation du fichier occupe une case ; la touche Tab tape 4 espaces.
+   ---- Ce qu'on voit ----
+   La fenêtre : zone utile de 648 x 500 à l'ouverture ; elle s'étire, jamais sous 328 x 132. Fond BLANC, caractères de 8 x 16.
+   Le caractère (c, l) est en x = 4 + 8 c, y = 2 + 16 l. Colonnes : (large - 8) / 8, 160 au plus (80 à l'ouverture). Rangées :
+   (haut - 18) / 16 (30 à l'ouverture). En bas, la ligne d'état : bande GRIS de y = haut - 16 à haut, texte NOIR en x = 4.
+   Curseur : pavé NOIR de 8 x 15, le caractère dessous en BLANC. Ligne plus longue que la fenêtre : tout le texte se décale de
+   40 colonnes quand le curseur sort à droite, et revient quand il sort à gauche. Une tabulation du fichier occupe une case.
+   Sélection : BLANC sur BLEU (0x29FB), la case entière (8 x 16) ; une fin de ligne prise : une case de plus au bout de la ligne.
 
-   Où est le texte (rapport 35 §1) : dans les banques en plus du programme, banque(0) à banque(12) : une ligne par case de 128
-   mots, 64 cases par banque, donc 832 lignes. Une case est la suite d'octets « longueur, caractères 1 à 255 », deux par mot,
-   le premier dans l'octet bas. La banque(13) est le journal des actions annulables. num[0 .. nl - 1] donne la case de chaque
-   ligne, dans l'ordre, num[nl .. 831] les cases libres : insérer une ligne décale num[], aucune ligne n'est recopiée.
-   La ligne en cours d'édition est dans lg[] (le cache de la ligne lgy), dépliée ; elle est réécrite à chaque changement.
+   Couleurs (RGB565), F8 les enlève ou les remet (« couleurs : non », « couleurs : oui ») :
+     NOIR    0x0000   le reste, et tout dans les autres fichiers
+     0x0014  bleu foncé    les 32 mots du C (auto break case char const continue default do double else enum extern float for
+                           goto if int long register return short signed sizeof static struct switch typedef union unsigned void
+                           volatile while)
+     0xA000  rouge sombre  "chaînes" et 'caractères', guillemets compris ; \x y est sauté ; non fermée : jusqu'au bout de la ligne
+     0x0320  vert sombre   commentaires : de la barre-étoile à l'étoile-barre (sur plusieurs lignes), et // jusqu'au bout
+     0x8010  violet        « # » premier signe de sa ligne, les blancs qui suivent et le mot (la directive)
+     0x8A20  brun          un nombre : un chiffre puis lettres, chiffres, _ et points
+   Pour .C et .H tout cela ; pour .S et .ASM : commentaires depuis « ; » et chaînes ; hors d'eux, noir.
+
+   La ligne d'état : « NOM  ligne L/N  col C », puis, avec une sélection, deux espaces et « K choisis » (fins de ligne comptées ;
+   60000 au plus). Le message est calé à droite (colonne colonnes - longueur), au moins deux espaces après ; s'il n'y tient pas
+   dans une fenêtre de moins de 80 colonnes, il est seul. Questions, à la place de tout, suivies de « _ » :
+   « Chercher : », « Aller à la ligne : », « remplacer : », « par : » (chacune avec une espace après les deux points).
+
+   Les messages : « nouveau fichier », « il manque le nom du fichier », « trop grand : ligne N », « c'est un dossier »,
+   « nom invalide », « erreur de la carte SD », « pas assez de banques », « il faut Irchystem 0x0F01 ou plus »,
+   « enregistré : N lignes », « erreur : carte pleine », « erreur : nom invalide », « erreur : occupé », « erreur : carte SD »,
+   « Enregistrer ? o / n / Échap », « rien à annuler », « rien à refaire », « trop gros pour être annulé », « copié »,
+   « ligne copiée », « trop long pour le presse-papiers », « presse-papiers vide », « ligne trop longue »,
+   « ligne pleine (255 caractères) », « plein (832 lignes) », « rien à chercher », « pas trouvé », « remplacer ? o / n / t / Échap »,
+   « N remplacés » (suivi de « ; ligne trop longue » ou « ; trop gros pour être annulé »), « F5 : seulement un fichier .C »,
+   « NOM.IRX fait », « CC.IMX introuvable », « AS.IMX introuvable », « NOM.IRX lancé », « NOM.IRX : impossible », « pas d'erreur ».
+
+   ---- Les choix (là où le rapport 35 ne tranche pas) ----
+   Actions : la frappe d'affilée (40 caractères au plus, les 4 espaces de Tab comptés, « } » compris) ; Entrée est une action à
+   elle seule ; les Retour arrière et Suppr d'affilée ; chaque Ctrl+K, coupe, collage, Tab sur des lignes choisies ; chaque « o »
+   d'un remplacement, et tout le « t ». Toute autre touche, un clic, finit la suite ; la molette non. Refaire : le curseur va à la
+   fin du dernier texte remis. Après Entrée : le retrait (limité à la colonne du curseur), plus 4 si le dernier signe avant le
+   curseur est « { ». « } » quand il n'y a que des blancs avant lui : une tabulation ou jusqu'à 4 espaces de moins.
+   Ctrl+K coupe la ligne du curseur même avec une sélection, et abandonne celle-ci. Ctrl+X et Ctrl+C sans sélection prennent la
+   ligne et sa fin ; Ctrl+V la remet au-dessus de la ligne du curseur (sans sélection, et si le presse-papiers n'a pas changé).
+   Tab sur des lignes choisies : la ligne où la sélection finit en colonne 0 n'est pas prise ; les lignes vides le sont.
+   Double clic (400 ms, même case) : le mot (lettres, chiffres, _, lettres accentuées).
+   Chercher : la sélection d'une ligne (40 au plus) est déjà écrite dans la question, on la corrige au Retour arrière ; Maj+F3 :
+   vers le haut ; les deux font le tour. Ctrl+R remplace depuis le curseur (ou le début de la sélection), va au bout du fichier
+   puis reprend au début jusqu'au point de départ ; l'occurrence proposée est choisie (en BLEU), le curseur à son début ;
+   « par : » vide efface. F4 reprend à la première erreur après la dernière. F1 : la liste des touches, une touche la referme.
+
+   ---- Où est le texte (rapport 35 §1) ----
+   Dans les banques en plus du programme, banque(0) à banque(12) : une ligne par case de 128 mots, 64 cases par banque, donc 832
+   lignes. Une case est la suite d'octets « longueur, caractères 1 à 255 », deux par mot, le premier dans l'octet bas.
+   num[0 .. nl - 1] donne la case de chaque ligne, dans l'ordre, num[nl .. 831] les cases libres : insérer une ligne décale num[],
+   aucune ligne n'est recopiée. La ligne en cours d'édition est dans lg[] (le cache de la ligne lgy), dépliée.
+   banque(13) : le code de la banque 2 (rapport 16 : questions, fichier, compiler, couleurs), puis, à partir du mot JDEB, le
+   journal des actions annulables (4 352 mots).
 
    Règle d'irx.h : pas d'evenement() avec un fichier ouvert. Le fichier est lu en entier avant la boucle et écrit en entier d'un coup. */
 #include "irx.h"
@@ -39,6 +84,8 @@ int vsel;                          /* 1 : l'écran montre une sélection */
 /* « commence dans un commentaire » est le bit 15 de num[y]. Il est juste pour les lignes 0 à sale ; de sale_fin à la fin, les lignes
    n'ont pas changé et leurs bits se suivent encore : dès qu'un bit recalculé à partir de là est le même, tout le reste l'est aussi. */
 int sale, sale_fin;
+int recolore;                      /* 1 : une ligne visible a changé de couleur sans avoir changé de texte */
+int differe;                       /* 1 : les autres rangées restent à redessiner (on attend l'IMAGE demandée) */
 int coul[6] = { NOIR, 0x0014, 0xA000, 0x0320, 0x8010, 0x8A20 };   /* noir, bleu foncé, rouge sombre, vert sombre, violet, brun */
 int glisse, gmx, gmy, gtic;        /* 1 : on sélectionne à la souris ; la dernière place du pointeur */
 int dms, dly, dlx;                 /* le dernier clic, pour le double clic */
@@ -47,352 +94,9 @@ int pp_n, pp_somme;
 
 int bornes(void);
 void changees(int y1, int y2);
+void fin_glisse(void);
 
-/* ---- les cases ---- */
-void lis(int c, int *d) {          /* la case c (longueur et caractères, un par mot) dans d[0 .. 255] */
-    int b, o, k, n, w;
-    b = bk[c >> 6];
-    o = (c & 63) << 7;
-    lire_banque(b, o, d, 1);
-    n = (d[0] & 255) / 2 + 1;
-    if (n > 1) lire_banque(b, o + 1, d + 1, n - 1);
-    for (k = n - 1; k >= 0; k--) { w = d[k]; d[2 * k + 1] = (unsigned)w >> 8; d[2 * k] = w & 255; }   /* sur place, de la fin */
-}
-
-void ecris(int c, int *d) {
-    int k, n;
-    n = d[0] / 2 + 1;
-    for (k = 0; k < n; k++) emb[k] = d[2 * k] | d[2 * k + 1] << 8;
-    ecrire_banque(bk[c >> 6], (c & 63) << 7, emb, n);
-}
-
-void charge(int y) {               /* lg = la ligne y */
-    if (lgy != y) { lis(num[y] & CASE, lg); lgy = y; }
-}
-
-int longueur(int y) {
-    int t[1], c;
-    if (y == lgy) return lg[0];
-    c = num[y] & CASE;
-    lire_banque(bk[c >> 6], (c & 63) << 7, t, 1);
-    return t[0] & 255;
-}
-
-void renverse(int i, int j) {      /* num[i .. j - 1] dans l'autre sens */
-    int t;
-    for (j--; i < j; i++, j--) { t = num[i]; num[i] = num[j]; num[j] = t; }
-}
-
-void tourne(int a, int m, int b) { /* num[m .. b - 1] passe devant num[a .. m - 1] : des lignes enlevées ou ajoutées d'un coup */
-    renverse(a, m);
-    renverse(m, b);
-    renverse(a, b);
-}
-
-/* ---- le texte à insérer ---- */
-void jlis(unsigned p, int *d, int n) {   /* n mots du journal à partir du compteur p */
-    int a, k;
-    a = p % JN;
-    k = JN - a;
-    if (n > k) { lire_banque(bk[13], JDEB, d + k, n - k); n = k; }
-    lire_banque(bk[13], JDEB + a, d, n);
-}
-
-void jecr(unsigned p, int *d, int n) {
-    int a, k;
-    a = p % JN;
-    k = JN - a;
-    if (n > k) { ecrire_banque(bk[13], JDEB, d + k, n - k); n = k; }
-    ecrire_banque(bk[13], JDEB + a, d, n);
-}
-
-void src_mem(int *p, int n) { sk = S_MEM; smem = p; sn = n; }
-void src_presse(int n) { sk = S_PRESSE; sn = n; cdeb = -1; }
-void src_journal(unsigned a, int n, int rev) { sk = S_JOURNAL; sdeb = a; sn = n; srev = rev; cdeb = -1; }
-
-int car_source(int i) {            /* le caractère i du texte à insérer */
-    int w;
-    if (sk == S_MEM) return smem[i];
-    if (sk == S_PRESSE) {
-        if (cdeb < 0 || i < cdeb || i >= cdeb + 128) { cdeb = i & ~127; presse(PRESSE_LIT, cdeb, tamp, 128); }
-        return tamp[i - cdeb] & 255;
-    }
-    if (srev) i = sn - 1 - i;
-    w = i >> 1;
-    if (cdeb < 0 || w < cdeb || w >= cdeb + 128) { cdeb = w & ~127; jlis(sdeb + cdeb, tamp, 128); }
-    w = tamp[w - cdeb];
-    return i & 1 ? (unsigned)w >> 8 : w & 255;
-}
-
-void fin_source(int y, int x) {    /* (fy, fx) : où finit le texte à insérer s'il commence en (y, x) */
-    int i;
-    for (i = 0; i < sn; i++)
-        if (car_source(i) == 10) { y++; x = 0; } else x++;
-    fy = y;
-    fx = x;
-}
-
-/* ---- les commentaires sur plusieurs lignes ---- */
-void changees(int y1, int y2) {    /* les lignes y1 à y2 vont changer */
-    if (sale > y1) sale = y1;
-    if (sale_fin <= y2) sale_fin = y2 + 1;
-}
-
-void assure(int y) {               /* les bits justes jusqu'à la ligne y ; rien n'est relu au-delà de ce qui a changé */
-    int i, e, *s;
-    while (sale < y && sale < nl - 1) {
-        i = sale;
-        if (i == lgy) s = lg;
-        else { lis(num[i] & CASE, tp); s = tp; }
-        e = colorie(s, num[i] >> 15 & 1, 0);
-        if (e == (num[i + 1] >> 15 & 1)) {
-            if (i + 1 >= sale_fin) { sale = PROPRE; return; }
-        } else {
-            num[i + 1] ^= 0x8000;
-            if (i + 1 >= y0 && i + 1 < y0 + HL) tout = 1;
-        }
-        sale = i + 1;
-    }
-    if (sale >= nl - 1) sale = PROPRE;
-    else if (sale_fin <= sale) sale_fin = sale + 1;
-}
-
-/* ---- remplacer un passage : de (y1, x1) à (y2, x2), par le texte à insérer ---- */
-int tient(void) {                  /* 0 ; 1 : une ligne de plus de 255 caractères ; 2 : plus de 832 lignes */
-    int i, l, k;
-    l = px1;
-    k = 0;
-    for (i = 0; i < sn; i++) {
-        if (car_source(i) == 10) { k++; l = 0; }
-        else if (++l > LMAX) return 1;
-    }
-    if (l + longueur(py2) - px2 > LMAX) return 1;
-    return nl - (py2 - py1) + k > NLMAX ? 2 : 0;
-}
-
-void brut(int y1, int x1, int y2, int x2) {   /* le fait, sans le journal ; le curseur va à la fin du texte inséré */
-    int i, k, t, y, c, n;
-    n = nl;
-    changees(y1, y2);
-    charge(y2);
-    t = lg[0] - x2;
-    for (i = 0; i < t; i++) queue[i] = lg[x2 + 1 + i];
-    charge(y1);
-    if (y2 > y1) { tourne(y1 + 1, y2 + 1, nl); nl -= y2 - y1; }
-    k = 0;
-    for (i = 0; i < sn; i++) if (car_source(i) == 10) k++;
-    if (k) { tourne(y1 + 1, nl, nl + k); nl += k; }
-    lg[0] = x1;
-    y = y1;
-    for (i = 0; i < sn; i++) {
-        c = car_source(i);
-        if (c == 10) { ecris(num[y] & CASE, lg); y++; lg[0] = 0; }
-        else lg[++lg[0]] = c;
-    }
-    cy = y;
-    cx = lg[0];
-    sel = 0;
-    if (sale_fin > y2 + 1) sale_fin += y - y2;    /* les lignes d'après se sont déplacées */
-    else sale_fin = y + 1;
-    for (i = 0; i < t; i++) lg[cx + 1 + i] = queue[i];
-    lg[0] = cx + t;
-    ecris(num[y] & CASE, lg);
-    lgy = y;
-    if (nl != n || y2 > y1 || k) tout = 1;
-}
-
-/* ---- le journal ---- */
-int mots(int n) { return (unsigned)(n + 1) / 2; }
-
-int taille(int *h) { return JH + 1 + mots(h[4]) + mots(h[5]); }
-
-void ferme(void) { ouvert = O_RIEN; }   /* un déplacement, un enregistrement : la suite est une autre action */
-
-int etat_id(void) {                /* le numéro de la dernière action faite */
-    int l, id;
-    if (jpos == jbas) return base_id;
-    jlis(jpos - 1, &l, 1);
-    jlis(jpos - l + 1, &id, 1);
-    return id;
-}
-
-void oublie(void) {                /* l'action ne tient pas : le journal est vidé, et le dit */
-    jbas = jpos = jfin = jact = 0;
-    base_id = ++serie;
-    perdu = 1;
-    ouvert = O_RIEN;
-    msg("trop gros pour \xEAtre annul\xE9");
-}
-
-int fais_place(int besoin) {            /* oublie les plus vieilles actions jusqu'à avoir besoin mots ; 0 s'il faudrait oublier celle-ci */
-    int h[JH];
-    int k;
-    while (jpos - jbas + besoin > JN) {
-        if (jbas == jact) return 0;
-        jlis(jbas + 1, &base_id, 1);
-        do {
-            jlis(jbas, h, JH);
-            jbas += taille(h);
-            if (jbas == jpos) break;
-            jlis(jbas, &k, 1);
-        } while (!(k & 1));
-    }
-    if (jbas >= JN) { jbas -= JN; jpos -= JN; jfin -= JN; jact -= JN; dr -= JN; }   /* les compteurs ne débordent jamais */
-    return 1;
-}
-
-void jw_debut(unsigned a) { ja = a; jwk = jwn = 0; }
-
-void jw_vide(void) { jecr(ja, jw, jwk); ja += jwk; jwk = 0; }
-
-void jw_car(int c) {
-    if (jwn++ & 1) { jw[jwk++] |= c << 8; if (jwk == 64) jw_vide(); }
-    else jw[jwk] = c;
-}
-
-void jw_fin(void) {
-    if (jwn & 1) jwk++;
-    if (jwk) jw_vide();
-}
-
-unsigned compte(int y1, int x1, int y2, int x2) {   /* les caractères du passage, fins de ligne comprises ; 60 000 au plus */
-    unsigned n;
-    int y;
-    if (y1 == y2) return x2 - x1;
-    n = longueur(y1) - x1 + 1 + x2;
-    for (y = y1 + 1; y < y2 && n < 60000; y++) n += longueur(y) + 1;
-    return n < 60000 ? n : 60000;
-}
-
-void jw_passage(int y1, int x1, int y2, int x2) {   /* le texte du passage, dans le journal */
-    int y, i, n;
-    for (y = y1; y <= y2; y++) {
-        charge(y);
-        n = y == y2 ? x2 : lg[0];
-        for (i = y == y1 ? x1 : 0; i < n; i++) jw_car(lg[i + 1]);
-        if (y < y2) jw_car(10);
-    }
-}
-
-void suite_car(int *n, int debut, int c) {   /* un caractère de plus au bout d'un texte du dernier enregistrement */
-    int w;
-    unsigned a;
-    a = dr + JH + debut + (*n >> 1);
-    if (*n & 1) { jlis(a, &w, 1); w |= c << 8; } else w = c;
-    jecr(a, &w, 1);
-    (*n)++;
-}
-
-void suite_fin(void) {             /* récrit l'en-tête et la longueur du dernier enregistrement, allongé */
-    int l;
-    l = taille(dh);
-    jecr(dr, dh, JH);
-    jecr(dr + l - 1, &l, 1);
-    jpos = jfin = dr + l;
-}
-
-/* note la modification qui va être faite (le texte à insérer est prêt) */
-void note(int y1, int x1, int y2, int x2, int genre) {
-    int classe, cont, l, i;
-    unsigned avant;
-    jfin = jpos;                   /* ce qu'on pouvait refaire est perdu */
-    classe = genre == G_FRAPPE ? O_FRAPPE : genre == G_AUTRE ? O_RIEN : O_EFFACE;
-    cont = chaine_act || (classe && classe == ouvert && (classe != O_FRAPPE || nfr + sn <= FRAPPE_MAX));
-    ouvert = classe;
-    if (!cont) { jact = jpos; serie++; perdu = 0; nfr = 0; }
-    if (genre == G_FRAPPE) nfr += sn;
-    if (perdu) return;
-    avant = compte(y1, x1, y2, x2);
-    if (cont && genre == G_FRAPPE && !avant && !chaine_act) {        /* la frappe continue : le nouveau texte s'allonge */
-        if (!fais_place(sn / 2 + 1)) { oublie(); return; }
-        for (i = 0; i < sn; i++) suite_car(&dh[5], mots(dh[4]), car_source(i));
-        suite_fin();
-        return;
-    }
-    if (cont && classe == O_EFFACE && !chaine_act
-            && (genre == G_ARRIERE ? (dh[0] & 2) && y2 == dh[2] && x2 == dh[3] : !(dh[0] & 2) && y1 == dh[2] && x1 == dh[3])) {
-        if (!fais_place(1)) { oublie(); return; }
-        dh[2] = y1;
-        dh[3] = x1;
-        charge(y1);
-        suite_car(&dh[4], 0, x1 < lg[0] ? lg[x1 + 1] : 10);
-        suite_fin();
-        return;
-    }
-    l = JH + 1 + mots(avant) + mots(sn);
-    if (avant > 2 * JN || l > JN || !fais_place(l)) { oublie(); return; }
-    dr = jpos;
-    dh[0] = (cont ? 0 : 1) | (genre == G_ARRIERE ? 2 : 0);
-    dh[1] = serie;
-    dh[2] = y1;
-    dh[3] = x1;
-    dh[4] = avant;
-    dh[5] = sn;
-    dh[6] = cy;
-    dh[7] = cx;
-    jw_debut(dr + JH);
-    jw_passage(y1, x1, y2, x2);
-    jw_fin();
-    jw_debut(dr + JH + mots(avant));
-    for (i = 0; i < sn; i++) jw_car(car_source(i));
-    jw_fin();
-    suite_fin();
-}
-
-void maj_modif(void) { modif = etat_id() != enr_id; }
-
-/* le passage (py1, px1) - (py2, px2) devient le texte à insérer ; 0 si c'est refusé (message écrit) */
-int modifie(int genre) {
-    int r;
-    r = tient();
-    if (r) {
-        msg(r == 2 ? "plein (832 lignes)" : genre == G_FRAPPE ? "ligne pleine (255 caract\xE8res)" : "ligne trop longue");
-        return 0;
-    }
-    note(py1, px1, py2, px2, genre);
-    brut(py1, px1, py2, px2);
-    maj_modif();
-    return 1;
-}
-
-void annule(void) {                /* Ctrl+Z */
-    int h[JH];
-    int l;
-    ferme();
-    if (jpos == jbas) { msg("rien \xE0 annuler"); return; }
-    do {
-        jlis(jpos - 1, &l, 1);
-        jpos -= l;
-        jlis(jpos, h, JH);
-        src_journal(jpos + JH + mots(h[4]), h[5], 0);
-        fin_source(h[2], h[3]);
-        src_journal(jpos + JH, h[4], h[0] & 2);
-        brut(h[2], h[3], fy, fx);
-    } while (!(h[0] & 1));
-    cy = h[6];
-    cx = h[7];
-    maj_modif();
-    tout = 1;
-}
-
-void refait(void) {                /* Ctrl+Y */
-    int h[JH];
-    int k;
-    ferme();
-    if (jpos == jfin) { msg("rien \xE0 refaire"); return; }
-    do {
-        jlis(jpos, h, JH);
-        src_journal(jpos + JH, h[4], h[0] & 2);
-        fin_source(h[2], h[3]);
-        src_journal(jpos + JH + mots(h[4]), h[5], 0);
-        brut(h[2], h[3], fy, fx);
-        jpos += taille(h);
-        if (jpos == jfin) break;
-        jlis(jpos, &k, 1);
-    } while (!(k & 1));
-    maj_modif();
-    tout = 1;
-}
+#include "edit/texte.c"
 
 /* ---- le dessin ---- */
 void rangee(int r) {               /* dessine la rangée r ; le curseur si c'est la sienne */
@@ -469,7 +173,10 @@ void barre(void) {                 /* la ligne d'état */
         pose(b, 0, ti);
         n = strlen(mes);
         c = LC - n;
-        if (c < strlen(ti) + 2) c = strlen(ti) + 2;
+        if (c < strlen(ti) + 2) {
+            c = strlen(ti) + 2;
+            if (c + n > LC && LC < 80) { for (i = 0; i < LC; i++) b[i] = ' '; c = 0; }   /* fenêtre étroite : le message seul */
+        }
         pose(b, c, mes);
     }
     rect(f, 0, yetat, large, 16, GRIS);
@@ -489,6 +196,43 @@ int defile(void) {                 /* la vue suit le curseur ; 1 si elle a boug�
 
 /* L'arrêt d'Irchystem attend un texte modifié (rapport 11 §5) : la marque suit modif, au même moment que l'étoile du titre, donc
    avant de rendre la main. Un noyau d'avant 0x0B01 n'a pas la fonction 59. */
+/* ---- F1 : la liste des touches ---- */
+void dit(int r, char *s) { if (r < HL) texte(f, XT, YT + 16 * r, s, NOIR, BLANC); }
+
+void aide(void) {
+    effacer(f, BLANC);
+    dit(0, "Touches de l'\xE9" "diteur (une touche referme cette liste)");
+    dit(2, "fl\xE8" "ches, D\xE9" "but, Fin, Page   se d\xE9placer ; Ctrl+D\xE9" "but, Ctrl+Fin : tout le texte");
+    dit(3, "Maj + d\xE9placement, Ctrl+A    choisir (souris : glisser, double clic, Maj+clic)");
+    dit(4, "Ctrl+C, Ctrl+X, Ctrl+V       copier, couper, coller (sans choix : la ligne)");
+    dit(5, "Ctrl+K                       couper la ligne (plusieurs de suite s'ajoutent)");
+    dit(6, "Ctrl+Z, Ctrl+Y               annuler, refaire (refaire : aussi Ctrl+Maj+Z)");
+    dit(7, "Tab, Maj+Tab                 d\xE9" "caler les lignes choisies de 4 espaces");
+    dit(8, "Ctrl+F, F3, Maj+F3           chercher, le suivant, le pr\xE9" "c\xE9" "dent");
+    dit(9, "Ctrl+R                       remplacer (o oui, n non, t tout, \xC9" "chap)");
+    dit(10, "Ctrl+G                       aller \xE0 la ligne");
+    dit(11, "Ctrl+S ou F2                 enregistrer");
+    dit(12, "Ctrl+Q ou F10                quitter");
+    dit(13, "F5, F4, F6                   compiler un .C, erreur suivante, lancer");
+    dit(14, "F8                           couleurs, oui ou non");
+}
+
+void etire(int l, int h) {         /* l'événement TAILLE (rapport 30 §2) : la fenêtre change si le noyau le peut */
+    int m;
+    if (!redimensionner(f, l, h)) return;
+    large = l;
+    haut = h;
+    LC = (l - 2 * XT) / 8;
+    if (LC > LCMAX) LC = LCMAX;
+    HL = (h - 16 - YT) / 16;
+    yetat = h - 16;
+    m = nl > HL ? nl - HL : 0;
+    if (y0 > m) y0 = m;
+    x0 = 0;
+    libre_vue = 0;
+    tout = 1;
+}
+
 void marque(int quoi) { if (version() >= 0x0B01) arret(quoi); }
 
 void titre_fenetre(void) {
@@ -501,8 +245,32 @@ void titre_fenetre(void) {
 
 void affiche(void) {
     int r, a, b, choix;
+    if (mode == M_AIDE) {
+        aide();
+        barre();
+        montrer(f);
+        tout = 1;
+        return;
+    }
+    if (differe) {
+        differe = 0;
+        tout = 1;
+        if (!glisse) images(f, 0);
+    }
     if (!libre_vue && defile()) tout = 1;
     if (typ == 1 && couleurs) assure(y0 + HL - 1);
+    if (recolore && !tout && cy >= y0 && cy < y0 + HL) {   /* la touche d'abord : sa rangée paraît, le reste à l'image d'après */
+        recolore = 0;
+        differe = 1;
+        images(f, 1);
+        rangee(cy - y0);
+        barre();
+        if (modif != tmod) titre_fenetre();
+        montrer(f);
+        return;
+    }
+    if (recolore) tout = 1;
+    recolore = 0;
     choix = bornes();
     if (!choix && vsel) tout = 1;
     vsel = choix;
@@ -608,8 +376,17 @@ void tout_choisir(void) {
 }
 
 /* ---- les touches qui modifient ---- */
+void retire_retrait(void) {        /* « } » premier sur sa ligne : le passage commence 4 espaces (ou une tabulation) plus tôt */
+    int i, k;
+    charge(py1);
+    for (i = 1; i <= px1; i++) if (lg[i] != ' ' && lg[i] != 9) return;
+    if (px1 && lg[px1] == 9) px1--;
+    else for (k = 0; k < 4 && px1 && lg[px1] == ' '; k++) px1--;
+}
+
 void frappe(int *t, int n) {       /* des caractères tapés (à la place de la sélection) */
     passage_choisi();
+    if (t[0] == '}') retire_retrait();
     src_mem(t, n);
     modifie(G_FRAPPE);
 }
@@ -635,99 +412,18 @@ void suppr(void) {
 }
 
 void entree(void) {                /* coupe la ligne au curseur, avec le retrait de la ligne */
-    int n;
+    int n, k;
     passage_choisi();
     charge(py1);
     ajout[0] = 10;
     for (n = 0; n < px1 && (lg[n + 1] == ' ' || lg[n + 1] == 9); n++) ajout[n + 1] = lg[n + 1];
+    for (k = px1; k > 0 && (lg[k] == ' ' || lg[k] == 9); k--) ;
+    if (k && lg[k] == '{') for (k = 0; k < 4; k++) ajout[++n] = ' ';    /* après « { » : 4 de plus */
     src_mem(ajout, n + 1);
     modifie(G_AUTRE);
 }
 
-/* ---- le presse-papiers du système ---- */
-int pp_taille(void) { return presse(PRESSE_NB, 0, tamp, 0); }
-
-int pp_calcul(void) {              /* une somme du presse-papiers : a-t-il changé ? */
-    int i, k, n, s, pos;
-    n = pp_taille();
-    s = 0;
-    for (pos = 0; pos < n; pos += k) {
-        k = presse(PRESSE_LIT, pos, tamp, 128);
-        if (k <= 0) break;
-        for (i = 0; i < k; i++) s = s * 31 + tamp[i];
-    }
-    return s;
-}
-
-void pp_note(int ligne) {
-    pp_ligne = ligne;
-    pp_n = pp_taille();
-    pp_somme = pp_calcul();
-}
-
-/* ajoute au presse-papiers le passage (y1, x1) - (y2, x2) et, si fin, une fin de ligne ; 0 s'il n'y tient pas (rien n'est fait) */
-int pp_ajoute(int y1, int x1, int y2, int x2, int fin, int vide) {
-    int y, i, n, k;
-    if (compte(y1, x1, y2, x2) + fin > PRESSE_MAX - (vide ? 0 : pp_taille())) { msg("trop long pour le presse-papiers"); return 0; }
-    if (vide) presse(PRESSE_VIDE, 0, tamp, 0);
-    k = 0;
-    for (y = y1; y <= y2; y++) {
-        charge(y);
-        n = y == y2 ? x2 : lg[0];
-        for (i = y == y1 ? x1 : 0; i < n + (y < y2 || fin); i++) {
-            tp[k++] = i < n ? lg[i + 1] : 10;
-            if (k == 256) { presse(PRESSE_AJOUTE, 0, tp, k); k = 0; }
-        }
-    }
-    if (k) presse(PRESSE_AJOUTE, 0, tp, k);
-    return 1;
-}
-
-void copier(void) {                /* Ctrl+C : la sélection, sinon la ligne du curseur avec sa fin */
-    if (bornes()) {
-        if (pp_ajoute(sy1, sx1, sy2, sx2, 0, 1)) { pp_note(0); msg("copi\xE9"); }
-    } else if (pp_ajoute(cy, 0, cy, longueur(cy), 1, 1)) { pp_note(1); msg("ligne copi\xE9e"); }
-}
-
-void enleve_ligne(void) {          /* la ligne du curseur, avec sa fin */
-    if (cy < nl - 1) efface_un(cy, 0, cy + 1, 0, G_AUTRE);
-    else if (cy) efface_un(cy - 1, longueur(cy - 1), cy, longueur(cy), G_AUTRE);
-    else efface_un(0, 0, 0, longueur(0), G_AUTRE);
-    cx = 0;
-}
-
-void coupe(int encore) {           /* Ctrl+K ; encore : la touche d'avant était Ctrl+K aussi, la ligne s'ajoute */
-    sel = 0;
-    if (encore && (!pp_ligne || pp_taille() != pp_n)) encore = 0;
-    if (pp_ajoute(cy, 0, cy, longueur(cy), 1, !encore)) { pp_note(1); enleve_ligne(); }
-}
-
-void coupe_choix(void) {           /* Ctrl+X */
-    if (!bornes()) { coupe(0); return; }
-    if (pp_ajoute(sy1, sx1, sy2, sx2, 0, 1)) { pp_note(0); efface_choix(); }
-}
-
-/* Ctrl+V : au curseur, à la place de la sélection. Des lignes entières copiées ici sans sélection, et le presse-papiers inchangé
-   depuis : au-dessus de la ligne du curseur, qui descend avec lui. */
-void colle_pp(void) {
-    int n, x, y, k;
-    n = pp_taille();
-    if (!n) { msg("presse-papiers vide"); return; }
-    if (bornes() || !pp_ligne || n != pp_n || pp_calcul() != pp_somme) {
-        passage_choisi();
-        src_presse(n);
-        modifie(G_AUTRE);
-        return;
-    }
-    x = cx;
-    y = cy;
-    passage(y, 0, y, 0);
-    src_presse(n);
-    if (modifie(G_AUTRE)) {        /* le curseur reste sur sa ligne, descendue */
-        k = longueur(cy);
-        cx = x < k ? x : k;
-    }
-}
+#include "edit/copier.c"
 
 /* ---- le clavier ---- */
 void ctrl(int t, int encore, int maj) {   /* Ctrl + t */
@@ -777,6 +473,7 @@ void simple(int t, int maj) {      /* une touche sans Ctrl */
     else if (t == T_SUPPR) suppr();
     else if (t == T_TAB && bornes()) decale(maj);
     else if (t == T_TAB) { ajout[0] = ajout[1] = ajout[2] = ajout[3] = ' '; frappe(ajout, 4); }
+    else if (t == K_F1) mode = M_AIDE;
     else if (t == K_F2) enregistre();
     else if (t == K_F10) quitte();
     else if (t == K_F3) { suivant(maj ? -1 : 1); tout = 1; }
@@ -790,6 +487,7 @@ void simple(int t, int maj) {      /* une touche sans Ctrl */
 void clavier(int t, int mods) {
     int k;
     if (mode == M_FIN) quitter(1);
+    if (glisse) fin_glisse();      /* une touche pendant qu'on glisse : la sélection en reste là */
     if (libre_vue) {               /* après la molette : la vue revient d'abord sur le curseur */
         libre_vue = 0;
         if (defile()) tout = 1;
@@ -797,6 +495,7 @@ void clavier(int t, int mods) {
     k = suite;
     suite = 0;
     if (mode == M_QUIT) { reponse(t); return; }
+    if (mode == M_AIDE) { mode = M_NORM; effacer(f, BLANC); tout = 1; return; }   /* la liste déborde des colonnes du texte */
     if (mode) { mes[0] = 0; saisie(t); tout = 1; return; }
     mes[0] = 0;
     if (mods & 0x99 || !(t >= 32 && t < 256 && t != 127 || t == T_TAB || t == T_ARRIERE || t == T_SUPPR || t == 0x12A || t == 0x12B)) ferme();   /* d'affilée : seuls la frappe et l'effacement */
@@ -947,6 +646,7 @@ int main(void) {
     if (f < 0) return 1;
     titre_fenetre();
     effacer(f, BLANC);
+    if (version() >= 0x0F01) etirable(f, LMIN, HMIN);
     if (version() < 0x0F01) { msg("il faut Irchystem 0x0F01 ou plus"); mode = M_FIN; }
     else if (bk[13] < 0) { msg("pas assez de banques"); mode = M_FIN; }
     else if ((r = charge_bk2())) return sans_bk2(r);
@@ -972,6 +672,8 @@ int main(void) {
             if (e.boutons & B_GAUCHE) tire(e.x, e.y); else { fin_glisse(); continue; }
         } else if (t == LACHE && glisse && e.boutons == B_GAUCHE) { fin_glisse(); continue; }
         else if (t == IMAGE && glisse) { if (!defile_glisse()) continue; }
+        else if (t == TAILLE) etire(e.x, e.y);
+        else if (t == IMAGE && differe) ;   /* le reste du dessin */
         else if (t != MOLETTE || !molette(e.touche)) continue;
         affiche();
     }
