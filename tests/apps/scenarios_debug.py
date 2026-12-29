@@ -2530,7 +2530,26 @@ def B19():
     e.ok('sans parent : le programme attend sans planter', any(v.startswith('P6768') for v in e.places().values()), e.places())
 
 
-SCENARIOS = [B01, B01b, B02, B03, B04, B05, B05b, B05c, B05d, B06, B06b, B07, B08, B09, B10, B11, B12, B13, B14, B15, B16, B17, B18, B19]
+def B20():
+    """le curseur dans la ligne de saisie (rapport 34 §9) : ← Début Fin Suppr et insertion"""
+    e = Essai('B20')
+    e.demarrer(compiler('CURS', '#include "irx.h"\nint main() {\n    return 3;              //@a\n}\n'))
+    e.ouvrir('CURS')
+    e.taper('gx')                                # la première lettre ouvre « variable à suivre : »
+    e.touche(HID['gauche'])
+    e.taper('i')
+    e.touche(0x4D)
+    e.images(8)
+    e.ok('« gx », ← i : gix', e.etat().startswith('variable à suivre : gix'), e.etat())
+    e.touche(0x4A)
+    e.touche(HID['suppr'])
+    e.touche(0x4D)
+    e.images(8)
+    e.ok('Début, Suppr : ix', e.etat().startswith('variable à suivre : ix'), e.etat())
+    e.touche(HID['echap'])
+
+
+SCENARIOS = [B20, B01, B01b, B02, B03, B04, B05, B05b, B05c, B05d, B06, B06b, B07, B08, B09, B10, B11, B12, B13, B14, B15, B16, B17, B18, B19]
 
 
 def main():

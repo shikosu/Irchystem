@@ -3,7 +3,7 @@
 enum { PERTE = 1, REMPLACE, CHANGE };          /* la question posée */
 int quelle, apres, apres_t;        /* elle ; ce qu'on voulait faire (FIN, TOUCHER, OUVRIR ; 0 : rien) ; la touche pour TOUCHER */
 char voulu[14], neuf[14];          /* l'objet à ouvrir ensuite ; le nom tapé, puis avec .OBJ */
-int nneuf;                         /* ses caractères tapés, 8 au plus */
+int nneuf, curs;                   /* ses caractères tapés, 8 au plus ; la place du curseur (saisie.h) */
 
 char *court(void) {                /* le nom de l'objet sans son dossier */
     char *p, *q;
@@ -81,7 +81,7 @@ void sauve(char *n) {
     poursuit();
 }
 void enregistre(int sous) {
-    if (sous || !strcmp(nom, "SANS NOM")) { mode = NOMMER; nneuf = 0; }
+    if (sous || !strcmp(nom, "SANS NOM")) { mode = NOMMER; nneuf = curs = 0; }
     else if (perte) demande(PERTE);
     else sauve(nom);
 }
@@ -109,8 +109,12 @@ void touche_garde(int t) {
     if (mode == NOMMER) {
         if (t == T_ECHAP) abandonne();
         else if (t == T_ENTREE) { if (nneuf) nomme(); }
-        else if (t == T_ARRIERE) { if (nneuf) nneuf--; }
-        else if (nneuf < 8 && (t >= 'A' && t <= 'Z' || t >= '0' && t <= '9' || t == '_' || t == '-')) neuf[nneuf++] = t;
+        else {
+            neuf[nneuf] = 0;
+            if (t == T_SUPPR && curs == nneuf) ;                /* ici, Suppr au bout ne vide pas le nom (rapport 19) */
+            else if (!saisie_touche(neuf, &curs, t) && nneuf < 8 && (t >= 'A' && t <= 'Z' || t >= '0' && t <= '9' || t == '_' || t == '-')) saisie_met(neuf, &curs, t);
+            nneuf = strlen(neuf);
+        }
         return;
     }
     if (t == 'O') {
@@ -134,8 +138,9 @@ void dessine_garde(void) {
     if (mode >= TOURNER) { dessine_place(); return; }
     if (mode == NOMMER) {
         neuf[nneuf] = 0;
-        cat(cat(cat(lig, "Enregistrer sous   "), neuf), "_.OBJ");
+        cat(cat(cat(lig, "Enregistrer sous   "), neuf), curs < nneuf ? ".OBJ" : "_.OBJ");
         bandeau(lig, "Entr\xE9e : enregistrer     \xC9chap : abandonner");
+        if (curs < nneuf) rect(f, 8 + 8 * (19 + curs), YB + 2, 1, 16, NOIR);      /* dans le nom : un trait mince */
         return;
     }
     if (quelle == PERTE) cat(lig, "Une partie du fichier sera perdue. Remplacer ?");

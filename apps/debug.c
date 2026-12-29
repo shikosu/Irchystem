@@ -64,6 +64,7 @@
 #include "plus.h"
 #include "arret.h"
 #include "banques.h"
+#include "saisie.h"
 #define G
 #include "debug/vars.h"
 #include "debug/appels.h"
@@ -157,6 +158,7 @@ void bascule_en(int l) {
 
 void demande(int quoi, char *titre_, char *debut) {
     saisie = quoi;
+    curs = 99;
     cat(cat(invite, titre_), quoi == S_VAL ? " = " : " : ");
     cat(sais, debut);
 }
@@ -299,8 +301,10 @@ void touche(int t, int mods) {
         n = strlen(sais);
         if (t == T_ENTREE) valide();
         else if (t == T_ECHAP) saisie = 0;
-        else if (t == T_ARRIERE) { if (n) sais[n - 1] = 0; }
-        else if (t >= 32 && t < 256 && n < (saisie == S_COND ? NCOND - 1 : NEXP - 1)) { sais[n] = t; sais[n + 1] = 0; }
+        else {
+            if (curs > n) curs = n;
+            if (!saisie_touche(sais, &curs, t) && t >= 32 && t < 256 && n < (saisie == S_COND ? NCOND - 1 : NEXP - 1)) saisie_met(sais, &curs, t);
+        }
         return;
     }
     if (t == K_F5 && maj) recommence();

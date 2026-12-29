@@ -149,14 +149,17 @@ void pose(char *b, int c, char *s) {
 
 void barre(void) {                 /* la ligne d'état */
     char b[LCMAX + 1], ti[120], *p;
-    int i, n, c;
+    int i, n, c, col;
+    col = -1;
     for (i = 0; i < LC; i++) b[i] = ' ';
     b[LC] = 0;
     if (mode >= M_CHERCHE && mode <= M_PAR) {
         p = cat(ti, mode == M_CHERCHE ? "Chercher : " : mode == M_LIGNE ? "Aller \xE0 la ligne : " : mode == M_REMPL ? "remplacer : " : "par : ");
         cat(p, sais);
         pose(b, 0, ti);
-        b[strlen(ti)] = '_';
+        i = strlen(sais);
+        if (curs >= i) b[strlen(ti)] = '_';
+        else col = strlen(ti) - i + curs;          /* le curseur dans le texte : un trait mince, plus bas */
     } else {
         p = cat(ti, nom[0] ? nom : "-");
         p = cat(p, "  ligne ");
@@ -181,6 +184,7 @@ void barre(void) {                 /* la ligne d'état */
     }
     rect(f, 0, yetat, large, 16, GRIS);
     texte(f, XT, yetat, b, NOIR, GRIS);
+    if (col >= 0) rect(f, XT + 8 * col, yetat, 1, 16, NOIR);
 }
 
 int defile(void) {                 /* la vue suit le curseur ; 1 si elle a bougé */

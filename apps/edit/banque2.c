@@ -13,6 +13,7 @@ enum { TLIRE = 256 };
 extern int nbfic, tlire[TLIRE];
 #include "irx.h"
 #include "arret.h"
+#include "saisie.h"
 #define G extern
 #include "edit/vars.h"
 #include "edit/appels.h"
@@ -113,6 +114,7 @@ void ouvre_invite(int m) {         /* une question dans la ligne d'Ã©tat ; la sÃ
     int n, i;
     mode = m;
     sais[0] = 0;
+    curs = 99;
     if ((m == M_CHERCHE || m == M_REMPL) && bornes() && sy1 == sy2) {
         charge(sy1);
         n = sx2 - sx1;
@@ -209,7 +211,7 @@ void saisie(int t) {
             trouve(1);
         } else if (m == M_REMPL) {
             if (sais[0]) strcpy(chaine, sais);
-            if (chaine[0]) { mode = M_PAR; sais[0] = 0; }
+            if (chaine[0]) { mode = M_PAR; sais[0] = 0; curs = 0; }
             else msg("rien \xE0 chercher");
         } else {
             strcpy(par, sais);
@@ -221,10 +223,10 @@ void saisie(int t) {
             if (cherche()) { mode = M_OUI; demande(); }
             else msg("pas trouv\xE9");
         }
-    } else if (t == T_ARRIERE) { if (n) sais[n - 1] = 0; }
-    else if (t >= 32 && t < 256 && t != 127 && n < (mode == M_LIGNE ? 6 : 40) && (mode != M_LIGNE || (t >= '0' && t <= '9'))) {
-        sais[n] = t;
-        sais[n + 1] = 0;
+    } else {
+        if (curs > n) curs = n;
+        if (!saisie_touche(sais, &curs, t) && t >= 32 && t < 256 && t != 127 && n < (mode == M_LIGNE ? 6 : 40)
+            && (mode != M_LIGNE || (t >= '0' && t <= '9'))) saisie_met(sais, &curs, t);
     }
 }
 

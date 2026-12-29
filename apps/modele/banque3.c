@@ -4,6 +4,7 @@
 #include "arret.h"
 #include "im1.h"
 #include "banques.h"
+#include "saisie.h"
 #define G extern
 #include "vars.h"
 #include "appels.h"

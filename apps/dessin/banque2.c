@@ -163,13 +163,21 @@ void etat(void) {
 
 void champ_texte(int x, int y, int l, char *s, int actif) {
     char *p;
-    int n;
+    int n, k;
     cadre(x, y, l, 24, BLANC, actif ? BLEU : NOIR);
     if (actif) { rect(f, x + 1, y + 22, l - 2, 1, BLEU); }
     n = strlen(s);
     p = n > (l - 16) / 8 ? s + n - (l - 16) / 8 : s;
-    texte(f, x + 6, y + 4, p, NOIR, TRANSPARENT);
-    if (actif) rect(f, x + 6 + 8 * strlen(p), y + 4, 1, 16, NOIR);
+    k = curs < n ? curs : n;
+    if (actif && s + k < p) p = s + k;             /* le curseur reste dans le champ */
+    k = actif ? s + k - p : 0;
+    if (strlen(p) > (l - 16) / 8) {                /* ... et le texte aussi */
+        char t[44];
+        strcpy(t, p);
+        t[(l - 16) / 8] = 0;
+        texte(f, x + 6, y + 4, t, NOIR, TRANSPARENT);
+    } else texte(f, x + 6, y + 4, p, NOIR, TRANSPARENT);
+    if (actif) rect(f, x + 6 + 8 * k, y + 4, 1, 16, NOIR);      /* mince, au bord de la lettre : elle reste lisible */
 }
 
 void bouton(int x, int y, int l, char *s) {
