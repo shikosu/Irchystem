@@ -48,7 +48,10 @@ unsigned th, tl;
 unsigned vu_f, vu_d;               /* ce que disait la question de la suppression */
 unsigned rh, rl;                   /* octets du fichier pas encore copiés */
 char csrc[PMAX];                   /* le dossier des noms retenus */
-int ccoupe;
+int ccoupe, colle_coupe;           /* « Couper » ; 1 : le travail en cours est le « Coller » d'un « Couper » */
+
+/* glisser : 0 rien, 1 le bouton est tenu sur une ligne, 2 on glisse (après 4 px) */
+int gl, gl_x, gl_y, gl_i, gl_seul; /* gl_seul : au lâcher sans bouger, cette ligne reste seule choisie */
 
 int mon_flux(void);
 void relit(void);
@@ -530,7 +533,7 @@ void pas_examen(void) {
     if (job != J_SUPPR) {
         if (!niv) {
             if (dos && dedans(es, ed)) { refuse("impossible : un dossier dans lui-m\xEAme"); return; }
-            if (dedans(ed, jsrc) && strcmp(ed, jsrc)) { refuse("impossible : le dossier d'arriv\xE9" "e contient la source"); return; }
+            if (dedans(ed, jsrc)) { refuse("impossible : le dossier d'arriv\xE9" "e contient la source"); return; }
         }
         if (dex[niv] && !op(4, ed, t)) {
             deja = 1;
@@ -635,7 +638,7 @@ void pas_travail(void) {
     if (!r) {
         char s[80];
         bilan(s);
-        if (job == J_DEPL && !strcmp(jsrc, csrc)) cnb = 0;
+        if (colle_coupe) cnb = 0;       /* ce qui était coupé est parti */
         finit(s);
         return;
     }
@@ -718,6 +721,7 @@ void demarre_travail(int j) {
     job = j;
     ph = 0;
     pol = confirme = fermeture = prot = 0;
+    if (j == J_SUPPR) colle_coupe = 0;
     fait = faitd = passe = 0;
     if (version() >= 0x0B01) arret(ARRET_RETIENS);
     images(f, 1);
@@ -780,7 +784,7 @@ void retient(int coupe) {
     }
     strcpy(csrc, ici);
     ccoupe = coupe;
-    cat(compte(s, cnb, "nom"), coupe ? " \xE0 d\xE9placer" : " \xE0 copier");
+    cat(compte(s, cnb, "\xE9l\xE9ment"), coupe ? " \xE0 d\xE9placer" : " \xE0 copier");
     message(s);
 }
 
@@ -794,6 +798,7 @@ void colle(void) {
     nit = cnb;
     strcpy(jsrc, csrc);
     strcpy(jdst, ici);
+    colle_coupe = ccoupe;
     demarre_travail(ccoupe ? J_DEPL : J_COPIE);
 }
 
@@ -952,7 +957,7 @@ void action(int b) {
     else nouveau();
 }
 
-void clic_liste(int i) {
+void clic_liste(int i, int x, int y) {
     int d;
     d = i >= 0 && i == clic_i && (unsigned)(ms() - clic_t) < 400;
     clic_i = i;
@@ -972,11 +977,86 @@ void clic_liste(int i) {
     } else if (d) {
         clic_i = -1;
         ouvre(i);
-    } else choisit_seul(i);
+    } else {
+        gl = 1;
+        gl_x = x;
+        gl_y = y;
+        gl_i = i;
+        gl_seul = sel[i];          /* déjà choisie : le choix reste, pour pouvoir le glisser entier */
+        if (!gl_seul) choisit_seul(i);
+    }
+}
+
+/* Ce que vise le pointeur : la ligne d'un dossier, -2 « ^ », -1 rien. */
+int vise(int x, int y) {
+    int i;
+    if (x >= 0 && x < 22 && y >= 0 && y < YL) return ici[1] ? -2 : -1;
+    i = ligne_a(x, y);
+    if (i < 0) return -1;
+    ent_lit(i, ent);
+    if (ent_genre(ent) != G_DOSSIER || sel[i] && nsel() == 1) return -1;
+    return i;
+}
+
+void fin_glisser(void) {
+    gl = 0;
+    cible_g = -1;
+    msg[0] = 0;
+}
+
+void glisse(int x, int y) {
+    int c;
+    char t[100], *p;
+    if (gl == 1) {
+        if (abs(x - gl_x) <= 4 && abs(y - gl_y) <= 4) return;
+        gl = 2;
+        clic_i = -1;
+    }
+    c = vise(x, y);
+    if (c == cible_g && msg[0]) return;
+    cible_g = c;
+    p = cat(t, ctrl_tenu() ? "Copier " : "D\xE9placer ");
+    p = compte(p, nsel(), "\xE9l\xE9ment");
+    if (c == -2) cat(p, " vers le dossier parent");
+    else if (c >= 0) {
+        ent_lit(c, ent);
+        cat(cat(p, " dans "), ent);
+    } else cat(p, "...");
+    message(t);
+    redessine();
+}
+
+void lache(void) {
+    int c, copie_la;
+    char p[PMAX];
+    if (!gl) return;
+    c = cible_g;
+    if (gl == 1) {
+        if (gl_seul) choisit_seul(gl_i);
+        gl = 0;
+        redessine();
+        return;
+    }
+    copie_la = ctrl_tenu();
+    fin_glisser();
+    if (c == -1) { redessine(); return; }
+    strcpy(p, ici);
+    if (c == -2) parent(p);
+    else {
+        ent_lit(c, ent);
+        if (!joint(p, ici, ent)) { message("chemin trop long"); redessine(); return; }
+    }
+    prend_choix();
+    strcpy(jdst, p);
+    colle_coupe = 0;
+    demarre_travail(copie_la ? J_COPIE : J_DEPL);
+    redessine();
 }
 
 void appui(int x, int y) {
     int a, h;
+    gl = 0;
+    cible_g = -1;
     msg[0] = 0;
     if (mode == M_QUEST) {
         a = reponse_a(x, y);
@@ -993,7 +1073,7 @@ void appui(int x, int y) {
             if (y < a) haut -= NR;
             else if (y >= a + h) haut += NR;
             cale();
-        } else clic_liste(ligne_a(x, y));
+        } else clic_liste(ligne_a(x, y), x, y);
     } else {
         a = bouton_a(x, y);
         if (a >= 0) action(a);
@@ -1011,6 +1091,14 @@ void va(int i, int mods) {         /* au clavier */
 
 void touche(int c, int mods) {
     int i;
+    if (gl == 2) {                 /* pendant qu'on glisse : Échap seulement */
+        if (c == T_ECHAP) {
+            fin_glisser();
+            redessine();
+        }
+        return;
+    }
+    gl = 0;
     msg[0] = 0;
     if (mode == M_QUEST) {
         if (c >= 'A' && c <= 'Z') c += 32;
@@ -1051,7 +1139,7 @@ void redessine(void) {
 
 void molette(int n) {
     int h;
-    if (mode == M_NOM) return;
+    if (mode == M_NOM || gl) return;
     h = haut;
     haut -= 3 * n;
     cale();
@@ -1088,6 +1176,31 @@ int charge(void) {
     return k && !n ? 0 : 2;
 }
 
+/* L'étirement (rapport 30 §2, version 0x0F01) : les fonctions 63 et 64 de la table, qu'irx.h ne connaît pas encore.
+   PAS ESSAYÉ : le noyau qui les a n'existait pas quand ceci a été écrit. */
+enum { TAILLE_ = 10 };
+void etirable_(int fen, int lmin, int hmin) {
+    void (*p)(int, int, int);
+    p = *(int *)(0x1040 + 63);
+    p(fen, lmin, hmin);
+}
+
+int redimensionner_(int fen, int large, int haut_) {
+    int (*p)(int, int, int);
+    p = *(int *)(0x1040 + 64);
+    return p(fen, large, haut_);
+}
+
+void taille(int large, int h) {
+    if (!redimensionner_(f, large, h)) return;
+    L = large;
+    H = h;
+    NR = (H - YL - BAS) / RH;
+    fin_glisser();
+    cale();
+    redessine();
+}
+
 int main(void) {
     struct evt e;
     int t;
@@ -1112,6 +1225,7 @@ int main(void) {
     depart();
     f = fenetre("Fichiers", L, H);
     if (f < 0) return 1;
+    if (version() >= 0x0F01) etirable_(f, L0, 200);
     lit_dossier();
     compte_libre();
     redessine();
@@ -1119,7 +1233,10 @@ int main(void) {
         t = evenement(f, &e);
         if (t == FERMER) ferme();
         else if (t == APPUI) { if (e.boutons == B_GAUCHE) appui(e.x, e.y); }
+        else if (t == BOUGE) { if (gl && e.boutons & B_GAUCHE) glisse(e.x, e.y); }
+        else if (t == LACHE) { if (e.boutons == B_GAUCHE) lache(); }
         else if (t == TOUCHE) touche(e.touche, e.mods);
+        else if (t == TAILLE_) taille(e.x, e.y);
         else if (t == MOLETTE) molette(e.touche);
         else if (t == IMAGE) {
             if (job) { if (mode != M_QUEST) travaille(); }
