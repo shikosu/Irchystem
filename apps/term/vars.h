@@ -28,6 +28,12 @@ G int ech_ign, ech_t;              /* interrompu() : Échap prise par read ou mo
 G int lect;                        /* read attend sa ligne */
 G char rd_nom[10];                 /* la variable de read */
 G int dv_let;                      /* developpe() : pour let, une variable vide vaut 0 */
+/* les tubes (tube.c) et more */
+enum { B_TUBE = 6, NTUBE = 16000 };
+G int tb_in, tb_out;               /* la commande en cours lit un tube ; écrit dans un tube */
+G int tb_k, tb_nl;                 /* le tampon de son entrée (0 ou 1) et sa longueur */
+G int tb_ln;                       /* la longueur de ce qu'elle a écrit dans le tube */
+G int more_on;                     /* more attend une touche */
 G int t_n;                         /* mot_cle() : la longueur du mot */
 /* les blocs ouverts, ceux de la ligne puis ceux du script */
 enum { NPROF = 8, NBL = 2 * NPROF, B_FOR = 10, NFOR = 8000 };

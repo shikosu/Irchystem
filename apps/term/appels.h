@@ -46,3 +46,5 @@ int ouvrir(char *nom);
 int lire(void);
 void bk_ecrire(char *src, int dst, int n);
 void bk_lire(char *dst, int src, int n);
+int cat_tube(void);
+void efface_ligne(void);

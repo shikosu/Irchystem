@@ -34,7 +34,7 @@ int c_hexdump(int n, char **a) {
     if (i < 0) return 2;
     lim = -1;
     if (dr & 1 && (lim = fx_nombre(a[0], n, a, &i)) < 0) return 2;
-    if (i >= n || n - i > 1) return fx_arg(a[0], i >= n ? 3 : 1);
+    if (i >= n && !(tx_tube & 1) || n - i > 1) return fx_arg(a[0], i >= n ? 3 : 1);
     if (fx_ouvre(a[i])) return 1;
     p[0] = p[1] = k = 0;
     m = lim;                       /* octets qu'il reste à montrer (-1 : tous) */

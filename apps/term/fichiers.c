@@ -203,7 +203,7 @@ int cat_un(char *nom) {
 
 int c_cat(int n, char **a) {
     int i, r, k;
-    if (n < 2) return fx_arg(a[0], 3);
+    if (n < 2) return tb_in ? cat_tube() : fx_arg(a[0], 3);
     r = 0;
     for (i = 1; i < n; i++) {
         k = pour_tous(a[i], cat_un);

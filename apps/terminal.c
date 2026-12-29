@@ -43,7 +43,7 @@
 #include "term/appels.h"
 #include "term/commun.c"
 
-enum { ECRAN = 0, FICHIER, TAMPON };               /* où va ecrit() */
+enum { ECRAN = 0, FICHIER, TAMPON, TUBE };         /* où va ecrit() */
 
 int f;
 int lig;                           /* où l'on écrit (col : vars.h) */
@@ -53,7 +53,7 @@ int nhist, hpos;                   /* hpos : 0 = la ligne en cours, k = hist[k -
 int nsortie, coupe;                /* la sortie d'une commande redirigée en mémoire (§3.4) : dans la 2e banque en plus, 8 000 caractères ; */
 char stg[NSTG];                    /* par paquets de NSTG, passés par stg[] (bk_ecrire, bk_lire : shell.c) */
 int nstg;                          /* banque(0) : le code de la banque 2 ; banque(1) : la sortie gardée */
-int mode_ecr;                      /* ECRAN, FICHIER (le flux d'écriture de libc) ou TAMPON (sortie) */
+int mode_ecr;                      /* ECRAN, FICHIER (le flux d'écriture de libc), TAMPON (sortie gardée) ou TUBE (tube.c) */
 int prog = -1;                     /* la place du programme attaché, -1 s'il n'y en a pas (shell.c) */
 /* Le texte passé (rapport 10 §1) : un anneau de NR lignes de NC caractères, RB par banque, dans les banques en plus 2 à 5. */
 enum { RB = 112, NR = 448 };
@@ -151,7 +151,13 @@ void ligne_finie(void) { if (col) a_la_ligne(); }
 /* ---- la sortie des commandes (§4.6) ---- */
 
 void vide_stg(void) {
-    bk_ecrire(stg, nsortie, nstg);
+    int b;
+    b = bk;
+    if (mode_ecr == TUBE) {            /* le tampon que l'entrée n'occupe pas */
+        bk = banque(B_TUBE + 2 * (tb_in ? !tb_k : 0) + nsortie / 8192);
+        bk_ecrire(stg, nsortie % 8192, nstg);
+    } else bk_ecrire(stg, nsortie, nstg);
+    bk = b;
     nsortie += nstg;
     nstg = 0;
 }
@@ -163,7 +169,7 @@ void ecrit(char *s) {
         return;
     }
     for (; *s; s++) {
-        if (nsortie + nstg == NBANC) coupe = 1;
+        if (nsortie + nstg == (mode_ecr == TUBE ? NTUBE : NBANC)) coupe = 1;
         else {
             stg[nstg++] = *s;
             if (nstg == NSTG) vide_stg();
@@ -312,6 +318,7 @@ void repete(void) {
 #include "term/test.c"
 #include "term/shell.c"
 #include "term/calcul.c"
+#include "term/tube.c"
 #include "term/charge.c"
 
 /* ---- les touches ---- */
@@ -370,6 +377,7 @@ int main(void) {
             else if (e.touche == T_PGBAS) voir(vue - NL + 1);
             else if (voir(0), prog >= 0) touche_prog(&e);
             else if (lect) touche_lect(&e);
+            else if (more_on) touche_more(e.touche);
             else if (!ligne_on && !script_on) touche(e.touche);
         } else if (e.type == MOLETTE) {        /* 3 lignes par cran (rapport 13), comme Page haut et Page bas */
             rep = 0;
@@ -379,7 +387,7 @@ int main(void) {
         } else if (e.type == IMAGE) {
             repete();
             if (prog >= 0) suivi();
-            else if (lect) { if (interrompu()) abandon(x_lig[script_on]); }
+            else if (lect || more_on) { if (interrompu()) abandon(x_lig[script_on]); }
             else if (ligne_on || script_on) pas();
         }
         montrer(f);

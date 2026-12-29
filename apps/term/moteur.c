@@ -124,6 +124,7 @@ int verif(char *s, int p, int lig) {
         if (t_a == t_b) {
             if (t_op > O_NL) {
                 if (!clos) return pas_la(nom_op(t_op));
+                if (t_op == O_TUBE) { faute_txt(clos == K_FI ? "fi" : "done", "pas dans un tube"); return -1; }
             } else if (t_op == O_FIN) {
                 if (besoin) return pas_la(nom_op(besoin));
                 if (!d) return t_suite;
@@ -173,11 +174,11 @@ int verif(char *s, int p, int lig) {
                 if (k == K_DONE) {
                     if (typ[d - 1] == B_SI) return pas_la(m);
                     d--;
-                    clos = 1;
+                    clos = K_DONE;
                     vide = 0;
                 } else {
                     if (typ[d - 1] != B_SI || k != K_FI && etat[d - 1] == E_SINON) return pas_la(m);
-                    if (k == K_FI) { d--; clos = 1; vide = 0; }
+                    if (k == K_FI) { d--; clos = K_FI; vide = 0; }
                     else { etat[d - 1] = k == K_ELIF ? E_COND : E_SINON; vide = 1; }
                 }
             }
@@ -362,6 +363,7 @@ int c_continue(int n, char **a) { return sort_de(a, n, 2); }
 void fin_tout(int code) {                  /* la ligne ou le script sont finis : l'invite */
     ligne_on = script_on = 0;
     nbl = saut = 0;
+    tb_in = tb_out = 0;
     ligne_code = code_ret = code;
     maj_images();
     invite();
@@ -403,6 +405,7 @@ void abandon(int n) {                      /* Échap : tout s'arrête, à la lig
         curseur(0);
         ap = ncmd = lect = 0;
     }
+    if (more_on) { efface_ligne(); more_on = 0; }
     fin_tout(130);
 }
 
@@ -456,6 +459,14 @@ void apres(int c, int compte) {
                 continue;
             }
             op = x_op[cx];
+            if (op == O_TUBE) {                /* la commande suivante du tube : ce qui vient d'être écrit est son entrée */
+                tb_k = tb_in ? !tb_k : 0;
+                tb_nl = tb_ln;
+                tb_in = 1;
+                tb_out = 0;
+                return;
+            }
+            tb_in = tb_out = 0;
             while (op == O_ET && c || op == O_OU && !c) {
                 op = saute(s, cx);
                 compte = 0;                    /* ce n'est pas la dernière du « && » : son code n'arrête pas le script */
@@ -501,6 +512,39 @@ void fin_bloc(int cx, int c, int compte) {
     apres_bloc(cx ? script : lbuf, cx);
     code_ret = ligne_code = c;
     apres(c, compte);
+}
+
+/* Le tube qui commence en s + x_pos : « CMD : pas dans un tube » (et 0) si l'une de ses commandes changerait le Terminal lui-même.
+   (Les blocs sont déjà refusés par verif().) Rien n'est fait dans ce cas, et tout le tube est passé. */
+int tube_permis(char *s, int cx) {
+    int p, l, i, bon;
+    char m[24];
+    p = x_pos[cx];
+    l = x_lig[cx];
+    bon = 1;
+    for (;;) {
+        lit_tok(s, x_pos[cx]);
+        avance(cx);
+        if (t_a == t_b) {
+            if (t_op == O_FIN) break;
+            continue;
+        }
+        premier(s, m);
+        minuscules(m);
+        for (i = 0; m[i] && m[i] != '='; i++) ;
+        if (bon && (m[i] || !strcmp(m, "cc") || !strcmp(m, "as") || !strcmp(m, "cd") || !strcmp(m, "sh") || !strcmp(m, "exit")
+                    || s[t_b - 1] == '&' && blanc(s[t_b - 2]))) {
+            faute_txt(premier(s, m), "pas dans un tube");
+            bon = 0;
+        }
+        if (t_op != O_TUBE) break;
+    }
+    x_op[cx] = t_op;
+    if (bon) {
+        x_pos[cx] = p;
+        x_lig[cx] = l;
+    }
+    return bon;
 }
 
 /* Fait la prochaine commande */
@@ -578,7 +622,16 @@ void pas(void) {
         }
     }
     nligne = x_lig[cx];
+    if (t_op == O_TUBE && !tb_in) {
+        if (!tube_permis(s, cx)) {
+            ligne_code = code_ret = 2;
+            apres(2, 1);
+            return;
+        }
+        lit_tok(s, p);
+    }
     x_op[cx] = t_op;
+    tb_out = t_op == O_TUBE;
     avance(cx);
     b = t_b;
     c = s[b];
