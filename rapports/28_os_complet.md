@@ -88,7 +88,7 @@ Tout est vérifié dans l'émulateur (v2lv) ; **rien encore sur les vraies carte
 | S0 à S7 (noyau, shell, menus) | faits | 29 à 31, 33 |
 | A1 à A4 (Fichiers, Réglages, Système, Calculatrice, Dessin, Images) | faits | 32, 34, 36 |
 | P1, P2 (éditeur) | faits | 35 |
-| P3 (débogueur) | fait ; bancs indépendants en cours | 38 |
+| P3 (débogueur) | fait | 38 |
 | P4 (`cc`) | rien à faire : `CC.IMX` n'a pas la place ; `CCG.IMX` sert au débogueur | 38 §2 |
 | J1, J2 (musique, jeux) | faits | 32, 37 |
 | J3 (`IMV3`) | en cours | 39 |

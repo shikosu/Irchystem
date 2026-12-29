@@ -76,8 +76,6 @@ diskutil verifyVolume /Volumes/IM1
 | 7 | F10 plusieurs fois, un clic dans la marge pour un point d'arrêt, F5 | il s'arrête dessus ; les variables changent |
 | 8 | F6 pendant que le programme tourne | il s'arrête tout de suite |
 
-> **Débogueur, le 29/12** : il se trompe encore sur les très petits programmes (variables globales qu'il ne trouve pas, départ une ligne trop loin). Correction en cours ; `suivre.c` n'est pas concerné d'après les essais, mais note ce que tu vois.
-
 ## C. Le reste (15 minutes)
 
 | # | Fais | Attendu |
