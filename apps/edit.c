@@ -72,6 +72,8 @@ int sy1, sx1, sy2, sx2;            /* ses bornes, rendues par bornes() */
 int vsel;                          /* 1 : l'écran montre une sélection */
 int glisse, gmx, gmy, gtic;        /* 1 : on sélectionne à la souris ; la dernière place du pointeur */
 int dms, dly, dlx;                 /* le dernier clic, pour le double clic */
+int pp_ligne;                      /* 1 : j'ai copié des lignes entières sans sélection ; pp_n, pp_somme : le presse-papiers d'alors */
+int pp_n, pp_somme;
 
 int bornes(void);
 void surligne(int r);
@@ -710,15 +712,48 @@ void entree(void) {                /* coupe la ligne au curseur, avec le retrait
 }
 
 /* ---- le presse-papiers du système ---- */
-int ajoute_pp_ligne(void) {        /* la ligne du curseur et sa fin ; 0 si elle n'y tient pas */
-    int i, n;
-    charge(cy);
-    n = lg[0];
-    if (n + 1 > PRESSE_MAX - presse(PRESSE_NB, 0, tp, 0)) { msg("trop long pour le presse-papiers"); return 0; }
-    for (i = 0; i < n; i++) tp[i] = lg[i + 1];
-    tp[n] = 10;
-    presse(PRESSE_AJOUTE, 0, tp, n + 1);
+int pp_taille(void) { return presse(PRESSE_NB, 0, tamp, 0); }
+
+int pp_calcul(void) {              /* une somme du presse-papiers : a-t-il changé ? */
+    int i, k, n, s, pos;
+    n = pp_taille();
+    s = 0;
+    for (pos = 0; pos < n; pos += k) {
+        k = presse(PRESSE_LIT, pos, tamp, 128);
+        if (k <= 0) break;
+        for (i = 0; i < k; i++) s = s * 31 + tamp[i];
+    }
+    return s;
+}
+
+void pp_note(int ligne) {
+    pp_ligne = ligne;
+    pp_n = pp_taille();
+    pp_somme = pp_calcul();
+}
+
+/* ajoute au presse-papiers le passage (y1, x1) - (y2, x2) et, si fin, une fin de ligne ; 0 s'il n'y tient pas (rien n'est fait) */
+int pp_ajoute(int y1, int x1, int y2, int x2, int fin, int vide) {
+    int y, i, n, k;
+    if (compte(y1, x1, y2, x2) + fin > PRESSE_MAX - (vide ? 0 : pp_taille())) { msg("trop long pour le presse-papiers"); return 0; }
+    if (vide) presse(PRESSE_VIDE, 0, tamp, 0);
+    k = 0;
+    for (y = y1; y <= y2; y++) {
+        charge(y);
+        n = y == y2 ? x2 : lg[0];
+        for (i = y == y1 ? x1 : 0; i < n + (y < y2 || fin); i++) {
+            tp[k++] = i < n ? lg[i + 1] : 10;
+            if (k == 256) { presse(PRESSE_AJOUTE, 0, tp, k); k = 0; }
+        }
+    }
+    if (k) presse(PRESSE_AJOUTE, 0, tp, k);
     return 1;
+}
+
+void copier(void) {                /* Ctrl+C : la sélection, sinon la ligne du curseur avec sa fin */
+    if (bornes()) {
+        if (pp_ajoute(sy1, sx1, sy2, sx2, 0, 1)) { pp_note(0); msg("copi\xE9"); }
+    } else if (pp_ajoute(cy, 0, cy, longueur(cy), 1, 1)) { pp_note(1); msg("ligne copi\xE9e"); }
 }
 
 void enleve_ligne(void) {          /* la ligne du curseur, avec sa fin */
@@ -728,27 +763,34 @@ void enleve_ligne(void) {          /* la ligne du curseur, avec sa fin */
     cx = 0;
 }
 
-void coupe(int encore) {           /* Ctrl+K ; encore : la touche d'avant était Ctrl+K aussi */
-    if (!encore) presse(PRESSE_VIDE, 0, tp, 0);
-    if (ajoute_pp_ligne()) enleve_ligne();
+void coupe(int encore) {           /* Ctrl+K ; encore : la touche d'avant était Ctrl+K aussi, la ligne s'ajoute */
+    sel = 0;
+    if (encore && (!pp_ligne || pp_taille() != pp_n)) encore = 0;
+    if (pp_ajoute(cy, 0, cy, longueur(cy), 1, !encore)) { pp_note(1); enleve_ligne(); }
 }
 
-void copie_ligne(void) {           /* Ctrl+C */
-    charge(cy);
-    presse(PRESSE_VIDE, 0, tp, 0);
-    if (ajoute_pp_ligne()) msg("ligne copi\xE9e");
+void coupe_choix(void) {           /* Ctrl+X */
+    if (!bornes()) { coupe(0); return; }
+    if (pp_ajoute(sy1, sx1, sy2, sx2, 0, 1)) { pp_note(0); efface_choix(); }
 }
 
-void colle_pp(void) {              /* Ctrl+V : avant la ligne du curseur */
+/* Ctrl+V : au curseur, à la place de la sélection. Des lignes entières copiées ici sans sélection, et le presse-papiers inchangé
+   depuis : au-dessus de la ligne du curseur, qui descend avec lui. */
+void colle_pp(void) {
     int n, x, y, k;
-    n = presse(PRESSE_NB, 0, tp, 0);
+    n = pp_taille();
     if (!n) { msg("presse-papiers vide"); return; }
-    src_presse(n);
-    if (car_source(n - 1) != 10) { passage(cy, cx, cy, cx); modifie(G_AUTRE); return; }
+    if (bornes() || !pp_ligne || n != pp_n || pp_calcul() != pp_somme) {
+        passage_choisi();
+        src_presse(n);
+        modifie(G_AUTRE);
+        return;
+    }
     x = cx;
     y = cy;
     passage(y, 0, y, 0);
-    if (modifie(G_AUTRE)) {   /* le curseur reste sur sa ligne, descendue */
+    src_presse(n);
+    if (modifie(G_AUTRE)) {        /* le curseur reste sur sa ligne, descendue */
         k = longueur(cy);
         cx = x < k ? x : k;
     }
@@ -963,8 +1005,9 @@ void ctrl(int t, int encore, int maj) {   /* Ctrl + t */
     else if (t == 'f') ouvre_invite(M_CHERCHE);
     else if (t == 'g') ouvre_invite(M_LIGNE);
     else if (t == 'a') tout_choisir();
-    else if (t == 'k') { sel = 0; coupe(encore); suite = 1; }
-    else if (t == 'c') copie_ligne();
+    else if (t == 'k') { coupe(encore); suite = 1; }
+    else if (t == 'x') coupe_choix();
+    else if (t == 'c') copier();
     else if (t == 'v') colle_pp();
     else if (t == 'z') { if (maj) refait(); else annule(); }
     else if (t == 'y') refait();
