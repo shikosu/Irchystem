@@ -16,8 +16,9 @@
    « ajustée », le premier zoom plus grand, ou plus petit, que ce que l'on voit) ; ← → Page haut Page bas : l'image d'avant ou
    d'après, en boucle ; F : présentation (l'image suivante 5 s après la fin de chaque lecture, jusqu'à une touche ou un clic) ;
    Échap : arrête la lecture ou la présentation, sinon quitte.
-   Pendant une lecture : « NOM : 37 % » au milieu (blanc sur SOMBRE), une barre dessous ; le bureau reste vivant. Toute touche
-   l'arrête (« lecture arrêtée ») puis fait son effet (Échap : rien de plus).
+   Pendant une lecture : « NOM : 37 % » au milieu (blanc sur SOMBRE), une barre dessous ; le bureau reste vivant. Échap ou une
+   touche l'arrête (« lecture arrêtée ») puis fait son effet (Échap : rien de plus). Les touches d'affichage (0, à, 1, &, + = - ),
+   molette) et un étirement ne l'arrêtent pas : ils changent l'affichage à venir ; après un arrêt, ils relisent l'image.
    Messages, en blanc sur une bande SOMBRE de 20 px en bas : « NOM : fichier introuvable », « NOM : format non reconnu »,
    « NOM : fichier coupé ou faux », « NOM : image trop grande », « NOM : la carte ne se lit pas », « NOM : pas assez de mémoire »,
    « lecture arrêtée », « mémoire : image chargée en plus petit » ; au milieu sans image : « aucune image .BMP dans ce dossier ».
@@ -49,6 +50,7 @@ int red, gw, gh, gpas;             /* un pixel sur red ; la taille gardée ; sa 
 int zoom;                          /* 0 : ajustée ; sinon le double du facteur : 1, 2, 4, 8 */
 int dw, dh, ox, oy;                /* l'image à l'écran : taille, coin (négatif si elle dépasse) */
 int lecture;                       /* 1 : on lit */
+int arretee;                       /* 1 : la lecture a été arrêtée ; une touche d'affichage ou un étirement relit */
 int lues, pourcent;
 int niw, nih;                      /* la taille de celle qu'on lit */
 char msg[64];
@@ -60,6 +62,8 @@ int en_images;
 int peint;                         /* 1 : il reste des lignes */
 int a_refaire;                     /* on a glissé pendant ce temps : recommencer après */
 int px0, py, py1, pn, psy, perr, pq, pr, pdh, psx0, psx1, pdeja, pdirect;
+
+void charge(int i);
 
 char *cat(char *d, char *s) { while (*s) *d++ = *s++; *d = 0; return d; }
 
@@ -385,6 +389,7 @@ void message_nom(char *s) {
 /* ---- la lecture ---- */
 void arrete_lecture(void) {
     lecture = 0;
+    arretee = 1;
     iw = ih = 0;
     message("lecture arr\xEAt\xE9" "e");
     demande_images();
@@ -421,7 +426,7 @@ void charge(int i) {               /* l'image i de la liste ; -1 : celle qui s'a
     int e, r;
     if (i >= 0) { cur = i; nom_de(i, nom); }
     msg[0] = 0;
-    lecture = 0;
+    lecture = arretee = 0;
     peint = 0;                     /* bm_brut va servir à lire */
     e = bm_ouvre(nom);
     if (e) {
@@ -522,9 +527,8 @@ void met_zoom(int z, int x, int y) {
     dessine();
 }
 
-void cran(int d, int x, int y) {   /* d > 0 : plus grand */
+int zoom_voisin(int d) {           /* le zoom d'après (d > 0) ou d'avant celui qu'on voit, pour l'image iw x ih ; 0 : aucun */
     int z, w, h;
-    if (!iw || lecture) return;
     if (zoom) z = d > 0 ? zoom * 2 : zoom >> 1;
     else {
         place_image();
@@ -534,13 +538,44 @@ void cran(int d, int x, int y) {   /* d > 0 : plus grand */
             if (d > 0 ? w > dw || h > dh : w < dw && h < dh) break;
         }
     }
-    if (z < 1 || z > 8) return;
-    met_zoom(z, x, y);
+    return z < 1 || z > 8 ? 0 : z;
+}
+
+/* Sans image à l'écran (lecture en cours ou arrêtée) : on change seulement l'affichage à venir, et une lecture arrêtée repart.
+   z = -1 : le zoom d'après, -2 : celui d'avant. */
+void affichage_a_venir(int z) {
+    if (z < 0) {
+        iw = niw;
+        ih = nih;
+        z = zoom_voisin(z == -1 ? 1 : -1);
+        iw = ih = 0;
+        if (z) zoom = z;
+    } else zoom = z;
+    if (arretee) charge(-1);
+}
+
+void cran(int d, int x, int y) {   /* d > 0 : plus grand */
+    int z;
+    if (lecture || arretee) { affichage_a_venir(d > 0 ? -1 : -2); return; }
+    if (!iw) return;
+    z = zoom_voisin(d);
+    if (z) met_zoom(z, x, y);
 }
 
 int touche(int c) {                /* 0 : quitter */
-    int x, y;
+    int x, y, z;
     if (c >= 'A' && c <= 'Z') c += 32;
+    z = -3;                        /* l'affichage demandé, si c'est une touche d'affichage */
+    if (c == '1' || c == '&') z = 2;
+    else if (c == '0' || c == 0xE0) z = 0;
+    else if (c == '+' || c == '=') z = -1;
+    else if (c == '-' || c == ')') z = -2;
+    if (z != -3 && (lecture || arretee)) {     /* elle n'arrête pas la lecture : elle la relance avec ce nouvel affichage */
+        presentation = 0;
+        demande_images();
+        affichage_a_venir(z);
+        return 1;
+    }
     if (lecture) {
         arrete_lecture();
         if (c == T_ECHAP) { presentation = 0; demande_images(); return 1; }
@@ -648,7 +683,7 @@ int main(void) {
             larg = e.x;
             haut = e.y;
             pas = larg + 1 & -2;
-            if (iw || lecture) {       /* la mémoire cachée est rendue : on relit */
+            if (iw || lecture || arretee) {    /* la mémoire cachée est rendue : on relit */
                 iw = ih = 0;
                 charge(-1);
             } else dessine();

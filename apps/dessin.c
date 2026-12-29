@@ -53,6 +53,8 @@
    Ctrl+N nouveau (demande largeur et hauteur, 1 à 640 x 1 à 480), Ctrl+O ouvrir, Ctrl+S enregistrer (demande le nom s'il n'y en a
    pas ; Ctrl+Maj+S : sous un autre nom). « .BMP » est ajouté à un nom sans point. Dans un dialogue : Entrée valide, Échap abandonne,
    Tab change de champ ; boutons « OK » et « Annuler ».
+   « Fermer » ou « Éteindre » pendant ce temps est retenu : fait à la fin ; si l'enregistrement a raté ou a été arrêté (Échap), la
+   question « Enregistrer ? » est posée.
    Lire et enregistrer avancent par tranches de 40 ms, le bureau vivant : « Lecture... 37 % (Échap : annuler) », « Enregistrement...
    37 % (Échap : annuler) » ; pendant ce temps rien d'autre n'agit (« Fermer » attend la fin). L'écriture garde le flux du moniteur
    ouvert d'une image à l'autre, comme FICHIERS.IRX (rapport 34 §4) : les autres programmes ne peuvent alors pas écrire. Abandonnée,
@@ -590,9 +592,8 @@ void rate_enregistre(char *s) {    /* l'ancien fichier reste */
     pend = 0;
     images_oui();
     message_nom(s);
-    arret(ARRET_ANNULE);
+    if (!quitter_apres) arret(ARRET_ANNULE);     /* sinon la question vient, et l'arrêt attend la réponse */
     suite = S_RIEN;
-    quitter_apres = 0;
     tout();
 }
 
@@ -1192,6 +1193,11 @@ int main(void) {
     }
     tout();
     for (;;) {
+        if (quitter_apres && !pend) {       /* « Fermer » ou « Éteindre » reçu pendant une lecture ou un enregistrement */
+            quitter_apres = 0;
+            demande(S_QUITTER);
+            tout();
+        }
         evenement(f, &e);
         if (e.type == IMAGE) {
             if (pend == 1) enregistre_un_peu();
@@ -1235,6 +1241,5 @@ int main(void) {
             else defile(scx, scy - 32 * e.touche);
             retouche();
         }
-        if (quitter_apres && !pend) { quitter_apres = 0; demande(S_QUITTER); tout(); }
     }
 }
