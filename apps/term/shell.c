@@ -181,6 +181,7 @@ int lance_prog(void) {
             *s++ = '"';
             s = cat(s, mot[i]);
             *s++ = '"';
+            *s = 0;                           /* le guillemet a pris la place du 0 */
         }
     }
     if (s - tmp > NARGS) { faute_txt(mot[0], "arguments trop longs (63 au plus)"); return 2; }

@@ -170,7 +170,8 @@ int verif(char *s, int p, int lig) {
                 etat[d - 1] = E_CORPS;
                 vide = 1;
             } else {
-                if (vide || besoin || etat[d - 1] == E_COND || etat[d - 1] == E_DO) return pas_la(m);
+                /* un corps vide est permis (rapport 31 §9) ; une condition vide ne l'est pas */
+                if (besoin || etat[d - 1] == E_COND || etat[d - 1] == E_DO) return pas_la(m);
                 if (k == K_DONE) {
                     if (typ[d - 1] == B_SI) return pas_la(m);
                     d--;
@@ -272,6 +273,16 @@ void passe_then(char *s, int cx) {
         avance(cx);
     }
     if (t_a != t_b && ((k = mot_cle(s)) == K_THEN || k == K_DO)) x_pos[cx] = t_a + t_n;
+}
+
+/* N'y a-t-il rien entre s + p et le mot k (« fi » ou « done ») ? Le corps est alors vide, et son code est 0. */
+int corps_vide(char *s, int p, int k) {
+    for (;;) {
+        lit_tok(s, p);
+        if (t_a != t_b) return mot_cle(s) == k;
+        if (t_op != O_NL) return 0;
+        p = t_suite;
+    }
 }
 
 /* La condition est-elle finie après l'opérateur op ? (à la fin de la ligne, ou devant « then » ou « do ») */
@@ -483,7 +494,10 @@ void apres(int c, int compte) {
                     if (!c) return;
                     if (bl_type[b] == B_SI) {
                         if ((k = saute_bloc(s, cx)) == K_ELIF) { bl_cond[b] = 1; return; }
-                        if (k == K_ELSE) return;
+                        if (k == K_ELSE) {
+                            if (corps_vide(s, x_pos[cx], K_FI)) code_ret = 0;
+                            return;
+                        }
                         code_ret = 0;
                     } else {
                         saute_bloc(s, cx);
@@ -615,12 +629,15 @@ void pas(void) {
             fin_bloc(cx, code_ret, 0);
             return;
         } else if (k == K_DONE) {
+            r = corps_vide(s, bl_deb[nbl - 1], K_DONE);
+            if (r) code_ret = 0;
             bl_code[nbl - 1] = code_ret;
             if (!tour_suivant(cx)) {
                 apres_bloc(s, cx);
                 apres(code_ret, 0);
                 return;
             }
+            if (r) return;                             /* aucune commande à faire : la main au bureau à chaque tour */
         }
     }
     nligne = x_lig[cx];
