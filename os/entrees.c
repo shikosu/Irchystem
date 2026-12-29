@@ -360,9 +360,12 @@ void molette(int n, int b) {
 unsigned TAB_N[51], TAB_S[51];     /* sur le Mac : remplies par l'essai s'il en a besoin */
 #endif
 /* Le caractère de la touche c (code HID) avec les modificateurs m : la table du moniteur, Maj (bits 1 et 5) pour
-   la seconde ; AltGr, Ctrl, Alt ne changent rien (§8). Touches spéciales : 0x100 + code HID. */
+   la seconde ; Ctrl, Alt ne changent rien (§8). AltGr (bit 6) : la rangée des chiffres d'un clavier AZERTY de PC, de « 2 » à « = »
+   (codes 0x1F à 0x2E ; le moniteur n'a pas cette colonne) ; ailleurs, il ne change rien. Touches spéciales : 0x100 + code HID. */
+char *altgr = "~#{[|`\\^@\0\0\0\0\0]}";
 int car(int c, int m) {
     unsigned v;
+    if (m & 0x40 && c >= 0x1F && c <= 0x2E && altgr[c - 0x1F]) return altgr[c - 0x1F];
     if (c >= 0x66 || (c >= 0x39 && c <= 0x53)) return 0x100 + c;   /* F1-F12, flèches, Inser, Suppr... */
     v = (m & 0x22 ? TAB_S : TAB_N)[c >> 1];
     v = c & 1 ? v & 255 : v >> 8;
@@ -391,9 +394,9 @@ void entrees_debut(void) {
 
 void lire_entrees(void) {
     int e, x, y, z;
-    e = SOU_ETAT;
+    x = SOU_X; y = SOU_Y; z = SOU_Z;   /* la place AVANT les boutons : un rapport qui arrive entre les lectures donne alors l'appui, puis */
+    e = SOU_ETAT;                  /* le déplacement au relevé suivant. Dans l'autre sens, le pointeur partait avant son appui (§8) */
     if (e & SOU_PRETE) {
-        x = SOU_X; y = SOU_Y; z = SOU_Z;
         souris_releve(x - sx, y - sy, e & 7, e >> 4 & 7);
         molette(z - sz, e & 7);
         sx = x; sy = y; sz = z;
