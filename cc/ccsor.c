@@ -93,6 +93,9 @@ int motsfn(void) {
     n = 30;
     for (i = tete->n; i != tete; i = i->n) {
         o = i->op;
+#ifdef DEBOG
+        if (o == ASM && i->s) continue;
+#endif
         if (o == LAB || o == LBEG || o == LEND) continue;
         n++;
         if (o == LI || o >= BR && o < SET) n += 1 + (i->s > 0);
@@ -210,6 +213,34 @@ void loinsw(int r, int v) {
     emem("LW", x, -1, 6);
 }
 
+#ifdef DEBOG
+/* ---- marques pour le débogueur (ccdecl.c) : des commentaires « ;! », que seul ASG.IMX lit ----
+   Un type : i int, u unsigned, c char, v void, f fonction, s<n> struct n° n, *T pointeur vers T, [n]T tableau de n cases T. */
+void stype(struct type *t) {
+    while (t->k == T_PTR || t->k == T_ARR) {
+        if (t->k == T_PTR) ecrire('*');
+        else { ecrire('['); sorn(t->b->n ? t->n / t->b->n : 0); ecrire(']'); }
+        t = t->b;
+    }
+    if (t->k == T_STR) { ecrire('s'); sorn(t - types); }
+    else ecrire(t->k == T_INT ? 'i' : t->k == T_UNS ? 'u' : t->k == T_CHR ? 'c' : t->k == T_FUN ? 'f' : 'v');
+}
+void emarque(struct ins *i) {
+    int k;
+    k = i->s;
+    sors(";!");
+    ecrire(":@}&"[k - 1]);
+    if (k & 1) sorn(i->v);
+    else {
+        sornom(noms + i->a);
+        sors(k == 2 ? " " : " %L");
+        sorn(k == 2 ? zn[i->d] + i->v : i->v);
+        ecrire(' '); stype(types + i->b);
+    }
+    nl();
+}
+#endif
+
 void einstr(struct ins *i) {
     int o, d, a, v, s, *p;
     o = i->op; d = i->d; a = i->a; v = i->v; s = i->s;
@@ -262,6 +293,9 @@ void einstr(struct ins *i) {
         else { sors("CALL "); sorsym(s, v = 0); nl(); }
         break;
     case ASM:
+#ifdef DEBOG
+        if (s) { emarque(i); break; }
+#endif
         b0(B_NOM);
         for (p = txt + v; *p; p++) ecrire(*p);
         b0(B_SYM);
@@ -434,6 +468,9 @@ void emission(void) {
     for (i = tete->n; i != tete; i = i->n) {
         if (pr[i->op] & 1) m |= 1 << i->d;
         if (i->op == CALL) m |= i->b;
+#ifdef DEBOG
+        else if (i->op == ASM && i->s) ;
+#endif
         else if (i->op == ASM) m |= 0x8E;
         else if (i->op == TAIL) m |= i->b & 14 | 8;
         else if (i->op == RET && !i->s) { nret++; j = i; }

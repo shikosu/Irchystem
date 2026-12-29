@@ -309,10 +309,47 @@ void defid(int v) {                /* donne la valeur v à l'étiquette qui est 
     } else defnom(cherche(), v);
 }
 
+#ifdef DEBOG
+/* ---- NOM.SYM, pour le débogueur (asg.c, rapport 38 §2) ----
+   Écrit pendant une dernière lecture du texte (sy = 1). Une ligne par renseignement : quatre chiffres hexa (l'adresse atteinte dans
+   le code), un signe, la suite. « HHHH _nom » : une étiquette du code ; les autres signes viennent des marques « ;! » de cc
+   (ccsor.c), recopiées telles quelles, où %nom devient la valeur de nom (FFFF : une variable que personne ne cite). */
+int sy;
+void ecrhex(int v) {
+    int i;
+    for (i = 12; i >= 0; i -= 4) ecrire("0123456789ABCDEF"[v >> i & 15]);
+}
+void marque(int *q) {
+    int v;
+    struct nom *n;
+    ecrhex(loc[0] + base[0]);
+    while (*q) {
+        if (*q != '%') { ecrire(*q++); continue; }
+        q = lirenom(q + 1);
+        if ((v = numlab())) v = lab[v] - 1;
+        else {
+            n = cherche();
+            v = n->def && viv[n->ck] ? n->val : 0xFFFF;
+        }
+        ecrhex(v);
+    }
+    ecrire('\n');
+}
+#endif
+
 void etiq(void) {                 /* étiquette du code : elle dit aussi de combien le code a glissé */
     int v;
     struct nom *n;
     v = (loc[sec] + base[sec]) & 0xFFFF;
+#ifdef DEBOG
+    int i;
+    if (sy && !sec && id[0] == '_') {
+        ecrhex(v);
+        ecrire(' ');
+        for (i = 0; i < idl; i++) ecrire(id[i]);
+        ecrire('\n');
+    }
+#endif
     if (!idl || numlab()) defid(v);
     else {
         n = cherche();             /* cherche() tasse id[] : une seule fois */
@@ -446,6 +483,9 @@ void instr(int k) {
 void uneligne(void) {
     int k, *q;
     p = ln;
+#ifdef DEBOG
+    if (sy && !saute && *p == ';' && p[1] == '!') marque(p + 2);
+#endif
     while (1) {
         esp();
         if (!*p || *p == ';') return;
@@ -596,6 +636,16 @@ int main(int argc, char **argv) {
     ecrimot(org);
     for (i = 0; i < n; i++) ecrimot(lisimg(i));
     if (!fermer()) erreur("ecriture impossible");
+#ifdef DEBOG
+    copnom(fsor, fsor, ".SYM");
+    if (!creer(fsor)) erreur("ecriture impossible");
+    ecrhex(base[1]);
+    ecrire('!');
+    ecrire('\n');
+    sy = 1;
+    lecture();
+    if (!fermer()) erreur("ecriture impossible");
+#endif
     affn(n); aff(" mots, "); affn(tai[3]); aff(" de variables\n");
 #ifndef IM1
     if (os) symboles();

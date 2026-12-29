@@ -320,7 +320,11 @@ struct node *nommee(struct sym *s) {               /* valeur d'un nom */
     switch (s->k) {
     case S_CST: return con(s->v, s->t);
     case S_LOC: return varloc(s->v, s->t);
+#ifdef DEBOG
+    case S_TAB: return mem(adrs(s->a ? s->a : Z_TAB, s->v, tuns), s->t);
+#else
     case S_TAB: return mem(adrs(Z_TAB, s->v, tuns), s->t);
+#endif
     case S_VAR:
         if (!s->a) placevar(s);
         return mem(adrs(s->a, s->v, tuns), s->t);

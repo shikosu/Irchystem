@@ -21,6 +21,41 @@ Un appel au noyau (table `0x1040`) ou au moniteur est **vraiment fait**, avec la
 - Variables locales : si `cc` peut dire où elles sont sans dépasser sa place ; sinon, les registres et la pile.
 - Commande `ccd NOM.C`, un script ou un programme de `/BIN` : compile avec ce qu'il faut (`NOM.IRX`, `NOM.SYM`...).
 
+### 2.1. Étude et choix (29/12/2026)
+
+`CC.IMX` : 21 356 mots de code, 5 686 de variables ; il reste 606 mots, dont 277 pour sa pile (mesurés quand il compile `cc.c`), donc **329 vraiment libres**.
+
+| Piste | Mesure | Verdict |
+|---|---|---|
+| `cc -c` (chaque ligne de C en commentaire) | aucun mot de plus, mais une fonction n'est écrite qu'à sa fin : les commentaires viennent tous avant son code | ne dit pas quelle instruction vient de quelle ligne |
+| Une option de `cc`, avec lignes et variables locales | **+ 701 mots**, sans les tests de l'option | ne tient pas |
+| Les lignes seules | tiendrait peut-être, mais les optimisations mélangent les lignes (calculs sortis des boucles, variables sans place fixe) | un pas à pas qui saute d'une ligne à l'autre, des variables fausses |
+| **Un deuxième compilateur fait du même source** : `cc/ccg.c` = `#define DEBOG 1` + `#include "cc.c"` | `CCG.IMX` 20 097 mots et 7 064 de variables, pile 203 ; `ASG.IMX` 4 856 mots | **choisi** |
+
+- `CC.IMX` et `AS.IMX` n'en portent **pas un mot** : ils sont identiques, octet pour octet, à ceux d'avant, comme tous les programmes du dépôt. Les morceaux propres au débogueur sont entre `#ifdef DEBOG`.
+- `CCG.IMX` tient parce qu'il **ne fait pas** les passes que le débogueur ne veut pas (calculs partagés, sortis des boucles, compteurs suivis).
+- Dans une fonction écrite par l'utilisateur, **chaque variable locale est en mémoire, à la même place de la pile pendant toute la fonction** : on peut la lire et l'écrire à tout moment, et rien ne passe d'une ligne à l'autre dans un registre. Une fonction de bibliothèque est compilée comme d'habitude, sans marques : on l'exécute, on n'y entre pas. « De l'utilisateur » : le `.c` donné à `ccd`, et les `.c` qu'il inclut lui-même par des `.c`.
+- Le code est plus long de 3 à 27 % (Calculatrice 2 245 → 2 613 mots, Démineur 1 871 → 2 274, Musique 6 351 → 7 821).
+- `ccg` met dans le `.S` des marques `;!`, qui sont des commentaires pour `as` ; `asg` les recopie dans `NOM.SYM`, à côté de `NOM.IRX`.
+
+**`NOM.SYM`** : du texte, une ligne par renseignement : une adresse sur quatre chiffres hexadécimaux, un signe, la suite. Dans une fonction, les lignes sont dans l'ordre des adresses.
+
+| Ligne | Sens |
+|---|---|
+| `C86C!` | fin du code, début des constantes (première ligne du fichier) |
+| `C0EE _somme` | étiquette du code (une fonction), comme `as -s` |
+| `C0EE"CALC.C` | cette fonction vient de ce fichier |
+| `C0F7:14` | la ligne 14 du source commence là |
+| `C0F7@_i 4 i` | variable locale ou paramètre `i`, au mot 4 depuis R6, du type `i` |
+| `C0EE&_n A00A i` | variable `static` d'une fonction, à l'adresse `A00A` |
+| `C109}1` | fin d'un bloc : une variable de moins |
+| `C109#_tab A004 [10]i` | variable globale (`FFFF` : personne ne s'en sert, elle n'est pas dans le programme) |
+| `C109._x 9 0 i` | la struct n° 9 a un champ `x`, au mot 0 |
+
+Types : `i` int, `u` unsigned, `c` char, `v` void, `f` fonction, `s9` struct n° 9, `*T` pointeur vers T, `[10]T` tableau.
+
+Essais : `outils/test_ccg.py` (les 43 programmes de `tests/c` et 300 au hasard donnent la même sortie avec `ccg` ; `CCG.IMX` et `ASG.IMX` dans l'émulateur écrivent les mêmes fichiers que sur le Mac ; forme du `.SYM`).
+
 ## 3. La fenêtre
 
 - `debug NOM [arguments]`. Étirable. Le source avec la ligne en cours, les points d'arrêt en marge (clic) ; à côté, les registres et les variables choisies ; dessous, la pile des appels et les messages.

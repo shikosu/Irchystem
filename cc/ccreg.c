@@ -225,6 +225,9 @@ int remonte(int graphe) {
             }
             meurt(d);
         }
+#ifdef DEBOG
+        if (o == ASM && i->s) continue;            /* une marque ne détruit rien */
+#endif
         if (f & 32) {
             appelle = 1;
             for (k = 1; k < 8; k++) if (i->b >> k & 1 || o == ASM && 0x8E >> k & 1) {
