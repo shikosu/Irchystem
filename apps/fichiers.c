@@ -20,7 +20,7 @@
                  choix ; Copier, Couper, Suppr. : au moins un ; Coller : quelque chose de retenu).
      y 354-379   l'état, fond GRIS, trait NOIR en y = 354, texte en (6, 359). À gauche : « 12 éléments » (« 1 élément »,
                  « dossier vide ») ou « 3 choisis, 4 132 octets » (« 1 choisi, 1 204 octets » ; les dossiers comptent 0). À
-                 droite : « 12 Mo libres » (sous 10 Mo : « 9216 Ko libres » avec l'espace des milliers), « place : calcul... »,
+                 droite : « 12 Mo libres » (sous 10 Mo : « 9 216 Ko libres »), « place : calcul... »,
                  « place : ? ». Un message prend toute la ligne jusqu'au geste suivant (appui ou touche).
    Icônes : dossier (jaune 0xFE60), programme .IRX .IMX (petite fenêtre à barre BLEU), texte .TXT .C .H .S .SH .ASM (page à
    lignes), image et vidéo .IMA .IMV (ciel bleu clair, montagne verte), objet 3D .OBJ .V3D (cube en traits rouges), autre (page
