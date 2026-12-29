@@ -36,7 +36,7 @@ Un lot est fini quand ses bancs et la régression sont à 0 échec sur v2lv, ave
 
 | Lot | Contenu | Dépend de | Difficulté |
 |---|---|---|---|
-| **S0** (fait, sauf essai sur v2lv) | Files d'événements en SDRAM (banques 46 et suivantes) : environ 5 000 mots rendus au noyau, moins le code d'accès | émulateur | à surveiller : temps par événement, `BANK1` remise avant de rendre la main |
+| **S0** (fait, sauf essai sur les vraies cartes) | Files d'événements en SDRAM (banques 46 et suivantes) : environ 5 000 mots rendus au noyau, moins le code d'accès | émulateur | à surveiller : temps par événement, `BANK1` remise avant de rendre la main |
 | **S1** (fait, sauf essai sur les vraies cartes) | Terminal en deux banques (rapport 16) | — | sans changement visible |
 | **S2** | Shell : `;`, `&&`, `\|\|`, `if`/`else`/`fi`, `while`, `for`, `test`, script au départ du Terminal | S1 | un script d'aujourd'hui doit donner le même résultat |
 | **S3** | Tubes `a \| b`, par un fichier de passage | S2 | pas de flux simultanés : `a` finit avant que `b` commence |
@@ -78,6 +78,21 @@ Un lot est fini quand ses bancs et la régression sont à 0 échec sur v2lv, ave
 - **Celui qui écrit un banc ne lit pas le code testé**, seulement le contrat.
 - **Un seul agent à la fois dans `os/`.** Deux applications peuvent avancer ensemble, chacune dans son dossier.
 - Les bancs partagent des dossiers `gen/` : chaque agent travaille dans sa propre copie du dépôt.
+
+## 4 bis. Où en est chaque lot (29/12/2026)
+
+Tout est vérifié dans l'émulateur (v2lv) ; **rien encore sur les vraies cartes** : [fiche_essai_os_complet.md](fiche_essai_os_complet.md).
+
+| Lot | État | Rapport |
+|---|---|---|
+| S0 à S7 (noyau, shell, menus) | faits | 29 à 31, 33 |
+| A1 à A4 (Fichiers, Réglages, Système, Calculatrice, Dessin, Images) | faits | 32, 34, 36 |
+| P1, P2 (éditeur) | faits | 35 |
+| P3 (débogueur) | fait ; bancs indépendants en cours | 38 |
+| P4 (`cc`) | rien à faire : `CC.IMX` n'a pas la place ; `CCG.IMX` sert au débogueur | 38 §2 |
+| J1, J2 (musique, jeux) | faits | 32, 37 |
+| J3 (`IMV3`) | en cours | 39 |
+| J4 (grand modeleur) | découpé en trois ; le premier en cours | 40 |
 
 ## 5. La référence, avant toute modification (28/12)
 
