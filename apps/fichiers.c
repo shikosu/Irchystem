@@ -23,7 +23,7 @@
                  droite : « 12 Mo libres » (sous 10 Mo : « 9 216 Ko libres »), « place : calcul... »,
                  « place : ? ». Un message prend toute la ligne jusqu'au geste suivant (appui ou touche).
    Icônes : dossier (jaune 0xFE60), programme .IRX .IMX (petite fenêtre à barre BLEU), texte .TXT .C .H .S .SH .ASM (page à
-   lignes), image et vidéo .IMA .IMV (ciel bleu clair, montagne verte), objet 3D .OBJ .V3D (cube en traits rouges), autre (page
+   lignes), image, vidéo et son .IMA .IMV .WAV (ciel bleu clair, montagne verte), objet 3D .OBJ .V3D (cube en traits rouges), autre (page
    cornée).
 
    ---- Gestes ----
@@ -244,7 +244,7 @@ int genre_de(char *n, int attr) {
     if (attr & 0x10) return G_DOSSIER;
     if (egal_ext(n, "IRX") || egal_ext(n, "IMX")) return G_PROG;
     if (egal_ext(n, "TXT") || egal_ext(n, "C") || egal_ext(n, "H") || egal_ext(n, "S") || egal_ext(n, "SH") || egal_ext(n, "ASM")) return G_TEXTE;
-    if (egal_ext(n, "IMA") || egal_ext(n, "IMV")) return G_IMAGE;
+    if (egal_ext(n, "IMA") || egal_ext(n, "IMV") || egal_ext(n, "WAV")) return G_IMAGE;
     if (egal_ext(n, "OBJ") || egal_ext(n, "V3D")) return G_OBJET;
     return G_AUTRE;
 }
@@ -985,7 +985,7 @@ void ouvre(int i) {
         else if (strlen(p) > COURT) message("chemin trop long");
         else lance(p, "");
     } else if (g == G_TEXTE) lance("/EDIT.IRX", nom);
-    else if (g == G_IMAGE) lance("/MEDIAS.IRX", nom);
+    else if (g == G_IMAGE) lance(egal_ext(nom, "WAV") ? "/MUSIQUE.IRX" : "/MEDIAS.IRX", nom);
     else if (g == G_OBJET) lance(egal_ext(nom, "OBJ") && op(4, "/VOIR.IRX", t) ? "/MODELE.IRX" : "/VOIR.IRX", nom);
     else message3("pas de programme pour ", nom);
 }
