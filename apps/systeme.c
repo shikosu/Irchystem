@@ -1,4 +1,4 @@
-/* systeme.c : SYSTEME.IRX, le moniteur du système (rapport 36 §5). Il faut version() >= 0x0F01 (sinon un message, et la fenêtre se
+/* systeme.c : SYSTEME.IRX, le moniteur du système (rapport 36 §5). Il faut version() >= 0x0F02 (sinon un message, et la fenêtre se
    ferme à la première touche ou au premier clic).
 
    ---- La fenêtre : « Système », zone utile 560 x 440, fond BLANC, police 8 x 16, pas étirable ----
@@ -22,22 +22,17 @@
    Messages : « FERMER envoyé à NOM. », « NOM arrêté. », « NOM n'est plus là. ».
 
    ---- La mesure du processeur ----
-   info_place() ne donne que des secondes entières : trop gros pour la dernière seconde. Le noyau tient aussi les millisecondes de
-   chaque place (cpum[], juste après les secondes cpus[] : os/lancer.c). Au départ, ce programme les trouve dans la mémoire du noyau,
-   en LECTURE seule : il occupe le processeur pendant des durées connues (7 à 19 ms) et cherche le seul mot qui avance d'autant, en
-   vérifiant que les 16 mots d'avant sont bien les secondes d'info_place(). Rien n'est écrit dans le noyau, et cela ne dépend pas de la
-   façon dont il a été fabriqué. Trouvé : pourcentages sur la dernière seconde (« Processeur »). Pas trouvé : ils se font sur les
-   secondes d'info_place des 20 dernières secondes, et l'en-tête dit « Processeur (20 s) ».
-   Coût : une IMAGE par image pour compter le temps, un dessin par seconde. */
+   temps_place() (fonction 66, noyau 0x0F02) donne les millisecondes de processeur de chaque place depuis son lancement. Le
+   pourcentage est leur avance depuis la mesure d'avant, rapportée au temps écoulé (ms()), environ une seconde. Rien n'est lu dans
+   la mémoire du noyau. Coût : une IMAGE par image pour compter le temps, un dessin par seconde. */
 #include "irx.h"
 #include "im1.h"
 #include "plus.h"
-#include "banques.h"
 
-enum { L = 560, H = 440, NP = 16, DEBUT = 0x1000, FIN = 0x7C00, MORCEAU = 256, NCAND = 48, NH = 21 };
+enum { L = 560, H = 440, NP = 16 };
 
 int f, moi;
-int pris[NP], fen[NP], code[NP], sec[NP], pct[NP];
+int pris[NP], fen[NP], code[NP], pct[NP];
 char noms[NP][13];
 int ligne_place[NP + 1], nlignes;
 int choisi = -1;                   /* la place choisie */
@@ -45,19 +40,8 @@ char choisi_nom[13];
 int question;                      /* la place qu'on demande d'arrêter, ou -1 (voir main) */
 char mes[48];
 unsigned t_mesure;
-/* la mesure */
-unsigned *cpum;                    /* cpum[NP] du noyau, ou 0 */
-int bk[4];
-int etape;                         /* 0 : prendre la photo ; 1 à 4 : trier ; 5 : fini */
-int duree;                         /* ce qu'a duré le tour d'avant */
-int ncand;
-unsigned *cand[NCAND];
-int avant[NCAND];
-int tampon[MORCEAU];
-unsigned ms_avant[NP];             /* le temps de chaque place à la mesure d'avant, en ms (modulo 65 536) */
+unsigned ms_avant[NP];             /* le temps de chaque place à la mesure d'avant : le mot faible suffit, il avance de 1 000 au plus */
 int connu[NP];                     /* ms_avant[p] est bon */
-int histo[NH][NP], ih, nh;         /* sans cpum : les secondes des 20 dernières mesures */
-unsigned h_ms[NH];
 
 char *cat(char *d, char *s) { while (*s) *d++ = *s++; *d = 0; return d; }
 
@@ -79,81 +63,11 @@ void cadre(int x, int y, int l, int h, int c, int bord) {
     rect(f, x + 1, y + 1, l - 2, h - 2, c);
 }
 
-/* ---- trouver les millisecondes du noyau ---- */
-int bon(unsigned *p) {             /* p serait &cpum[moi] : les 16 mots d'avant cpum sont les secondes, ceux de cpum sous 1 000 */
-    unsigned *base;
-    char n[13];
-    int i, t[5];
-    base = p - moi;
-    for (i = 0; i < NP; i++) {
-        if (info_place(i, n, t) == 1 && base[i - NP] != t[1]) return 0;
-        if (pris[i] && base[i] >= 1000) return 0;
-    }
-    return 1;
-}
-
-int colle(int v, int vieux) {      /* le mot a avancé de ce que mon tour a duré (modulo 1 000) */
-    int d;
-    if ((unsigned)v >= 1000 || (unsigned)vieux >= 1000) return 0;
-    d = v - vieux;
-    if (d < 0) d += 1000;
-    return d >= duree - 1 && d <= duree + 3;
-}
-
-void trier(void) {                 /* un pas de la recherche ; le tour dure ensuite au moins un temps connu */
-    unsigned a, t0;
-    unsigned *p;
-    int i, k, n, v;
-    t0 = ms();
-    if (etape == 0) {
-        k = 0;
-        for (a = DEBUT; a != FIN; a += MORCEAU) {
-            ecrire_banque(bk[k >> 13], k & 8191, (int *)a, MORCEAU);
-            k += MORCEAU;
-        }
-    } else if (etape == 1) {
-        k = 0;
-        ncand = 0;
-        for (a = DEBUT; a != FIN; a += MORCEAU) {
-            lire_banque(bk[k >> 13], k & 8191, tampon, MORCEAU);
-            k += MORCEAU;
-            p = (unsigned *)a;
-            for (i = 0; i < MORCEAU; i++) {
-                v = p[i];
-                if (v != tampon[i] && colle(v, tampon[i]) && ncand < NCAND) {
-                    cand[ncand] = p + i;
-                    avant[ncand] = v;
-                    ncand++;
-                }
-            }
-        }
-    } else {
-        n = 0;
-        for (i = 0; i < ncand; i++) {
-            v = *cand[i];
-            if (!colle(v, avant[i])) continue;
-            cand[n] = cand[i];
-            avant[n] = v;
-            n++;
-        }
-        ncand = n;
-    }
-    if (++etape == 5) {
-        for (i = 0; i < ncand; i++)
-            if (bon(cand[i])) { cpum = cand[i] - moi; break; }
-        for (i = 0; i < NP; i++) connu[i] = 0;
-        return;
-    }
-    v = 7 + 4 * etape;             /* 11, 15, 19, 23 ms : des durées différentes */
-    while (ms() - t0 < (unsigned)v) ;
-    duree = ms() - t0;
-}
-
 /* ---- les mesures ---- */
 void releve(void) {                /* les places : ce que dit le noyau, et le pourcentage depuis la mesure d'avant */
     char n[13];
-    int p, i, t[5], v, ancien;
-    unsigned maintenant, dt, total, d;
+    int p, t[5], v, ancien;
+    unsigned maintenant, dt, d, tp[2];
     maintenant = ms();
     dt = maintenant - t_mesure;
     t_mesure = maintenant;
@@ -161,36 +75,22 @@ void releve(void) {                /* les places : ce que dit le noyau, et le po
         ancien = pris[p];
         pris[p] = info_place(p, n, t) == 1;
         pct[p] = 0;
-        if (!pris[p]) { connu[p] = 0; for (i = 0; i < NH; i++) histo[i][p] = 0; continue; }
-        if (!ancien || strcmp(n, noms[p])) { connu[p] = 0; for (i = 0; i < NH; i++) histo[i][p] = t[1]; }
+        if (!pris[p]) { connu[p] = 0; continue; }
+        if (!ancien || strcmp(n, noms[p])) connu[p] = 0;
         strcpy(noms[p], n);
         fen[p] = t[0];
-        sec[p] = t[1];
         code[p] = t[2];
-        if (cpum) {
-            total = (unsigned)t[1] * 1000 + cpum[p];
-            if (connu[p] && dt) {
-                d = total - ms_avant[p];
-                if (d > dt) d = dt;
-                v = dt / 100;      /* dt est d'environ 1 000 */
-                if (v) pct[p] = (d + (v >> 1)) / v;
-            }
-            ms_avant[p] = total;
-            connu[p] = 1;
+        temps_place(p, tp);
+        if (connu[p] && dt) {
+            d = tp[1] - ms_avant[p];
+            if (d > dt) d = dt;    /* un autre programme de même nom a pris la place entre deux mesures */
+            v = dt / 100;
+            if (v) pct[p] = (d + (v >> 1)) / v;
         }
+        ms_avant[p] = tp[1];
+        connu[p] = 1;
+        if (pct[p] > 100) pct[p] = 100;
     }
-    if (!cpum) {
-        ih = (ih + 1) % NH;
-        h_ms[ih] = maintenant;
-        if (nh < NH) nh++;
-        i = (ih + NH - (nh - 1)) % NH;
-        dt = (unsigned)(maintenant - h_ms[i]) / 100;
-        for (p = 0; p < NP; p++) {
-            histo[ih][p] = sec[p];
-            if (pris[p] && dt && nh > 1) pct[p] = (unsigned)(sec[p] - histo[i][p]) * 1000 / dt;
-        }
-    }
-    for (p = 0; p < NP; p++) if (pct[p] > 100) pct[p] = 100;
     if (choisi >= 0 && (!pris[choisi] || strcmp(noms[choisi], choisi_nom))) choisi = -1;
     if (question >= 0 && choisi != question) question = -1;
 }
@@ -283,7 +183,7 @@ void entete(void) {
     rect(f, 0, 334, L, 1, SOMBRE);
     texte(f, 8, 2, "N", NOIR, TRANSPARENT);
     texte(f, 40, 2, "Programme", NOIR, TRANSPARENT);
-    texte(f, 148, 2, cpum || etape < 5 ? "Processeur" : "Processeur (20 s)", NOIR, TRANSPARENT);
+    texte(f, 148, 2, "Processeur", NOIR, TRANSPARENT);
     texte(f, 420, 2, "Fen.", NOIR, TRANSPARENT);
     texte(f, 508, 2, "Code", NOIR, TRANSPARENT);
 }
@@ -370,7 +270,7 @@ int trop_vieux(void) {
     f = fenetre("Syst\xE8me", 360, 48);
     if (f < 0) return 1;
     effacer(f, GRIS);
-    texte(f, 8, 8, "Il faut un noyau 0x0F01 ou plus r\xE9" "cent.", NOIR, TRANSPARENT);
+    texte(f, 8, 8, "Il faut un noyau 0x0F02 ou plus r\xE9" "cent.", NOIR, TRANSPARENT);
     montrer(f);
     for (;;) {
         evenement(f, &e);
@@ -380,14 +280,11 @@ int trop_vieux(void) {
 
 int main(void) {
     struct evt e;
-    int i;
-    if (version() < 0x0F01) return trop_vieux();
+    if (version() < 0x0F02) return trop_vieux();
     f = fenetre("Syst\xE8me", L, H);
     if (f < 0) return 1;
     moi = ma_place();
     question = -1;
-    for (i = 0; i < 4; i++) bk[i] = banque(i);
-    if (bk[3] < 0) etape = 5;
     effacer(f, BLANC);
     t_mesure = ms();
     releve();
@@ -398,11 +295,6 @@ int main(void) {
         evenement(f, &e);
         if (e.type == FERMER) break;
         if (e.type == IMAGE) {
-            if (etape < 5) {
-                trier();
-                if (etape == 5) { releve(); entete(); tout(); }
-                continue;
-            }
             if (ms() - t_mesure < 1000) continue;
             releve();
             tout();

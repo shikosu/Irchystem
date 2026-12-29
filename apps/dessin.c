@@ -6,19 +6,19 @@
    feuille, annuler) et DESSIN.BK2 (dessin/banque2.c : outils, palette, état, dialogues, barres, les .BMP) ; fabriqués par
    dessin/faire.sh. Sans la seconde : « DESSIN.BK2 introuvable. » (ou « DESSIN.BK2 ne va pas : copier les deux. »).
 
-   ---- La fenêtre : « Dessin - NOM * », zone utile 576 x 420, pas étirable ----
-   Outils, fond GRIS, x 0-67, y 0-365 : cases de 32 x 32 à 2 colonnes (x = 2 et 34), rangées y = 2 + 32 r ; la case choisie est BLEUE.
+   ---- La fenêtre : « Dessin - NOM * », zone utile 592 x 450, pas étirable ----
+   Outils, fond GRIS, x 0-67, y 0-395 : cases de 32 x 32 à 2 colonnes (x = 2 et 34), rangées y = 2 + 32 r ; la case choisie est BLEUE.
      r = 0 : crayon, gomme ; 1 : ligne, remplir ; 2 : rectangle vide, plein ; 3 : ellipse vide, pleine ; 4 : pipette, texte ;
      5 : choisir ; 6 : annuler, refaire.
      Traits : 4 cases 32 x 32, (2, 226) 1 px, (34, 226) 2, (2, 258) 4, (34, 258) 8 ; la choisie est BLEUE.
      Boutons « Nouveau » (2, 292), « Ouvrir » (2, 314), « Sauver » (2, 336), 64 x 21.
-   La feuille : la vue est x 68-563, y 0-353 (496 x 354), la feuille en haut à gauche, gris SOMBRE autour. Barres de défilement x 564-575
-     et y 354-365 (piste GRIS, curseur SOMBRE, absent si tout tient) ; molette : 32 px par cran (Maj : de côté) ; flèches : 32 px.
-   Palette, y 366-401, fond GRIS : 16 couleurs en une rangée, la k-ième en (68 + 24 k, 372), 22 x 24 ; « + » (couleur au choix) en
-     (456, 372), 24 x 24. À gauche, la première couleur (8, 370, 32 x 22) sur la deuxième (28, 380, 32 x 20). Clic gauche : la première ;
+   La feuille : la vue est x 68-579, y 0-383 (512 x 384), la feuille en haut à gauche, gris SOMBRE autour. Barres de défilement x 580-591
+     et y 384-395 (piste GRIS, curseur SOMBRE, absent si tout tient) ; molette : 32 px par cran (Maj : de côté) ; flèches : 32 px.
+   Palette, y 396-431, fond GRIS : 16 couleurs en une rangée, la k-ième en (68 + 24 k, 402), 22 x 24 ; « + » (couleur au choix) en
+     (456, 402), 24 x 24. À gauche, la première couleur (8, 400, 32 x 22) sur la deuxième (28, 410, 32 x 20). Clic gauche : la première ;
      droit : la deuxième. Couleurs (r, v, b) : (0,0,0) (255,255,255) (128,128,128) (192,192,192) (160,0,0) (240,40,40) (255,140,0)
      (255,230,0) (0,120,0) (100,220,60) (0,190,190) (0,50,200) (90,170,255) (140,50,180) (255,120,180) (140,80,30).
-   État, y 402-419, fond GRIS : « Crayon  2 px  x, y   400 × 300  NOM », ou le message.
+   État, y 432-449, fond GRIS : « Crayon  2 px  x, y   400 × 300  NOM », ou le message.
    Dialogues : un cadre de 352 x 160 en (148, 112), bandeau BLEU ; boutons en y = 232 (96 x 24) : x = 164 « Oui », 276 « Non » ou « OK »,
      388 « Annuler ». Nouveau : les champs en (372, 144) et (372, 180), 64 x 24. Nom : (164, 172), 320 x 24. Couleur : curseurs R, V, B
      en y = 142, 170, 198, la valeur 0 à 255 = x - 172.
@@ -42,9 +42,10 @@
    couleur) ; Entrée, un clic ailleurs ou un autre outil : posé ; Échap : abandonné ; Retour arrière : efface.
    Choisir : tirer trace un rectangle en pointillé ; tirer depuis l'intérieur le déplace (la place quittée prend la deuxième couleur),
    avec Ctrl tenu au lâcher : le copie ; Suppr : l'efface (deuxième couleur) ; Échap : plus rien de choisi.
-   Annuler : Ctrl+Z ; refaire : Ctrl+Y (ou Ctrl+Maj+Z). Chaque opération ne garde que le rectangle qu'elle a touché, 32 au plus, dans
-   la mémoire cachée de la fenêtre (6 fois la fenêtre ; moins si la carte est chargée) : sur 400 x 300, 10 opérations qui touchent
-   toute la feuille au moins quand le bureau est libre au lancement, bien plus pour de petits traits.
+   Annuler : Ctrl+Z ; refaire : Ctrl+Y (ou Ctrl+Maj+Z). Mémoire graphique : la fenêtre et, cachées dessous, deux fois sa taille
+   (799 200 mots, feuille comprise ; une fois si la carte n'a pas la place), plus 10 banques de SDRAM pour annuler (dessin/anneau.c).
+   Chaque opération ne garde que le rectangle qu'elle a touché, 32 au plus. Quand le bureau est libre au lancement, sur 400 x 300 :
+   4 niveaux si chacune touche toute la feuille, 10 au moins pour des opérations d'un quart de feuille ; sur 640 x 480 : 1 au moins.
    Touches : c crayon, g gomme, l ligne, f remplir, r rectangle (R : plein), e ellipse (E : pleine), p pipette, t texte, s choisir,
    1 à 4 (ou & é " ') le trait.
 
@@ -52,8 +53,13 @@
    Ctrl+N nouveau (demande largeur et hauteur, 1 à 640 x 1 à 480), Ctrl+O ouvrir, Ctrl+S enregistrer (demande le nom s'il n'y en a
    pas ; Ctrl+Maj+S : sous un autre nom). « .BMP » est ajouté à un nom sans point. Dans un dialogue : Entrée valide, Échap abandonne,
    Tab change de champ ; boutons « OK » et « Annuler ».
+   Lire et enregistrer avancent par tranches de 40 ms, le bureau vivant : « Lecture... 37 % (Échap : annuler) », « Enregistrement...
+   37 % (Échap : annuler) » ; pendant ce temps rien d'autre n'agit (« Fermer » attend la fin). L'écriture garde le flux du moniteur
+   ouvert d'une image à l'autre, comme FICHIERS.IRX (rapport 34 §4) : les autres programmes ne peuvent alors pas écrire. Abandonnée,
+   elle laisse l'ancien fichier intact.
    Travail non enregistré (Ctrl+N, Ctrl+O, « Fermer ») : « Enregistrer ? o / n / Échap » (boutons Oui, Non, Annuler) ; et arret().
-   Messages : « Enregistrement... », « NOM enregistré. », « NOM : carte pleine. », « NOM : la carte ne s'écrit pas. », « Lecture... »,
+   Messages : « Enregistrement... », « NOM enregistré. », « NOM : carte pleine. », « NOM : la carte ne s'écrit pas. », « NOM : enregistrement annulé. », « Lecture... », « lecture annulée »,
+   « remplissage incomplet : trop compliqué »,
    « NOM : » + message de bmp.c, « nouveau dessin », « image trop grande (640 x 480) », « pas assez de mémoire ». */
 #include "irx.h"
 #include "im1.h"
@@ -115,11 +121,6 @@ void blit(int cle, int x, int y, int l, int h, int a, int b) {
 void attend_carte(void) { while (GFX_STAT & 2) ; }
 
 /* n mots de la feuille ou de la réserve, à partir du bloc b, ligne y de largeur large, colonne x */
-unsigned blocs_de(int l, int h) {  /* blocs de 64 mots pour l x h (l paire) */
-    unsigned lo;
-    lo = l * h;
-    return (mulhu(l, h) << 10 | lo >> 6) + ((lo & 63) != 0);
-}
 
 /* la feuille (bloc 0) et sa copie d'avant l'opération (bloc sblocs) */
 void feuille_cible(void) {
@@ -292,29 +293,12 @@ void bout(int x, int y) {          /* le deuxième point d'une forme : (px1, py1
     py1 = py0 + (dy < 0 ? 0 - n : n);
 }
 
-/* ---- annuler et refaire ---- */
+/* ---- annuler et refaire (les copies sont faites par la banque 2 : dessin/anneau.c) ---- */
 void debut_op(void) {              /* la copie d'avant */
-    cible_bloc(sblocs, sls, sh);
-    source_bloc(0, sls, sh);
-    blit(0, 0, 0, sls, sh, 0, 0);
+    u_debut();
     bx0 = by0 = 30000;
     bx1 = by1 = -30000;
 }
-
-void oublie(int k) {
-    int i;
-    for (i = k; i < nu - 1; i++) {
-        uoff[i] = uoff[i + 1];
-        ux[i] = ux[i + 1];
-        uy[i] = uy[i + 1];
-        uw[i] = uw[i + 1];
-        uh[i] = uh[i + 1];
-    }
-    nu--;
-    if (pos > k) pos--;
-}
-
-unsigned taille_u(int i) { return blocs_de(uw[i] + 1 & -2, uh[i]); }
 
 void marque(void) {
     modif = 1;
@@ -322,67 +306,22 @@ void marque(void) {
     mon_titre();
 }
 
-/* range le rectangle touché (l'état d'avant) pour Ctrl+Z */
-void fin_op(void) {
-    unsigned t, o, debut;
-    int l, h, i;
+void fin_op(void) {                /* range le rectangle touché (l'état d'avant) pour Ctrl+Z */
     if (bx1 <= bx0 || by1 <= by0) return;
-    l = bx1 - bx0;
-    h = by1 - by0;
-    nu = pos;
-    t = blocs_de(l + 1 & -2, h);
-    debut = sblocs + sblocs;
-    o = nu ? uoff[nu - 1] + taille_u(nu - 1) : debut;
-    if (o > cap || cap - o < t) o = debut;
-    if (cap - o >= t) {
-        for (;;) {                 /* les plus anciens qui gênent s'en vont */
-            for (i = 0; i < nu; i++)
-                if (uoff[i] < o + t && o < uoff[i] + taille_u(i)) break;
-            if (i == nu && nu < NU) break;
-            oublie(0);
-        }
-        uoff[nu] = o;
-        ux[nu] = bx0;
-        uy[nu] = by0;
-        uw[nu] = l;
-        uh[nu] = h;
-        nu++;
-        cible_bloc(o, l + 1 & -2, h);
-        source_bloc(sblocs, sls, sh);
-        blit(0, bx0, by0, l, h, 0, 0);
-    } else nu = 0;                 /* une opération plus grande que la réserve : plus rien à annuler */
-    pos = nu;
-    marque();
-}
-
-void echange(int i) {              /* la feuille et l'enregistrement i échangent leurs pixels, par la place de la copie (libre
-                                      entre deux opérations) : trois copies de la carte */
-    int l, s, x, y, h;
-    l = uw[i];
-    h = uh[i];
-    x = ux[i];
-    y = uy[i];
-    s = l + 1 & -2;
-    cible_bloc(sblocs, sls, sh);
-    source_bloc(0, sls, sh);
-    blit(0, x, y, l, h, 0, 0);
-    cible_bloc(0, sls, sh);
-    source_bloc(uoff[i], s, h);
-    blit(0, 0, 0, l, h, x, y);
-    cible_bloc(uoff[i], s, h);
-    source_bloc(sblocs, sls, sh);
-    blit(0, 0, 0, l, h, 0, 0);
+    u_fin();
     marque();
 }
 
 void annule(void) {
     if (!pos) { message("rien \xE0 annuler"); return; }
-    echange(--pos);
+    u_echange(--pos);
+    marque();
 }
 
 void refait(void) {
     if (pos >= nu) { message("rien \xE0 refaire"); return; }
-    echange(pos++);
+    u_echange(pos++);
+    marque();
 }
 
 /* ---- le texte ---- */
@@ -503,6 +442,7 @@ void mon_titre(void) {
 
 /* ---- les dialogues ---- */
 void tout(void) {
+    sali = 0;
     vue();
     outils();
     palette();
@@ -512,6 +452,7 @@ void tout(void) {
 }
 
 void retouche(void) {              /* après un geste sur la feuille */
+    if (sali) { tout(); return; }
     vue();
     etat();
     dialogue();
@@ -519,10 +460,10 @@ void retouche(void) {              /* après un geste sur la feuille */
 }
 
 /* ---- la feuille neuve, les fichiers ---- */
-int tient(int l, int h) {          /* 3 feuilles (la sienne, la copie, un niveau) doivent tenir */
+int tient(int l, int h) {          /* la feuille dans la carte, et au moins une copie à côté */
     unsigned b;
     b = blocs_de(l + 1 & -2, h);
-    return b <= cap / 3;
+    return b <= cap && b <= cap + (nbu << 7) - b;
 }
 
 void pose_taille(int l, int h) {
@@ -558,89 +499,155 @@ void images_oui(void) {
     if (oui != en_images) images(f, en_images = oui);
 }
 
-/* lecture : les lignes vont à la fin de la réserve ; la feuille d'avant reste tant qu'on n'a pas tout lu */
-unsigned lire_bloc, lire_blocs;
+/* lecture : les lignes vont dans la réserve ; la feuille d'avant reste tant qu'on n'a pas tout lu */
 char lire_nom[64];
+int fait_pc;                       /* l'avancement montré, en % */
+int pose_y;                        /* les lignes lues sont toutes là : la prochaine à mettre dans la feuille ; -1 sinon */
+
+void avancement(char *quoi, int n, int sur) {      /* « quoi 37 % (Échap : annuler) » quand le nombre change */
+    char t[60], *p;
+    n = muldiv(n, 100, sur);
+    if (n == fait_pc) return;
+    fait_pc = n;
+    p = cat(nombre(cat(cat(t, quoi), "... "), n), " % (\xC9" "chap : annuler)");
+    message(t);
+    etat();
+    montrer(f);
+}
 
 void ouvre(char *n) {
     char t[48];
     int e;
     e = bm_ouvre(n);
     if (!e && (bm_l > SMAX_L || bm_h > SMAX_H)) e = BM_GRAND;
-    if (!e && !tient(bm_l, bm_h)) { strcpy(lire_nom, n); cat(cat(mes, lire_nom), " : pas assez de m\xE9moire"); return; }
+    strcpy(lire_nom, n);
+    if (!e && (!tient(bm_l, bm_h) || blocs_de(bm_l + 1 & -2, bm_h) > cap + (nbu << 7) - sblocs)) {
+        nom_message(lire_nom, "pas assez de m\xE9moire");
+        return;
+    }
     if (e) {
-        strcpy(lire_nom, n);
         if (e == BM_GRAND) strcpy(t, "image trop grande (640 \xD7 480)"); else bm_texte(e, t);
         nom_message(lire_nom, t);
         return;
     }
-    strcpy(lire_nom, n);
-    lire_blocs = blocs_de(bm_l + 1 & -2, bm_h);
-    lire_bloc = cap - lire_blocs;
     nu = pos = 0;                  /* la réserve d'annulation sert à la lecture */
     pend = 2;
+    pose_y = -1;
+    fait_pc = -1;
     message("Lecture...");
     images_oui();
 }
 
 void lit_un_peu(void) {
     unsigned t;
-    int y, s;
-    s = bm_l + 1 & -2;
+    int y;
     t = ms();
     attend_carte();
-    do {
+    while (pose_y < 0) {
         y = bm_ligne();
         if (y < 0) {
             pend = 0;
             bm_texte(BM_CARTE, mes);
             break;
         }
-        gm_copie(lire_bloc, s, y, 0, bm_pix, bm_l, 1);
-        if (bm_rang == bm_h) {
+        u_charge_ligne(y);
+        if (bm_rang == bm_h) pose_y = 0;
+        if (ms() - t >= 40) break;
+    }
+    while (pend && pose_y >= 0 && ms() - t < 40) {     /* la nouvelle image prend la place de l'ancienne : plus d'Échap */
+        pose_y = u_charge_fin(pose_y);
+        if (pose_y == bm_h) {
             pend = 0;
             pose_taille(bm_l, bm_h);
-            cible_bloc(0, sls, sh);
-            source_bloc(lire_bloc, sls, sh);
-            blit(0, 0, 0, sls, sh, 0, 0);
             strcpy(nom, lire_nom);
             mes[0] = 0;
             propre();
-            break;
         }
-    } while (ms() - t < 30);
+    }
     images_oui();
+    if (pend) { if (pose_y < 0) avancement("Lecture", bm_rang, bm_h); } else tout();
 }
 
-void enregistre_maintenant(void) {
-    int e;
+/* ---- enregistrer par tranches (rapport 34 §4) : le flux d'écriture du moniteur reste ouvert d'une image à l'autre ; tant qu'il
+   l'est, le noyau refuse les autres écritures. À chaque reprise, on vérifie que c'est toujours le nôtre, tel qu'on l'a laissé. ---- */
+#define X_WON  (*(unsigned *)0x7E87)
+#define W_FC   ((unsigned *)0x7ED6)
+#define FS_LEN ((unsigned *)0x7ED8)
+
+int enr_y;                         /* la prochaine ligne à écrire ; -2 : le fichier n'est pas encore créé */
+int enr_w[4];
+
+void retiens_flux(void) {
+    enr_w[0] = W_FC[0];
+    enr_w[1] = W_FC[1];
+    enr_w[2] = FS_LEN[0];
+    enr_w[3] = FS_LEN[1];
+}
+
+int mon_flux(void) { return X_WON == 1 && W_FC[0] == enr_w[0] && W_FC[1] == enr_w[1] && FS_LEN[0] == enr_w[2] && FS_LEN[1] == enr_w[3]; }
+
+void rate_enregistre(char *s) {    /* l'ancien fichier reste */
     pend = 0;
     images_oui();
-    attend_carte();
-    e = bm_ecrit(nom, sw, sh);
-    if (e <= 0) {                  /* le fichier est ouvert : fermé juste, ou abandonné (l'ancien reste) */
-        necrire = 0;
-        erfic = e != 0;
-        e = fermer() ? BM_OK : BM_PLEINE;
-    }
-    if (e) {
-        {
-            char t[48];
-            if (e == BM_PLEINE) strcpy(t, "carte pleine."); else bm_texte(e, t);
-            message_nom(t);
-        }
-        arret(ARRET_ANNULE);
-        suite = S_RIEN;
-        quitter_apres = 0;
+    message_nom(s);
+    arret(ARRET_ANNULE);
+    suite = S_RIEN;
+    quitter_apres = 0;
+    tout();
+}
+
+void arrete_enregistre(void) {     /* Échap */
+    if (enr_y != -2 && mon_flux()) fichier_op(5, 0, 0);
+    rate_enregistre("enregistrement annul\xE9.");
+}
+
+void refus(int e) {
+    char t[48];
+    if (e == BM_PLEINE) strcpy(t, "carte pleine."); else bm_texte(e, t);
+    rate_enregistre(t);
+}
+
+void enregistre_un_peu(void) {
+    unsigned t;
+    int e;
+    t = ms();
+    if (enr_y == -2) {
+        attend_carte();
+        e = bm_ecrit_debut(nom, sw, sh);
+        if (e > 0) { refus(e); return; }
+        enr_y = sh - 1;
+        if (e < 0) { fichier_op(5, 0, 0); refus(BM_PLEINE); return; }
+        retiens_flux();
+    } else if (!mon_flux()) {
+        refus(BM_ECRITURE);
         return;
     }
+    attend_carte();
+    while (enr_y >= 0 && ms() - t < 40) {
+        e = bm_ecrit_ligne(enr_y, sw);
+        if (e) {
+            fichier_op(5, 0, 0);
+            refus(e == 0x1004 || e == 0x1005 ? BM_PLEINE : BM_ECRITURE);
+            return;
+        }
+        enr_y--;
+        retiens_flux();
+    }
+    if (enr_y >= 0) { avancement("Enregistrement", sh - 1 - enr_y, sh); return; }
+    necrire = erfic = 0;
+    if (!fermer()) { refus(BM_PLEINE); return; }
+    pend = 0;
+    images_oui();
     message_nom("enregistr\xE9.");
     propre();
     continue_suite();
+    tout();
 }
 
-void enregistre(void) {            /* à la prochaine IMAGE, pour que le message se voie */
+void enregistre(void) {            /* à partir de la prochaine IMAGE */
     pend = 1;
+    enr_y = -2;
+    fait_pc = -1;
     message("Enregistrement...");
     images_oui();
 }
@@ -775,16 +782,16 @@ void clic_dialogue(int x, int y) {
 }
 
 /* ---- remplir : par lignes, sans récursion ; les points à reprendre sont dans les banques ---- */
-int bk[13];
+int bk[3];
 unsigned ngraines;                 /* 13 x 4 096 au plus : sans signe */
-int nbanques;
+int nbanques, deborde;
 int ancienne, nouvelle;            /* la couleur à remplacer, la neuve */
 int coupee;                        /* la rangée rendue par rang() est une copie (elle est à cheval sur deux pages) */
 int copie_y[4];                    /* les copies gardées dans bm_brut, par rang de page ; -1 : rien */
 
 void pousse(int x, int y) {
     int g[2];
-    if (ngraines >= (unsigned)nbanques * NSEED) return;
+    if (ngraines >= (unsigned)nbanques * NSEED) { deborde = 1; return; }
     g[0] = x;
     g[1] = y;
     ecrire_banque(bk[ngraines >> 12], (ngraines & 4095) << 1, g, 2);
@@ -854,6 +861,7 @@ void remplit_un_peu(void) {
     if (!ngraines) {
         pend = 0;
         mes[0] = 0;
+        if (deborde) message("remplissage incomplet : trop compliqu\xE9");
         fin_op();
     }
     images_oui();
@@ -869,6 +877,7 @@ void remplit(int x, int y, int c) {
     if (ancienne == c || !nbanques) return;
     debut_op();
     ngraines = 0;
+    deborde = 0;
     pousse(x, y);
     pend = 3;
     message("Remplissage... (\xC9" "chap : annuler)");
@@ -878,9 +887,7 @@ void remplit(int x, int y, int c) {
 void arrete_remplir(void) {        /* Échap : la feuille d'avant */
     pend = 0;
     ngraines = 0;
-    cible_bloc(0, sls, sh);
-    source_bloc(sblocs, sls, sh);
-    blit(0, 0, 0, sls, sh, 0, 0);
+    u_rend();
     message("remplissage annul\xE9");
     images_oui();
 }
@@ -972,8 +979,7 @@ void deplace(void) {               /* le rectangle choisi va à (sx0 + ddx, sy0 
     debut_op();
     feuille_cible();
     if (!copier) { encre = c2; boite(sx0, sy0, l, h); }
-    source_bloc(sblocs, sls, sh);
-    blit(0, sx0, sy0, l, h, nx, ny);
+    u_colle();
     {
         int a, b, c, d;
         a = nx < 0 ? 0 : nx;
@@ -1104,15 +1110,11 @@ void clavier(int c, int mods) {
 }
 
 /* ---- le départ ---- */
-int reserve(void) {                /* sous la fenêtre : assez pour 12 feuilles de 400 x 300, en laissant de la place aux autres */
-    int n, v[5];
-    unsigned wh;
-    wh = blocs_de(LARGE, HAUTEUR);
-    for (n = 6; n > 0; n--) {
+int reserve(void) {                /* sous la fenêtre : deux fois elle (800 000 mots en tout), sinon une */
+    int n;
+    for (n = 2; n > 0; n--) {
         if (!cacher(f, n, adr)) continue;
-        memoire_libre(v, 5);
-        if (n > 4 && (unsigned)v[2] < RESERVE) continue;
-        cap = wh * n;
+        cap = n == 2 ? 8325 : 4162;   /* n x 592 x 450 / 64 */
         base_l = adr[1] + (unsigned)(LARGE * HAUTEUR);
         base_h = adr[0] + mulhu(LARGE, HAUTEUR) + (base_l < adr[1]);
         return 1;
@@ -1169,11 +1171,13 @@ int main(void) {
     couleurs();
     c1 = NOIR;
     c2 = BLANC;
+    for (i = 0; i < NBU && (bku[i] = banque(i + 1)) >= 0; i++) ;
+    nbu = i;
     if (!reserve() || !tient(400, 300)) {
         fermer_fenetre(f);
         return trop_vieux("Pas assez de m\xE9moire graphique.");
     }
-    for (i = 0; i < 13 && (bk[i] = banque(i + 1)) >= 0; i++) ;          /* banque(0) : le code */
+    for (i = 0; i < 3 && (bk[i] = banque(NBU + 1 + i)) >= 0; i++) ;      /* banque(0) : le code ; 1 à 10 : annuler */
     nbanques = i;
     feuille_neuve(400, 300);
     a[0] = 0;
@@ -1190,19 +1194,23 @@ int main(void) {
     for (;;) {
         evenement(f, &e);
         if (e.type == IMAGE) {
-            if (pend == 1) enregistre_maintenant();
+            if (pend == 1) enregistre_un_peu();
             else if (pend == 2) lit_un_peu();
-            else if (pend == 3) remplit_un_peu();
-            else continue;
-            tout();
+            else if (pend == 3) { remplit_un_peu(); tout(); }
             continue;
         }
-        if (pend) {                /* une lecture ou un remplissage : le reste attend */
-            if (pend == 3 && ((e.type == TOUCHE && e.touche == T_ECHAP) || e.type == FERMER)) arrete_remplir();
-            if (pend) {
-                if (e.type == FERMER) quitter_apres = 1;
+        if (pend) {                /* une lecture, un enregistrement ou un remplissage : le reste attend */
+            if (e.type == TOUCHE && e.touche == T_ECHAP) {
+                if (pend == 1) arrete_enregistre();
+                else if (pend == 2) { if (pose_y < 0) { pend = 0; images_oui(); message("lecture annul\xE9" "e"); tout(); } }
+                else { arrete_remplir(); tout(); }
                 continue;
             }
+            if (e.type == FERMER) {
+                if (pend == 3) arrete_remplir();
+                else quitter_apres = 1;
+            }
+            if (pend) continue;
         }
         if (e.type == FERMER) { demande(S_QUITTER); tout(); }
         else if (e.type == TOUCHE) {

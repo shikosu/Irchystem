@@ -25,14 +25,17 @@
 
    Où est l'image : dans la mémoire de la carte graphique, sous la zone utile (cacher), à sa vraie taille. Si la place manque : un
    pixel sur 2, sur 4... Étirer la fenêtre rend cette mémoire : l'image est relue. Les noms du dossier (512 au plus) sont dans
-   banque(0). */
+   banque(0).
+
+   Le bureau reste vivant : la lecture avance par tranches de 25 ms, et une image ajustée ou zoomée est peinte du haut vers le bas par
+   tranches de 40 ms (elle paraît au fur et à mesure). À la taille gardée, c'est la carte qui copie, d'un coup. */
 #include "irx.h"
 #include "im1.h"
 #include "plus.h"
 #include "banques.h"
 #include "images/bmp.c"
 
-enum { L0 = 520, H0 = 400, LMIN = 200, HMIN = 150, NMAX = 512, NNOM = 16, PART = 25 };
+enum { L0 = 520, H0 = 400, LMIN = 200, HMIN = 150, NMAX = 512, NNOM = 16, PART = 25, PEINT = 40 };   /* ms d'affilée : lire, peindre */
 enum { FOND_V = 0x2945 };          /* rvb(40, 40, 40) */
 
 int f, larg, haut, pas;            /* la zone utile, et la largeur paire de sa surface */
@@ -53,6 +56,10 @@ int glisse, gx, gy;
 int presentation;
 unsigned t_pres;
 int en_images;
+/* l'image en train d'être peinte, par tranches : ce qui a été calculé à son début */
+int peint;                         /* 1 : il reste des lignes */
+int a_refaire;                     /* on a glissé pendant ce temps : recommencer après */
+int px0, py, py1, pn, psy, perr, pq, pr, pdh, psx0, psx1, pdeja, pdirect;
 
 char *cat(char *d, char *s) { while (*s) *d++ = *s++; *d = 0; return d; }
 
@@ -153,7 +160,7 @@ int rang(char *n) {
 /* ---- le dessin ---- */
 void demande_images(void) {
     int oui;
-    oui = lecture || presentation;
+    oui = lecture || presentation || peint;
     if (oui != en_images) images(f, en_images = oui);
 }
 
@@ -203,11 +210,12 @@ asm(".func _prend\n"
 "        ADDI R6,R6,2\n"
 "        RET\n");
 
-/* les bords, puis l'image ; (ox, oy, dw, dh) sont à jour */
+/* les bords, puis l'image ; (ox, oy, dw, dh) sont à jour. Les copies de la carte sont faites tout de suite ; sinon on prépare, et
+   peint_lignes() pose les lignes, quelques dizaines de ms à la fois */
 void peint_image(void) {
-    int x0, x1, y0, y1, n, x, y, v, sy, deja, sx0, sx1, k, o, q, r, errx, erry, direct;
-    unsigned a[2];
-    int *srow, *xt;
+    int x0, x1, y0, y1, n, x, v, q, r, errx, sx;
+    int *xt;
+    peint = 0;
     x0 = ox > 0 ? ox : 0;
     y0 = oy > 0 ? oy : 0;
     x1 = ox + dw < larg ? ox + dw : larg;
@@ -224,46 +232,63 @@ void peint_image(void) {
         gfx(0x0500, x0 - ox, y0 - oy, x1 - x0, y1 - y0, x0, y0);
         return;
     }
-    attend_carte();
     n = x1 - x0;
     xt = bm_brut;                  /* la ligne du fichier ne sert pas quand on dessine */
-    srow = bm_brut + BM_MAX + 2;
     /* la colonne gardée de chaque colonne montrée : floor((x - ox) * gw / dw) */
     v = x0 - ox;
-    sy = muldiv(v, gw, dw);
-    errx = v * gw - sy * dw;       /* le reste, exact même si les produits débordent */
+    sx = muldiv(v, gw, dw);
+    errx = v * gw - sx * dw;       /* le reste, exact même si les produits débordent */
     q = gw / dw;
     r = gw % dw;
     for (x = 0; x < n; x++) {
-        xt[x] = sy;
-        sy += q;
+        xt[x] = sx;
+        sx += q;
         errx += r;
-        if (errx >= dw) { errx -= dw; sy++; }
+        if (errx >= dw) { errx -= dw; sx++; }
     }
-    sx0 = xt[0];
-    sx1 = xt[n - 1] + 1;
-    for (x = 0; x < n; x++) xt[x] -= sx0;
+    psx0 = xt[0];
+    psx1 = xt[n - 1] + 1;
+    for (x = 0; x < n; x++) xt[x] -= psx0;
     v = y0 - oy;
-    sy = muldiv(v, gh, dh);
-    erry = v * gh - sy * dh;
-    q = gh / dh;
-    r = gh % dh;
-    deja = -1;
-    direct = 0;
-    for (y = y0; y < y1; y++) {
-        if (sy != deja) {
-            deja = sy;
-            adresse(a, base_h, base_l, sy, gpas, sx0);
+    psy = muldiv(v, gh, dh);
+    perr = v * gh - psy * dh;
+    pq = gh / dh;
+    pr = gh % dh;
+    pdh = dh;
+    px0 = x0;
+    pn = n;
+    py = y0;
+    py1 = y1;
+    pdeja = -1;
+    pdirect = 0;
+    peint = 1;
+}
+
+void peint_lignes(void) {
+    int x, k, o, n, sx0, sx1;
+    unsigned a[2], t;
+    int *srow, *xt;
+    t = ms();
+    attend_carte();
+    xt = bm_brut;
+    srow = bm_brut + BM_MAX + 2;
+    n = pn;
+    sx0 = psx0;
+    sx1 = psx1;
+    while (py < py1 && ms() - t < PEINT) {
+        if (psy != pdeja) {
+            pdeja = psy;
+            adresse(a, base_h, base_l, psy, gpas, sx0);
             o = a[1] & 0xFFF;
             /* très réduite : lire dans la carte les seuls pixels montrés, si la ligne tient dans une page */
-            direct = sx1 - sx0 > n + (n >> 2) && sx1 - sx0 <= 4096 - o;
-            if (direct) {
+            pdirect = sx1 - sx0 > n + (n >> 2) && sx1 - sx0 <= 4096 - o;
+            if (pdirect) {
                 GWIN_BANK = a[0] << 4 | a[1] >> 12;
                 prend(srow, (int *)GFX_FENETRE + o, xt, n);
             } else gm_copie(a[0], a[1], srow, sx1 - sx0, 0);
         }
-        adresse(a, adr[0], adr[1], y, pas, x0);
-        if (direct) gm_copie(a[0], a[1], srow, n, 1);
+        adresse(a, adr[0], adr[1], py, pas, px0);
+        if (pdirect) gm_copie(a[0], a[1], srow, n, 1);
         else
         for (x = 0; x < n; x += k) {
             o = a[1] & 0xFFF;
@@ -274,10 +299,12 @@ void peint_image(void) {
             a[1] += k;
             if (a[1] < (unsigned)k) a[0]++;
         }
-        sy += q;
-        erry += r;
-        if (erry >= dh) { erry -= dh; sy++; }
+        psy += pq;
+        perr += pr;
+        if (perr >= pdh) { perr -= pdh; psy++; }
+        py++;
     }
+    if (py >= py1) peint = 0;
 }
 
 /* la taille et le coin de l'image à l'écran */
@@ -307,6 +334,7 @@ void place_image(void) {
 void dessine(void) {
     char t[64];
     int l, x;
+    peint = a_refaire = 0;
     if (lecture) {
         rect(f, 0, 0, pas, haut, FOND_V);
         x = larg / 2 - 96;
@@ -319,6 +347,7 @@ void dessine(void) {
     } else if (iw) {
         place_image();
         peint_image();
+        if (peint) peint_lignes();
     } else {
         rect(f, 0, 0, pas, haut, FOND_V);
         if (!msg[0]) {
@@ -328,6 +357,15 @@ void dessine(void) {
     }
     bande();
     montrer(f);
+    demande_images();
+}
+
+void continue_peinture(void) {     /* une tranche de plus */
+    peint_lignes();
+    bande();
+    montrer(f);
+    if (!peint && a_refaire) dessine();
+    else demande_images();
 }
 
 void message(char *s) {
@@ -384,6 +422,7 @@ void charge(int i) {               /* l'image i de la liste ; -1 : celle qui s'a
     if (i >= 0) { cur = i; nom_de(i, nom); }
     msg[0] = 0;
     lecture = 0;
+    peint = 0;                     /* bm_brut va servir à lire */
     e = bm_ouvre(nom);
     if (e) {
         message_nom(bm_erreur(e));
@@ -583,6 +622,7 @@ int main(void) {
         if (e.type == FERMER) break;
         if (e.type == IMAGE) {
             if (lecture) lit_un_peu();
+            else if (peint) continue_peinture();
             else if (presentation && ms() - t_pres >= 5000) {
                 t_pres = ms();
                 change(1);
@@ -600,7 +640,7 @@ int main(void) {
                 gx = e.x;
                 gy = e.y;
                 msg[0] = 0;
-                dessine();
+                if (peint) a_refaire = 1; else dessine();
             }
         } else if (e.type == MOLETTE) cran(e.touche, e.x, e.y);
         else if (e.type == TAILLE) {

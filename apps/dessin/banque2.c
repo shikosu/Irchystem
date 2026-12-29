@@ -2,6 +2,7 @@
    (la disposition est écrite en tête de apps/dessin.c), et les .BMP (images/bmp.c). Elle n'a pas de variable à elle. */
 #include "irx.h"
 #include "im1.h"
+#include "banques.h"
 #define G extern
 #define BM_G extern
 #include "vars.h"
@@ -14,6 +15,16 @@ void bm_rangee(int y, int *d) { gm_copie(0, sls, y, 0, d, sw, 0); }
 #include "images/bmp.c"
 
 void bm_texte(int c, char *d) { strcpy(d, bm_erreur(c)); }
+
+void blit(int cle, int x, int y, int l, int h, int a, int b) {
+    if (l <= 0 || h <= 0) return;
+    place(7);
+    gfx(0x0500 | cle, x, y, l, h, a, b);
+}
+
+void attend_carte(void) { while (GFX_STAT & 2) ; }
+
+#include "anneau.c"
 
 void dessine_barres(void) {
     int l, m;

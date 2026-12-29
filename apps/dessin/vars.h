@@ -1,7 +1,7 @@
 /* vars.h : les variables de Dessin, lues par ses deux banques de code (rapport 16). La banque 1 (apps/dessin.c) les crée (G vide) ;
    la banque 2 les connaît par extern, et relie.py lui donne leurs adresses. SANS valeur de départ (main les donne). */
-enum { LARGE = 576, HAUTEUR = 420, VX = 68, VL = 496, VH = 354, YP = VH + 12, YE = HAUTEUR - 18, SMAX_L = 640, SMAX_H = 480, NU = 32, NCOUL = 16,
-       NSEED = 4096, RESERVE = 1500 };
+enum { LARGE = 592, HAUTEUR = 450, VX = 68, VL = 512, VH = 384, YP = VH + 12, YE = HAUTEUR - 18, SMAX_L = 640, SMAX_H = 480, NU = 32, NCOUL = 16,
+       NSEED = 4096, NBU = 10 };
 enum { CRAYON = 0, GOMME, LIGNE, REMPLIR, RECT, RECTP, ELL, ELLP, PIPETTE, TEXTE, CHOISIR, NOUTIL };
 enum { M_NORM = 0, M_QUEST, M_NOUV, M_OUVRIR, M_SAUVER, M_COUL };
 enum { S_RIEN = 0, S_QUITTER, S_NOUV, S_OUVRIR };          /* après la question « Enregistrer ? » */
@@ -11,6 +11,8 @@ G int f;
 G unsigned adr[2];                   /* la surface de la fenêtre dans la carte */
 G unsigned base_h, base_l;           /* la réserve cachée sous elle */
 G unsigned cap;                      /* sa taille en blocs de 64 mots */
+G int bku[NBU], nbu;                 /* les banques de SDRAM qui la prolongent (anneau.c) */
+G int sali;                          /* le brouillon a sali la fenêtre : tout redessiner */
 G int sw, sh, sls;                   /* la feuille : taille et largeur paire */
 G unsigned sblocs;                   /* ses blocs */
 G int scx, scy;                      /* le défilement */

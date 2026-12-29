@@ -8,10 +8,11 @@
    1 280 x 1 280 au plus. RLE et le reste : BM_INCONNU. Un fichier plus court que ce qu'il annonce : BM_COUPE.
    555 -> 565 : le vert prend son bit de poids fort en plus (g6 = g5 * 2 + g5 / 16).
 
-   Écriture (seulement avec BM_AVEC_ECRITURE défini) : bm_ecrit(chemin, l, h) écrit 16 bits RGB565 (BI_BITFIELDS, masques F800 07E0
-   001F), de bas en haut ; bm_rangee(y, d), que le programme définit avant d'inclure ce fichier, met la ligne y (0 = en haut) dans
-   d[0 .. l - 1]. Rend un code BM_... (> 0) si le fichier n'a pas pu être créé ; sinon il reste OUVERT : 0, ou -1 après une
-   écriture ratée, et c'est au programme de le fermer juste ou de l'abandonner (necrire = 0 ; erfic = r != 0 ; fermer()). L'ancien fichier reste tel quel après un abandon. */
+   Écriture (seulement avec BM_AVEC_ECRITURE défini) : 16 bits RGB565 (BI_BITFIELDS, masques F800 07E0 001F), de bas en haut.
+   bm_ecrit_debut(chemin, l, h) crée le fichier et écrit les en-têtes : un code BM_... (> 0) s'il n'a pas pu être créé ; sinon il est
+   OUVERT (0, ou -1 après une écriture ratée). Puis bm_ecrit_ligne(y, l) pour y de h - 1 à 0 ; bm_rangee(y, d), que le programme
+   définit avant d'inclure ce fichier, met la ligne y (0 = en haut) dans d[0 .. l - 1]. C'est au programme de fermer juste ou
+   d'abandonner (fichier_op(5)) : l'ancien fichier reste tel quel après un abandon. */
 
 #include "images/bmp.h"
 
@@ -433,8 +434,8 @@ void bm_met32(int *d, unsigned v) {            /* 4 octets poids faible d'abord,
     d[1] = 0;
 }
 
-int bm_ecrit(char *chemin, int l, int h) {
-    int r, y, n;
+int bm_ecrit_debut(char *chemin, int l, int h) {
+    int r, n;
     unsigned oh, ol, a;
     int *e;
     r = fichier_op(2, chemin, 0);
@@ -462,13 +463,15 @@ int bm_ecrit(char *chemin, int l, int h) {
     bm_met32(e + 27, 0xF800);
     bm_met32(e + 29, 0x07E0);
     bm_met32(e + 31, 0x001F);
-    r = NOYAU->ecrire_carte(e, 0, 66);
-    for (y = h - 1; y >= 0 && !r; y--) {
-        bm_pix[l] = 0;             /* le complément à 4 octets */
-        bm_rangee(y, bm_pix);
-        bm_echange(bm_pix, bm_brut, n >> 1);
-        r = NOYAU->ecrire_carte(bm_brut, 0, n);
-    }
-    return r ? -1 : BM_OK;
+    return NOYAU->ecrire_carte(e, 0, 66) ? -1 : BM_OK;
+}
+
+int bm_ecrit_ligne(int y, int l) {             /* rend 0, ou le code du moniteur (carte pleine...) */
+    int n;
+    n = (l + 1 & -2) * 2;
+    bm_pix[l] = 0;                 /* le complément à 4 octets */
+    bm_rangee(y, bm_pix);
+    bm_echange(bm_pix, bm_brut, n >> 1);
+    return NOYAU->ecrire_carte(bm_brut, 0, n);
 }
 #endif
