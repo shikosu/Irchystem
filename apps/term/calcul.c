@@ -130,7 +130,7 @@ void fin_lect(int c) {
     cmd[ncmd] = 0;
     curseur(0);
     ap = 0;
-    a_la_ligne();
+    if (ncmd || !c) a_la_ligne();          /* Ctrl+D sans rien de tapé : rien n'est écrit */
     lect = 0;
     r = met_var(rd_nom, cmd);
     ncmd = 0;
