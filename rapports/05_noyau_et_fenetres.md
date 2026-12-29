@@ -120,6 +120,8 @@ Les fonctions du noyau sont appelées par la table en `0x1040` : `irx.h` déclar
 | 64 | `int redimensionner(int f, int large, int haut)` | change la zone utile, qui devient blanche ; 0 : refusé, rien n'a changé |
 | 65 | `int reglage(int op, int v)` | lit ou écrit la couleur du fond et la vitesse de la souris |
 | 66 | `int temps_place(int p, unsigned *t)` | temps de processeur de la place *p* depuis son lancement, en ms sur 32 bits (`t[0]` fort, `t[1]` faible) ; rend comme `info_place` (version `0x0F02`, [rapport 36](36_images_et_reglages.md) §5) |
+| 67 | `int passer_devant(int f)` | ma fenêtre *f* passe devant et prend le clavier, comme par un clic sur son cadre ; 1, ou 0 si elle n'est pas à moi ou pas sur le bureau affiché (version `0x0F03`, [rapport 38](38_debogueur.md) §7) |
+| 68 | `int entree_prete(void)` | le nombre de caractères que `lire_parent` rendrait sans attendre ; 0 : il attendrait ; −1 : fin de l'entrée, ou pas de parent |
 
 `struct evt { int type, f, x, y, boutons, touche, mods; };`
 

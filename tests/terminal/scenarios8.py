@@ -4,7 +4,7 @@ sans lire os/noyau.c, os/lancer.c, os/gpu.c, os/irx_table.s, os/sd.c, os/fat.c, 
 
     python3 scenarios8.py --noyau IRCHYS.IMX [--liste] [S80 | S81 | S80c S81b ...]
 
-Variables d'environnement : IM1_CARTE (10, 9, v2, v2lv) et IM1_DIR comme tous les bancs (tests/os/carte.py) ; IRCH_VERSION_ATTENDUE (défaut 0x0F02 depuis le rapport 30, 0x0E01 au rapport 26, 0x0D01 au rapport 18, 0x0C02 au rapport 13, 0x0B01 au rapport 11, 0x0902 avant ; 0x0801 pour un noyau de la fin du lot 1).
+Variables d'environnement : IM1_CARTE (10, 9, v2, v2lv) et IM1_DIR comme tous les bancs (tests/os/carte.py) ; IRCH_VERSION_ATTENDUE (défaut 0x0F03 depuis le rapport 30, 0x0E01 au rapport 26, 0x0D01 au rapport 18, 0x0C02 au rapport 13, 0x0B01 au rapport 11, 0x0902 avant ; 0x0801 pour un noyau de la fin du lot 1).
 Pilote : API8.IRX (progs8.py, c/API8.c). Il appelle les fonctions 36 à 56 sur ordre reçu par l'UART. Une fonction dont l'entrée de la table vaut 0 n'est PAS appelée
 (appeler l'adresse 0 relancerait le moniteur) : chaque cas qui en dépend échoue avec « fonction N absente ». Les oracles : le contrat, mtools (mdir, mtype, minfo), fsck.fat -n,
 des calculs en Python. Un point que le contrat ne tranche pas est une NOTE (observé, pas jugé) ; une vraie anomalie est un ECHEC."""
@@ -27,7 +27,7 @@ IRCH = os.path.normpath(os.path.join(ICI, '..', '..'))
 SORTIE = SD8.BUILD
 SEC = B8.SEC
 IM1 = BA.IM1
-VERSION_ATTENDUE = int(os.environ.get('IRCH_VERSION_ATTENDUE', '0x0F02'), 0)
+VERSION_ATTENDUE = int(os.environ.get('IRCH_VERSION_ATTENDUE', '0x0F03'), 0)
 PROGRAMMES = ['ECHO8', 'COMPTE', 'LIT', 'CODE', 'BOUCLE', 'FENETRE', 'CALCUL', 'PERE8', 'ARGS8', 'PRINTF8']
 BLOCS_FENETRE_600x340 = 3188                 # §8 : une fenêtre de 600 × 340 prend 3 188 blocs de 64 mots
 BLOCS_DEPART = (0x3F0000 - 0x202100) // 64    # §8 (v0.2) : 31 612 blocs libres au départ ; les 65 536 derniers mots (0x3F0000-0x3FFFFF) sont réservés (contrat 05 §4)

@@ -3196,9 +3196,9 @@ def Y01_liste():
         e.ok('%s : pile « %s » (mem : %s)' % (texte, li, v[4]), m and abs(int(m.group(1)) - int(v[4])) <= 64, (li, v[4]))
     comparer('cinq programmes')
     li = s.ligne(394)
-    m = re.fullmatch(r'Depuis (\d+) j (\d\d):(\d\d):(\d\d)\s+version 0x0F02\s+carte v2, LINE_V', li)
-    e.ok('« Depuis … version 0x0F02 carte v2, LINE_V » (lu « %s »)' % li, m, li)
-    e.egal('version() rend bien 0x0F02', int(e.sonde('V')[0]), 0x0F02)
+    m = re.fullmatch(r'Depuis (\d+) j (\d\d):(\d\d):(\d\d)\s+version 0x0F03\s+carte v2, LINE_V', li)
+    e.ok('« Depuis … version 0x0F03 carte v2, LINE_V » (lu « %s »)' % li, m, li)
+    e.egal('version() rend bien 0x0F03', int(e.sonde('V')[0]), 0x0F03)
     if m:
         a = int(m.group(3)) * 60 + int(m.group(4))
         e.b.images(600)

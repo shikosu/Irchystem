@@ -7,6 +7,8 @@ struct noyau_plus {
     int (*redimensionner)(int f, int large, int haut);             /* 64 */
     int (*reglage)(int op, int v);                                 /* 65 */
     int (*temps_place)(int p, unsigned *t);                        /* 66 : version 0x0F02 */
+    int (*passer_devant)(int f);                                   /* 67 : version 0x0F03 */
+    int (*entree_prete)(void);                                     /* 68 */
 };
 #define NOYAU_PLUS ((struct noyau_plus *)0x107E)   /* 0x1040 + 62 */
 
@@ -32,3 +34,9 @@ int reglage(int op, int v) { return NOYAU_PLUS->reglage(op, v); }
 /* Le temps de processeur de la place p depuis son lancement, en ms sur 32 bits : t[0] fort, t[1] faible. Rend 1 ; 0 : place libre ;
    -1 : p hors de 0 à 15. Version 0x0F02. */
 int temps_place(int p, unsigned *t) { return NOYAU_PLUS->temps_place(p, t); }
+
+/* Version 0x0F03 (rapport 38 §7). passer_devant : ma fenêtre f passe devant et prend le clavier, comme par un clic sur son cadre ; 1, ou
+   0 (pas à moi, ou sur un autre bureau). entree_prete : le nombre de caractères que lire_parent() rendrait sans attendre ; 0 : il
+   attendrait ; -1 : la fin de l'entrée, ou pas de parent. */
+int passer_devant(int f) { return NOYAU_PLUS->passer_devant(f); }
+int entree_prete(void) { return NOYAU_PLUS->entree_prete(); }

@@ -162,7 +162,7 @@ def vise(e, titre, point, n, attendu):
 def S104a_sous_le_pointeur(noyau):
     """S104 : la molette va à la fenêtre sous le pointeur, même derrière ; elle ne l'active pas et ne la met pas devant ; les champs f, x, y, boutons, touche, mods."""
     e = deux('S104a', noyau)
-    e.egal('version() = 0x0F02', '0x%04X' % (int(e.mol('a', 'VERSION')[0][0]) & 0xFFFF), '0x0F02')
+    e.egal('version() = 0x0F03', '0x%04X' % (int(e.mol('a', 'VERSION')[0][0]) & 0xFFFF), '0x0F03')
     x, y = SEUL_A
     u = e.marque()
     e.rouler(x, y, 1)

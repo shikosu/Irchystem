@@ -56,7 +56,7 @@ void changer(int *de, int *vers) { (void)de; (void)vers; }   /* sur le Mac : pas
 int mien(int f) { return f >= 0 && f < NFEN && fens[f].prise && fens[f].place == courante; }
 
 /* ---- les fonctions de la table (§6) ---- */
-int n_version(void) { return 0x0F02; }   /* temps_place() (rapport 36 §5) */
+int n_version(void) { return 0x0F03; }   /* passer_devant(), entree_prete() (rapport 38 §7) */
 
 int n_fenetre(char *t, int l, int h) {
     int f;
@@ -347,6 +347,21 @@ int n_lire_parent(char *d, int max) {
         changer(ctx[p], ctxn);
     }
     return an_prend(B_ENTREE, TENTREE, p, irp + p, icnt + p, d, max);
+}
+
+/* Fonctions 67 et 68 (rapport 38 §7, version 0x0F03). */
+int n_entree_prete(void) {         /* ce que lire_parent() rendrait tout de suite : le nombre de caractères ; 0 : il attendrait ; -1 : la fin */
+    int p;
+    p = courante;
+    if (p < 0 || parent[p] < 0) return -1;
+    return icnt[p] ? icnt[p] : -(ifin[p] != 0);
+}
+
+int n_passer_devant(int f) {       /* ma fenêtre passe devant et prend le clavier, comme par un clic sur son cadre ; 0 : pas à moi, ou sur un autre bureau */
+    if (!mien(f) || !vue(fens + f)) return 0;
+    activer(f);
+    devant(f);
+    return 1;
 }
 
 int n_fin_enfant(int p, int *code) {
