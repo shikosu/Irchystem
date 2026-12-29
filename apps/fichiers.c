@@ -313,7 +313,6 @@ void jusque(int i) {               /* de l'ancre à i */
 /* ---- aller dans un dossier, ouvrir ---- */
 void entre(char *chemin) {
     int t[3];
-    if (strlen(chemin) > COURT) { message("chemin trop long"); return; }
     if (op(4, chemin, t) || !(t[2] & 0x10)) { message2(dernier(chemin), "dossier introuvable"); return; }
     strcpy(ici, chemin);
     msg[0] = 0;
@@ -671,7 +670,10 @@ void pas_travail(void) {
     if (r && r != -1) { rate(r, ed); return; }
     if (!r && (t[2] ^ at) & 0x10) { rate(-4, ed); return; }
     if (dos && (job == J_COPIE || !r)) {
-        if (r && (r = cree_long(ed))) { rate(r, ed); return; }
+        if (r) {
+            if ((r = cree_long(ed))) { rate(r, ed); return; }
+            if (job == J_COPIE) faitd++;
+        }
         descend(1);
     } else if (!r && pol != P_REMPLACER) {
         passe++;                   /* déjà là, et « Passer » */
@@ -910,7 +912,7 @@ void saisit(int c, int mods) {
 void lance(char *prog, char *nom) {
     int t[3], r;
     if (op(4, prog, t)) { message3(prog + 1, " introuvable"); return; }
-    changer_dossier(ici);
+    if (changer_dossier(ici)) { message("chemin trop long"); return; }
     r = lancer_avec(prog, nom, 0);
     changer_dossier("/");
     if (r < 0) message3("plus de place pour ", prog + 1);
