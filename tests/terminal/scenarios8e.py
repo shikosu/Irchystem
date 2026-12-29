@@ -1207,16 +1207,16 @@ def S87i_souris(noyau):
 
 
 # ======================================================================================================
-#  S87j : ouvrir (§5.3) : fichier absent, sans nom, trop grand, limites 416 × 255
+#  S87j : ouvrir (§5.3) : fichier absent, sans nom, trop grand, limites 832 × 255
 # ======================================================================================================
 def S87j_ouvrir(noyau):
-    """S87j : fichier absent (« nouveau fichier »), « edit » sans nom, fichier trop grand (417 lignes, ligne de 256 caractères : « trop grand : ligne N », rien changé), limites 416 lignes et 255 caractères."""
-    G417 = octets_de(['ligne %d' % i for i in range(1, 418)])
-    G416 = octets_de(['ligne %d' % i for i in range(1, 417)])
+    """S87j : fichier absent (« nouveau fichier »), « edit » sans nom, fichier trop grand (833 lignes, ligne de 256 caractères : « trop grand : ligne N », rien changé), limites 832 lignes et 255 caractères."""
+    G833 = octets_de(['ligne %d' % i for i in range(1, 834)])
+    G832 = octets_de(['ligne %d' % i for i in range(1, 833)])
     L256 = octets_de(['court', 'x' * 100, 'y' * 256, 'z'])
     L255C = (b'a' * 255 + b'\r\n') * 3 + b'fin\r\n'
     VIDE = b''
-    e = EssaiE('S87j', noyau, api8=True, fichiers=[('f', 'G417.TXT', G417), ('f', 'G416.TXT', G416), ('f', 'L256.TXT', L256), ('f', 'L255C.TXT', L255C), ('f', 'VIDE.TXT', VIDE), ('f', 'MINUS.TXT', b'min\n')])
+    e = EssaiE('S87j', noyau, api8=True, fichiers=[('f', 'G833.TXT', G833), ('f', 'G832.TXT', G832), ('f', 'L256.TXT', L256), ('f', 'L255C.TXT', L255C), ('f', 'VIDE.TXT', VIDE), ('f', 'MINUS.TXT', b'min\n')])
     e.boot_t()
     # fichier absent
     m = M.Ed('NOUVEAU.TXT', [])
@@ -1257,7 +1257,7 @@ def S87j_ouvrir(noyau):
         e.banc.images(10)
         e.ok('...la place est libre', not e.place_de('EDIT.IRX'), str(e.n_programmes()))
     # trop grand
-    for nom, octs, k in (('G417.TXT', G417, 417), ('L256.TXT', L256, 3)):
+    for nom, octs, k in (('G833.TXT', G833, 833), ('L256.TXT', L256, 3)):
         e.zone = None
         e.taper_t('edit ' + nom)
         e.entree_t()
@@ -1268,7 +1268,7 @@ def S87j_ouvrir(noyau):
         e.banc.images(10)
         s = e.etat()
         msg = s['msg'] if s else None
-        e.ok('%s (%s) : la ligne d\'état dit « trop grand : ligne %d »' % (nom, 'plus de 416 lignes' if k == 417 else 'une ligne de 256 caractères', k),
+        e.ok('%s (%s) : la ligne d\'état dit « trop grand : ligne %d »' % (nom, 'plus de 832 lignes' if k == 833 else 'une ligne de 256 caractères', k),
              msg == 'trop grand : ligne %d' % k or msg == 'trop grand : ligne %d' % (k - 1), 'message lu : %r' % msg)
         if msg == 'trop grand : ligne %d' % (k - 1):
             e.note1('numerotation', '« trop grand : ligne N » : N compte à partir de 0 (le contrat ne dit pas)')
@@ -1278,11 +1278,11 @@ def S87j_ouvrir(noyau):
         e.ok('...rien n\'est changé : %s est identique à l\'original' % nom, e.fichier(nom) == octs, _court(e.fichier(nom)))
         e.banc.images(10)
         e.ok('...la place est libre', not e.place_de('EDIT.IRX'), str(e.n_programmes()))
-    # 416 lignes : s'ouvre
-    m = ouvre(e, 'G416.TXT', G416, titre='416 lignes (le maximum) : le fichier s\'ouvre, « ligne 1/416 »')
+    # 832 lignes : s'ouvre
+    m = ouvre(e, 'G832.TXT', G832, titre='832 lignes (le maximum) : le fichier s\'ouvre, « ligne 1/832 »')
     e.op('ctrl_fin')
-    e.verif('Ctrl+Fin sur 416 lignes : la ligne 416, après « ligne 416 »')
-    e.ok('...la ligne d\'état dit « ligne 416/416 »', e.etat()['ligne'] == 416 and e.etat()['total'] == 416, '%r' % e.etat()['brut'])
+    e.verif('Ctrl+Fin sur 832 lignes : la ligne 832, après « ligne 832 »')
+    e.ok('...la ligne d\'état dit « ligne 832/832 »', e.etat()['ligne'] == 832 and e.etat()['total'] == 832, '%r' % e.etat()['brut'])
     e.cle('q', True)
     e.fermee(200)
     e.retour_terminal()
@@ -1351,7 +1351,7 @@ def S87k_gros_fichiers(noyau):
     lune, irx = d['apps/lune.c'], d['lib/irx.h']
     e = EssaiE('S87k', noyau, fichiers=[('f', 'LUNE.C', lune), ('f', 'IRXH.H', irx)])
     for n, k in refus:
-        e.note('MESURE : %s ne s\'ouvrirait pas dans l\'éditeur (§5.4 : 416 lignes de 255 caractères au plus) : la ligne %d est la première à dépasser' % (n, k))
+        e.note('MESURE : %s ne s\'ouvrirait pas dans l\'éditeur (rapport 35 §1 : 832 lignes de 255 caractères au plus) : la ligne %d est la première à dépasser' % (n, k))
     e.note('MESURE : les fichiers du dépôt (lignes, plus longue ligne) : %s' % ', '.join('%s %d/%d' % x for x in sorted(gros, key=lambda x: -x[1])[:8]))
     e.boot_t()
     for nom, octs, nl in (('LUNE.C', lune, None), ('IRXH.H', irx, None)):

@@ -5,11 +5,11 @@
    dessous en blanc. Une ligne de plus de 80 colonnes : tout le texte se décale de 40 colonnes quand le curseur sort à droite
    (ou revient quand il sort à gauche). Une tabulation du fichier occupe une case ; la touche Tab tape 4 espaces.
 
-   Où est le texte (§5.4) : pas dans la banque de données (8 192 mots), mais dans les banques en plus du programme, banque(0) à
-   banque(12) : une ligne par case de 256 mots (mot 0 = longueur, mots 1 à 255 = caractères), 32 cases par banque, donc 416 lignes.
-   La banque(13) est le presse-papiers (32 lignes). num[] donne la case de chaque ligne, dans l'ordre : insérer une ligne décale
-   num[], aucune ligne n'est recopiée. Les mots passent d'une banque à l'autre par lire_banque() et ecrire_banque() (banques.s).
-   La ligne en cours d'édition est dans lg[] (le cache de la ligne lgy) ; elle est réécrite dans sa case à chaque changement.
+   Où est le texte (rapport 35 §1) : dans les banques en plus du programme, banque(0) à banque(12) : une ligne par case de 128
+   mots, 64 cases par banque, donc 832 lignes. Une case est la suite d'octets « longueur, caractères 1 à 255 », deux par mot,
+   le premier dans l'octet bas. La banque(13) est le presse-papiers (32 lignes). num[0 .. nl - 1] donne la case de chaque
+   ligne, dans l'ordre, num[nl .. 831] les cases libres : insérer une ligne décale num[], aucune ligne n'est recopiée.
+   La ligne en cours d'édition est dans lg[] (le cache de la ligne lgy), dépliée ; elle est réécrite à chaque changement.
 
    Règle d'irx.h : pas d'evenement() avec un fichier ouvert. Le fichier est lu en entier avant la boucle et écrit en entier d'un coup. */
 #include "irx.h"
@@ -19,19 +19,18 @@
 enum {
     LC = 80, HL = 30,              /* colonnes et lignes visibles */
     LARGE = 648, HAUT = 500, XT = 4, YT = 2, YETAT = 484, DEC = 40,
-    NLMAX = 416, LMAX = 255, NPP = 32, NMES = 76,
+    NLMAX = 832, LMAX = 255, NPP = 32, NMES = 76,
     M_NORM = 0, M_QUIT, M_CHERCHE, M_LIGNE, M_FIN,      /* ce que fait le clavier */
     K_F2 = 0x13B, K_F3 = 0x13C, K_F5 = 0x13E, K_F6 = 0x13F, K_F10 = 0x143     /* 0x100 + code HID */
 };
 
 int f;                             /* la fenêtre */
 int bk[14];                        /* mes banques en plus : banque(0) à banque(13) */
-int num[NLMAX];                    /* num[y] : la case de la ligne y */
-int libre[NLMAX], nlibre;          /* les cases qui ne sont à aucune ligne */
+int num[NLMAX];                    /* num[0 .. nl - 1] : la case de chaque ligne ; ensuite, les cases libres */
 int nl;                            /* nombre de lignes (1 au moins) */
 int lg[256], lgy = -1;             /* la ligne lgy, en cours d'édition : lg[0] = longueur, lg[1...] = caractères */
 int tp[256];                       /* tampon de travail */
-int tmp[LC];                       /* un morceau de ligne, pour dessiner */
+int emb[128];                      /* une case, à deux caractères par mot */
 char rb[LC + 1];                   /* les colonnes visibles d'une ligne */
 int cy, cx;                        /* le curseur : ligne, colonne (0 à la longueur de la ligne) */
 int y0, x0;                        /* la première ligne et la première colonne visibles */
@@ -68,15 +67,22 @@ void msg(char *s) {
 }
 
 /* ---- les cases ---- */
-void lis(int c, int *d) {          /* la case c (longueur et caractères) dans d */
-    int b, o;
-    b = bk[c >> 5];
-    o = (c & 31) << 8;
+void lis(int c, int *d) {          /* la case c (longueur et caractères, un par mot) dans d[0 .. 255] */
+    int b, o, k, n, w;
+    b = bk[c >> 6];
+    o = (c & 63) << 7;
     lire_banque(b, o, d, 1);
-    if (d[0] > 0) lire_banque(b, o + 1, d + 1, d[0]);
+    n = (d[0] & 255) / 2 + 1;
+    if (n > 1) lire_banque(b, o + 1, d + 1, n - 1);
+    for (k = n - 1; k >= 0; k--) { w = d[k]; d[2 * k + 1] = (unsigned)w >> 8; d[2 * k] = w & 255; }   /* sur place, de la fin */
 }
 
-void ecris(int c, int *d) { ecrire_banque(bk[c >> 5], (c & 31) << 8, d, d[0] + 1); }
+void ecris(int c, int *d) {
+    int k, n;
+    n = d[0] / 2 + 1;
+    for (k = 0; k < n; k++) emb[k] = d[2 * k] | d[2 * k + 1] << 8;
+    ecrire_banque(bk[c >> 6], (c & 63) << 7, emb, n);
+}
 
 void charge(int y) {               /* lg = la ligne y */
     if (lgy != y) { lis(num[y], lg); lgy = y; }
@@ -88,46 +94,46 @@ int longueur(int y) {
     int t[1], c;
     if (y == lgy) return lg[0];
     c = num[y];
-    lire_banque(bk[c >> 5], (c & 31) << 8, t, 1);
-    return t[0];
+    lire_banque(bk[c >> 6], (c & 63) << 7, t, 1);
+    return t[0] & 255;
 }
 
 int ajoute_ligne(int y) {          /* une ligne vide en y ; 0 s'il n'y a plus de place */
-    int i;
-    int z[1];
-    if (nl >= NLMAX || !nlibre) return 0;
+    int i, c;
+    int z[2];
+    if (nl >= NLMAX) return 0;
+    c = num[nl];
     for (i = nl; i > y; i--) num[i] = num[i - 1];
-    num[y] = libre[--nlibre];
+    num[y] = c;
     nl++;
     lgy = -1;
-    z[0] = 0;
-    ecris(num[y], z);
+    z[0] = z[1] = 0;
+    ecris(c, z);
     return 1;
 }
 
 void retire_ligne(int y) {
-    int i;
-    libre[nlibre++] = num[y];
+    int i, c;
+    c = num[y];
     for (i = y; i < nl - 1; i++) num[i] = num[i + 1];
     nl--;
+    num[nl] = c;
     lgy = -1;
 }
 
 /* ---- le dessin ---- */
 void trame(int y) {                /* rb = les 80 colonnes visibles de la ligne y */
-    int i, n, c, b, o, t[1];
+    int i, n, c;
     for (i = 0; i < LC; i++) rb[i] = ' ';
     rb[LC] = 0;
     if (y >= nl) return;
-    c = num[y];
-    b = bk[c >> 5];
-    o = (c & 31) << 8;
-    lire_banque(b, o, t, 1);
-    n = t[0] - x0;
+    if (y != lgy) lis(num[y], tp);
+    n = (y == lgy ? lg[0] : tp[0]) - x0;
     if (n > LC) n = LC;
-    if (n <= 0) return;
-    lire_banque(b, o + 1 + x0, tmp, n);
-    for (i = 0; i < n; i++) rb[i] = tmp[i] < 32 ? ' ' : tmp[i];
+    for (i = 0; i < n; i++) {
+        c = y == lgy ? lg[x0 + 1 + i] : tp[x0 + 1 + i];
+        rb[i] = c < 32 ? ' ' : c;
+    }
 }
 
 void rangee(int r) {               /* dessine la rangée r (0 à 29) ; le curseur si c'est la sienne */
@@ -317,7 +323,7 @@ void suppr(void) {
 void entree(void) {                /* coupe la ligne au curseur, avec le retrait de la ligne */
     int i, n, a;
     charge(cy);
-    if (!ajoute_ligne(cy + 1)) { msg("plein (416 lignes)"); return; }
+    if (!ajoute_ligne(cy + 1)) { msg("plein (832 lignes)"); return; }
     a = lg[0];
     for (n = 0; n < cx && (lg[n + 1] == ' ' || lg[n + 1] == 9); n++) ;
     tp[0] = n + a - cx;
@@ -358,7 +364,7 @@ void copie_ligne(void) {                 /* Ctrl+C */
 void colle_pp(void) {              /* Ctrl+V : avant la ligne du curseur */
     int i;
     if (!npp) { msg("presse-papiers vide"); return; }
-    if (nl + npp > NLMAX) { msg("plein (416 lignes)"); return; }
+    if (nl + npp > NLMAX) { msg("plein (832 lignes)"); return; }
     for (i = 0; i < npp; i++) {
         ajoute_ligne(cy + i);
         lire_banque(bk[13], i << 8, tp, 1);
@@ -434,7 +440,7 @@ int trop(int y) {                  /* le fichier ne tient pas : -1 */
 }
 
 int lit_fichier(void) {            /* 0 lu ; 1 nouveau fichier ; -1 refusé (message écrit) */
-    int r, c, n, i;
+    int r, c, n;
     plire = flire = 0;
     r = fichier_op(1, nom, 0);
     if (r == -1) return 1;
@@ -446,8 +452,7 @@ int lit_fichier(void) {            /* 0 lu ; 1 nouveau fichier ; -1 refusé (mes
         if (c == 10 || (c < 0 && n)) {
             if (nl >= NLMAX) return trop(nl + 1);
             tp[0] = n;
-            num[nl] = nl;
-            ecris(nl, tp);
+            ecris(num[nl], tp);
             nl++;
             n = 0;
             if (c < 0) break;
@@ -457,10 +462,7 @@ int lit_fichier(void) {            /* 0 lu ; 1 nouveau fichier ; -1 refusé (mes
             tp[1 + n++] = c;
         }
     }
-    if (!nl) return 1;
-    nlibre = 0;
-    for (i = NLMAX - 1; i >= nl; i--) libre[nlibre++] = i;
-    return 0;
+    return nl ? 0 : 1;
 }
 
 int enregistre(void) {             /* 1 si c'est fait */
@@ -638,13 +640,9 @@ void clic(int x, int y) {
 }
 
 void init_vide(void) {             /* un texte d'une ligne vide */
-    int i;
     nl = 1;
-    num[0] = 0;
-    nlibre = 0;
-    for (i = NLMAX - 1; i > 0; i--) libre[nlibre++] = i;
-    tp[0] = 0;
-    ecris(0, tp);
+    tp[0] = tp[1] = 0;
+    ecris(num[0], tp);
     lgy = -1;
 }
 
@@ -653,6 +651,7 @@ int main(void) {
     char a[64], *p;
     int i, t, r;
     for (i = 0; i < 14; i++) bk[i] = banque(i);
+    for (i = 0; i < NLMAX; i++) num[i] = i;
     a[0] = 0;
     lire_arguments(a, 64);
     for (p = a; *p == ' '; p++) ;

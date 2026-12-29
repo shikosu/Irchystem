@@ -26,7 +26,7 @@ X0, Y0 = 4, 2                          # le caractère (c, l) est en x = 4 + 8 c
 BANDE_Y, BANDE_H = 484, 16             # la ligne d'état : de y = 484 à 500
 NOIR, BLANC, GRIS = MO.NOIR, MO.BLANC, MO.GRIS
 PAS_H = 40                             # le décalage horizontal
-MAX_LIGNES, MAX_COLS, CLIP_MAX = 416, 255, 32          # §5.4
+MAX_LIGNES, MAX_COLS, CLIP_MAX = 832, 255, 32          # §5.4, puis rapport 35 §1 (832 lignes)
 
 
 # ====================================================================================================== OCR
@@ -177,7 +177,7 @@ def lire_fichier(octets):
 
 
 def trop_grand(octets):
-    """§5.3, §5.4 : None si le fichier s'ouvre ; sinon le numéro (à partir de 1) de la première ligne qui dépasse : la 417e, ou la première de plus de 255 caractères."""
+    """§5.3, §5.4 : None si le fichier s'ouvre ; sinon le numéro (à partir de 1) de la première ligne qui dépasse : la 833e, ou la première de plus de 255 caractères."""
     L = lire_fichier(octets)
     for i, x in enumerate(L):
         if len(x) > MAX_COLS:
