@@ -564,6 +564,7 @@ int n_redimensionner(int f, int l, int h) {
     if (!taille_ok(l, h) || !grefait(&w->s, l, h)) return 0;
     abime_cadre(w);
     taille(w, l, h);
+    borne(w);                      /* un cadre qui sortait à gauche, rétréci, ne disparaît pas */
     abime_cadre(w);
     return 1;
 }
@@ -599,11 +600,13 @@ int *apres(int *t, char *nom) {    /* ce qui suit nom au début de t, ou 0 */
 
 /* REGLAGES.TXT (rapport 30 §3) : une ligne « nom=valeur » par réglage, lue dans tdem avant tout le reste ; une ligne inconnue ou
    fausse est sautée. */
+enum { REGMAX = 1024 };
 void reglages(void) {
     int n, r, v, b, *t, *q, *a, *fin;
-    n = lit_texte("REGLAGES.TXT", 1024);
+    n = lit_texte("REGLAGES.TXT", REGMAX + 1);   /* un de plus : une ligne coupée se reconnaît, et ne compte pas */
     for (t = tdem; t < tdem + n; t = q + 1) {
         for (q = t; q < tdem + n && *q != '\n'; q++) if (*q >= 'a' && *q <= 'z') *q -= 32;
+        if (q > tdem + REGMAX) break;
         fin = q;
         if (fin > t && fin[-1] == '\r') fin--;
         if ((a = apres(t, "FOND="))) {

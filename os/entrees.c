@@ -258,6 +258,10 @@ void lache(int bit, int boutons) {
         if (!boutons) prise_f = -1;
         return;
     }
+    if (glisse_f >= 0 && bit == glisse_b && menu_ouvert) {     /* le menu s'est ouvert par un autre bouton pendant qu'on déplaçait un cadre : */
+        glisse_f = -1;             /* ce lâcher finit le geste, et n'est pas pour le menu */
+        return;
+    }
     if (menu_ouvert && menu_appui) {
         menu_appui = 0;
         if (abs(px - mpx) <= 4 && abs(py - mpy) <= 4) return;     /* un clic : il reste ouvert */
@@ -375,8 +379,11 @@ void touche_lue(int d) {
 
 #ifdef IM1
 void entrees_debut(void) {
+    int b;
     if (etire) glisse_f = -1;      /* le lâcher a pu se perdre pendant outil() */
     etire = 0;
+    for (b = 1; b < 8; b <<= 1)    /* les autres boutons relâchés entre-temps : leur geste finit ici */
+        if (sb & ~SOU_ETAT & b) { sb &= ~b; lache(b, sb); }
     sb = SOU_ETAT & 7;
     sx = SOU_X; sy = SOU_Y; sz = SOU_Z;
     while (KBD_STATUS & 1) KBD_DATA;
