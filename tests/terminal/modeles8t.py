@@ -194,6 +194,8 @@ LISTE_AIDE = ['fichiers   : ls cat rm cp mv wc head tail grep hexdump df',
               '             cc as edit ; NOM [ARG...] [&] lance NOM.IRX',
               'médias     : gif play ; run PROG.IMX [ARG...]',
               'shell      : echo set unset sh exit efface aide ; NOM=valeur ; > >>',
+              'scripts    : if while for break continue test [ ] true false let read',       # rapport 31 §7
+              'enchaîner  : ; && || | (aide enchainer, aide tubes) ; more',
               'noms       : * et ? (aide jokers) ; Tab, Page haut (aide touches)',
               "aide CMD   : la syntaxe d'une commande"]
 

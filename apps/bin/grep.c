@@ -68,8 +68,9 @@ int c_grep(int n, char **a) {
     i = option(a, n, "invc", &gr_dr);
     if (i < 0) return 2;
     if (i >= n) return fx_arg(a[0], 0);
-    if (i == n - 1) return fx_arg(a[0], 3);
+    if (i == n - 1 && !(tx_tube & 1)) return fx_arg(a[0], 3);
     gr_m = a[i++];
+    if (i == n) return grep_un(0) == 130 ? fx_stop(a[0]) : !gr_vu;
     gr_noms = n - i > 1 || joker(a[i]);
     for (err = 0; i < n; i++) {
         k = pour_tous(a[i], grep_un);

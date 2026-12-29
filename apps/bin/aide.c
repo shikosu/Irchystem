@@ -24,6 +24,8 @@ int main(void) {
         puts("             cc as edit ; NOM [ARG...] [&] lance NOM.IRX");
         puts("m\xE9dias     : gif play ; run PROG.IMX [ARG...]");
         puts("shell      : echo set unset sh exit efface aide ; NOM=valeur ; > >>");
+        puts("scripts    : if while for break continue test [ ] true false let read");
+        puts("encha\xEEner  : ; && || | (aide enchainer, aide tubes) ; more");
         puts("noms       : * et ? (aide jokers) ; Tab, Page haut (aide touches)");
         puts("aide CMD   : la syntaxe d'une commande");
         return 0;
