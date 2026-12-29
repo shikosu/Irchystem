@@ -50,7 +50,7 @@ INVITE_REMPLACER, INVITE_PAR = 'remplacer : ', 'par : '
 CHOISIS = r'{n}(?!\d)'          # « la ligne d'état montre le nombre de caractères choisis » : le nombre, dans le message
 RE_CHOISIS = r'^(\d+) choisi'    # la forme du message, quand on le reconnaît
 
-MOTS = set('auto break case char const continue default do else enum extern for goto if int long return short signed sizeof static struct switch '
+MOTS = set('auto break case char const continue default do else enum extern for goto if int long register return short signed sizeof static struct switch '
            'typedef union unsigned void volatile while'.split())
 
 
