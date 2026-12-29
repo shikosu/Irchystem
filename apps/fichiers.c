@@ -33,11 +33,13 @@
    Ctrl+X, Ctrl+V ; F2 ; Suppr ; F7 ; F5. Glisser (bouton gauche tenu, plus de 4 px) : le choix va dans le dossier visé (cadre
    noir d'un pixel sur sa ligne) ou dans « ^ » (second cadre) ; Ctrl tenue au lâcher : copie. L'état dit « Déplacer 2 éléments
    dans NOM », « Copier 1 élément vers le dossier parent », « Déplacer 1 élément... » (rien sous le pointeur) ; le mot suit Ctrl
-   au mouvement suivant. Appui sur une ligne déjà choisie : le choix reste entier (pour le glisser), et se réduit à elle au
+   à l'image suivante. Appui sur une ligne déjà choisie : le choix reste entier (pour le glisser), et se réduit à elle au
    lâcher sans mouvement. Échap pendant le geste : rien.
    Nom sur la ligne (F2, ou +Doss. : une ligne de plus en tête, icône de dossier) : champ blanc à bord noir x 25-132, majuscules,
    12 caractères, curseur à la fin ; Retour arrière efface un caractère, Suppr efface tout ; Entrée valide, Échap ou un clic
-   n'importe où abandonne. Un nom refusé laisse le champ ouvert.
+   n'importe où abandonne. Un nom refusé laisse le champ ouvert. Un caractère interdit s'écrit dans
+   le champ et l'état le dit tout de suite (« pas d'espace dans un nom », « caractère refusé dans un nom : * » : " * + , / : ; <
+   = > ? [ \ ] | et hors de l'ASCII) ; Entrée dit alors « nom invalide ». Au 13e caractère, rien : « 12 caractères au plus ».
    Pendant un travail : seuls Échap, « Arrêter » et la molette. Pendant une question : ses réponses seulement.
 
    ---- Les questions : texte en (6, 334) sur fond GRIS de y 328 au bas ; boutons de y 355 à 376, le premier en x = 6, 8 px entre
@@ -75,7 +77,9 @@
    ---- Ne rien perdre ----
    Tout est examiné avant de commencer. Une copie écrit dans le flux du moniteur et ne prend le nom qu'à la fermeture ; arrêtée,
    elle est abandonnée. Déplacer est un renommer ; pour remplacer, l'ancien fichier est d'abord renommé ~R0.TMP, puis supprimé
-   quand le nouveau est en place (s'il reste un ~Rn.TMP, c'est l'ancien).
+   quand le nouveau est en place (s'il reste un ~Rn.TMP, c'est l'ancien). Si l'ancien n'a pu être ni remis ni supprimé, le
+   message est « carte illisible ; ancien NOM : dans ~R0.TMP » (ou une autre erreur à la place des deux premiers mots). Un
+   ~Rn.TMP déjà là n'est jamais effacé ni repris.
    Coller après « Copier » dans le même dossier : NOM~1.EXT, NOM~2.EXT... */
 #include "irx.h"
 #include "im1.h"
@@ -104,6 +108,7 @@ int ccoupe, colle_coupe;           /* « Couper » ; 1 : le travail en cours est
 
 /* glisser : 0 rien, 1 le bouton est tenu sur une ligne, 2 on glisse (après 4 px) */
 int gl, gl_x, gl_y, gl_i, gl_seul; /* gl_seul : au lâcher sans bouger, cette ligne reste seule choisie */
+int gl_ctrl;                       /* ce que dit l'état : 1 « Copier » */
 
 int mon_flux(void);
 void relit(void);
@@ -325,7 +330,7 @@ void avance_libre(void) {
     r = place_carte(libre_t);
     if (r == 1) return;
     libre_et = r;
-    images(f, 0);
+    images(f, gl == 2);
     if (mode != M_QUEST) dessine_etat();
     montrer(f);
 }
@@ -410,7 +415,6 @@ void relit(void) {
 
 /* ---- la fin du travail ---- */
 void finit(char *s) {              /* s : le message */
-    message(s);
     job = ph = 0;
     mode = M_NORM;
     images(f, 0);
@@ -418,6 +422,7 @@ void finit(char *s) {              /* s : le message */
     if (fermeture == 1) quitter(0);
     fermeture = 0;
     relit();
+    message(s);                    /* après : relit() a son propre message si la carte ne se lit plus */
     compte_libre();
     redessine();
 }
@@ -435,6 +440,7 @@ void arrete(int r) {
         ajoute_erreur(s, r);
         if (fait + faitd) cat(cat(cat(s + strlen(s), " ("), t), ")");
     }
+    if (r && orph) texte_orphelin(s, dernier(ed), r);
     finit(s);
 }
 
@@ -666,7 +672,8 @@ int remplace_par(void) {           /* es prend la place du fichier ed : l'ancien
     char tmp[PMAX], n[10];
     int i, r, t[3];
     strcpy(n, "~R0.TMP");
-    for (i = 0; i < 10; i++) {
+    for (i = 0; ; i++) {          /* un nom qui n'est pas pris : un ~Rn.TMP resté là n'est jamais touché */
+        if (i == 10) return -4;
         n[2] = '0' + i;
         if (!joint(tmp, dstp, n)) return -6;
         if (op(4, tmp, t) == -1) break;
@@ -675,10 +682,12 @@ int remplace_par(void) {           /* es prend la place du fichier ed : l'ancien
     if (r) return r;
     r = renomme_long(es, ed);
     if (r) {
-        renomme_long(tmp, ed);     /* remis comme avant */
+        if (renomme_long(tmp, ed)) orph = n[2];   /* pas remis comme avant : le dire */
         return r;
     }
-    return op(3, tmp, 0);
+    r = op(3, tmp, 0);
+    if (r) orph = n[2];
+    return r;
 }
 
 void pas_travail(void) {
@@ -774,7 +783,7 @@ void demarre_travail(int j) {
     int i;
     job = j;
     ph = 0;
-    pol = confirme = fermeture = prot = 0;
+    pol = confirme = fermeture = prot = orph = 0;
     if (j == J_SUPPR) colle_coupe = 0;
     fait = faitd = passe = 0;
     if (version() >= 0x0B01) arret(ARRET_RETIENS);
@@ -891,7 +900,6 @@ void nouveau(void) {
 
 int nom_bon(char *s) {             /* un nom 8.3 permis (comme fa_nom83 du noyau) */
     int i, j, p;
-    char *q;
     j = p = 0;
     for (i = 0; s[i]; i++) {
         if (s[i] == '.') {
@@ -900,8 +908,7 @@ int nom_bon(char *s) {             /* un nom 8.3 permis (comme fa_nom83 du noyau
             j = 0;
             continue;
         }
-        for (q = "\"*+,/:;<=>?[\\]|"; *q && *q != s[i]; q++) ;
-        if (*q || s[i] <= ' ' || s[i] >= 127 || j == (p ? 3 : 8)) return 0;
+        if (interdit(s[i]) || j == (p ? 3 : 8)) return 0;
         j++;
     }
     return j;
@@ -954,11 +961,15 @@ void saisit(int c, int mods) {
     else if (c == T_ENTREE) valide_nom();
     else if (c == T_ARRIERE) { if (n) saisie[n - 1] = 0; }
     else if (c == T_SUPPR) saisie[0] = 0;
-    else if (!(mods & 0x11) && c > 32 && c < 127 && n < 12) {
+    else if (!(mods & 0x11) && c >= 32 && c < 256) {
+        if (interdit(c) || n >= 12) texte_refus(c);   /* écrit quand même : on le voit, et Entrée dira « nom invalide » */
+        if (n >= 12) return;
         if (c >= 'a' && c <= 'z') c -= 32;
         saisie[n] = c;
         saisie[n + 1] = 0;
     }
+    if (mode == M_NOM && c != T_ENTREE)        /* tant que le champ garde un caractère interdit, l'état le dit */
+        for (n = 0; saisie[n]; n++) if (interdit(saisie[n])) { texte_refus(saisie[n]); break; }
 }
 
 void lance(char *prog, char *nom) {
@@ -1052,7 +1063,14 @@ int vise(int x, int y) {
     return i;
 }
 
+void dit_glisser(void) {
+    gl_ctrl = ctrl_tenu();
+    texte_glisser(cible_g, gl_ctrl);
+    redessine();
+}
+
 void fin_glisser(void) {
+    images(f, libre_et == 1);
     gl = 0;
     cible_g = -1;
     msg[0] = 0;
@@ -1060,24 +1078,16 @@ void fin_glisser(void) {
 
 void glisse(int x, int y) {
     int c;
-    char t[100], *p;
     if (gl == 1) {
         if (abs(x - gl_x) <= 4 && abs(y - gl_y) <= 4) return;
         gl = 2;
         clic_i = -1;
+        images(f, 1);              /* Ctrl se regarde à chaque image */
     }
     c = vise(x, y);
-    if (c == cible_g && msg[0]) return;
+    if (c == cible_g && msg[0] && gl_ctrl == ctrl_tenu()) return;
     cible_g = c;
-    p = cat(t, ctrl_tenu() ? "Copier " : "D\xE9placer ");
-    p = compte(p, nsel(), "\xE9l\xE9ment");
-    if (c == -2) cat(p, " vers le dossier parent");
-    else if (c >= 0) {
-        ent_lit(c, ent);
-        cat(cat(p, " dans "), ent);
-    } else cat(p, "...");
-    message(t);
-    redessine();
+    dit_glisser();
 }
 
 void lache(void) {
@@ -1231,7 +1241,7 @@ int charge(void) {
 }
 
 /* L'étirement (rapport 30 §2, version 0x0F01) : les fonctions 63 et 64 de la table, qu'irx.h ne connaît pas encore.
-   PAS ESSAYÉ : le noyau qui les a n'existait pas quand ceci a été écrit. */
+   Essayé avec le noyau qui les a : agrandir, puis réduire au minimum (440 x 200). */
 enum { TAILLE_ = 10 };
 void etirable_(int fen, int lmin, int hmin) {
     void (*p)(int, int, int);
@@ -1294,7 +1304,10 @@ int main(void) {
         else if (t == MOLETTE) molette(e.touche);
         else if (t == IMAGE) {
             if (job) { if (mode != M_QUEST) travaille(); }
-            else if (libre_et == 1) avance_libre();
+            else {
+                if (gl == 2 && gl_ctrl != ctrl_tenu()) dit_glisser();
+                if (libre_et == 1) avance_libre();
+            }
         }
     }
     return 0;

@@ -329,6 +329,43 @@ void texte_suppr(void) {
     strcpy(qtexte, s);
 }
 
+void texte_glisser(int c, int copie_la) {
+    char *p;
+    p = cat(msg, copie_la ? "Copier " : "D\xE9placer ");
+    p = compte(p, nsel(), "\xE9l\xE9ment");
+    if (c == -2) cat(p, " vers le dossier parent");
+    else if (c >= 0) {
+        ent_lit(c, ent);
+        cat(cat(p, " dans "), ent);
+    } else cat(p, "...");
+}
+
+void texte_orphelin(char *d, char *nom, int r) {
+    char *p;
+    d[0] = 0;
+    if (r == -8) strcpy(d, "carte illisible");
+    else ajoute_erreur(d, r);
+    p = cat(cat(cat(d + strlen(d), " ; ancien "), nom), " : dans ~R0.TMP");
+    p[-5] = orph;
+}
+
+int interdit(int c) {
+    char *q;
+    for (q = "\"*+,/:;<=>?[\\]|"; *q; q++) if (*q == c) return 1;
+    return c <= ' ' || c >= 127;
+}
+
+void texte_refus(int c) {
+    char *p;
+    if (c == ' ') strcpy(msg, "pas d'espace dans un nom");
+    else if (!interdit(c)) strcpy(msg, "12 caract\xE8res au plus");
+    else {
+        p = cat(msg, "caract\xE8re refus\xE9 dans un nom : ");
+        p[0] = c;
+        p[1] = 0;
+    }
+}
+
 void texte_conflit(void) {
     char *p;
     p = compte(qtexte, nconf, "fichier");
