@@ -1645,6 +1645,44 @@ def S87l2_enchainement(noyau):
     return e
 
 
+TAPE_C = r"""#include "irx.h"
+int t[3] = { 5 | 2, 1 ^ 3, ~0 };
+int main(void) {
+printf("%d %d %d\n", t[0], t[1], t[2] & 9);
+return 0;
+}
+"""
+
+
+def S87p_tout_au_clavier(noyau):
+    """S87p : un programme C entier tapé au clavier de l'IM-1, signes d'AltGr compris (rapport 05 §8, 0x0F01), puis enregistré, compilé et lancé."""
+    e = EssaiE('S87p', noyau, api8=True, cc=True)
+    e.boot_t()
+    ouvre(e, 'TAPE.C', b'')
+    for ch in TAPE_C:
+        if ch == '\n':
+            e.op('entree')
+        elif ch in BA.ALTGR:
+            e.banc.touche(BA.ALTGR[ch], (0xE6,))
+            e.m.taper(ch)
+        else:
+            e.frappe(ch)
+    e.verif('le programme tapé, avec # [ ] { } | ^ ~ et \\, est à l\'écran', hs_strict=False)
+    e.cle('s', True)
+    e.m.modif = False
+    e.attendre_message(re.compile('enregistr'), 400)
+    e.cle('q', True)
+    e.ok('Ctrl+Q : l\'éditeur se ferme', e.fermee(240), '')
+    e.retour_terminal()
+    e.sauvegarde_ok('TAPE.C sur la carte = le texte tapé', 'TAPE.C', e.m.octets())
+    r = e.cmd('cc tape.c', max_images=6000, lignes=18)
+    e.egal('« cc tape.c » : code de retour 0', e.code(), 0)
+    r = e.cmd('tape', max_images=600)
+    e.ok('« tape » écrit « 7 2 9 »', '7 2 9' in [x.strip() for x in r.lignes], 'écran : %s' % r.lignes[-4:])
+    e.bloc_fsck('S87p')
+    return e
+
+
 # ======================================================================================================
 #  S87m : deux éditeurs à la fois (§5)
 # ======================================================================================================
@@ -1901,7 +1939,7 @@ def S87x_banc_faux(noyau):
 
 # ======================================================================================================
 SCENARIOS = [S87a_affichage, S87b_deplacements, S87c_edition, S87d_enregistrer, S87e_quitter, S87f_chercher, S87g_aller_ligne, S87h_presse_papiers, S87i_souris, S87j_ouvrir,
-             S87k_gros_fichiers, S87l_compiler, S87l2_enchainement, S87m_deux_editeurs, S87n_banques, S87o_carte_pleine]
+             S87k_gros_fichiers, S87l_compiler, S87l2_enchainement, S87p_tout_au_clavier, S87m_deux_editeurs, S87n_banques, S87o_carte_pleine]
 SCENARIOS_FAUX = [S87x_banc_faux]
 ECRITURES = set()
 

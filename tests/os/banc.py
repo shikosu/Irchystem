@@ -49,6 +49,10 @@ def hid_caractere(c):
     raise ValueError('pas de touche pour %r' % c)
 
 
+# AltGr (contrat 05 §8, version 0x0F01) : la rangée des chiffres d'un clavier AZERTY de PC
+ALTGR = {'~': 0x1F, '#': 0x20, '{': 0x21, '[': 0x22, '|': 0x23, '`': 0x24, '\\': 0x25, '^': 0x26, '@': 0x27, ']': 0x2D, '}': 0x2E}
+
+
 def hid_lettre(c):
     """Le code HID de la touche qui donne la lettre `c` (minuscule, sans Maj) : sur AZERTY la touche « a » est le HID 0x14, pas 0x04."""
     h, maj = hid_caractere(c.lower())
@@ -159,6 +163,9 @@ class Banc:
 
     def taper(self, texte):
         for c in texte:
+            if c in ALTGR and c != '^':
+                self.touche(ALTGR[c], (0xE6,))
+                continue
             h, maj = hid_caractere('\r' if c == '\n' else c)
             self.touche(h, (0xE1,) if maj else ())
 

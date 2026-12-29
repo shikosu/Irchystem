@@ -26,6 +26,7 @@ int gvisible;                      /* celui que l'on voit ; on dessine dans l'au
 struct surface gcurs;              /* le pointeur */
 int gcarte;                        /* carte() : bit 0 = LINE_V, bit 1 = carte v2 (rapport 18 d'IM-1-gfx ; §10.1) */
 int glibre;                        /* places que l'on sait libres dans la file */
+int cfond = 0x4518;                /* la couleur du fond : le réglage 0 (rapport 30 §3) */
 
 /* ---- l'accès à la carte ---- */
 int glibrecmd;                     /* 1 : un programme envoie ses propres commandes (cible()) : on ne suppose rien */
@@ -149,6 +150,20 @@ void grend(struct surface *s) {
     nlib++;
 }
 
+/* La surface s passe à large x haut ; son image est perdue. Rend 0 si la place manque, même en rendant s (avec les blocs libres
+   qui la touchent) : rien n'a changé alors (rapport 30 §2). */
+int grefait(struct surface *s, int large, int haut) {
+    unsigned d, n, v, m;
+    int i;
+    d = s->h << 10 | s->l >> 6;
+    n = v = gblocs(s->large, s->haut);
+    m = gblocs(large + 1 & -2, haut);
+    for (i = 0; i < nlib && libn[i] < m; i++) if (libd[i] + libn[i] == d || libd[i] == d + n) v += libn[i];
+    if (i == nlib && v < m) return 0;
+    grend(s);
+    return gsurface(s, large, haut);
+}
+
 /* ---- polices : 8 au plus, coloriées quand un couple de couleurs sert pour la première fois ----
    La 0 et la 1 sont celles du noyau (noir et blanc sur transparent) ; quand les 8 sont prises, la
    dernière est recoloriée pour chaque nouveau couple. Papier transparent = CLE (TRANSPARENT d'irx.h,
@@ -255,7 +270,7 @@ void mo_dessine(int met) {
     unsigned h, l, a, m, v, fond, g, *p, *q, *w, *f;
     int x, y;
     g = GWIN_BANK;
-    fond = 0x4518;
+    fond = cfond;
     q = (unsigned *)tdem + 384;
     f = gfleche;
     w = gmontre;
@@ -333,7 +348,7 @@ int gdebut(void) {                 /* 0 = pas de carte graphique utilisable */
     }
     gpointeur();
     gvisible = 0;
-    for (i = 0; i < 2; i++) { gcible(gecran + i); gefface(0x4518); }
+    for (i = 0; i < 2; i++) { gcible(gecran + i); gefface(cfond); }
 #ifdef IM1
     gattend();
     DISP_BASE_H = 0;

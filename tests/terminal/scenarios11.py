@@ -850,11 +850,11 @@ def S102c_quitter_sans_texte(noyau):
 
 # ====================================================================================================== S103
 def S103a_codes_sans_arret(noyau):
-    """S103 : version() = 0x0E01 ; arret() sans arrêt demandé : -10 et 0 ; les codes seuls n'éteignent rien."""
+    """S103 : version() = 0x0F01 ; arret() sans arrêt demandé : -10 et 0 ; les codes seuls n'éteignent rien."""
     e = pret(E11('S103a', noyau))
     e.vide_prog('c')
     v = e.um('VERSION')
-    e.egal('version() = 0x0E01', '0x%04X' % (int(v[-1][0]) & 0xFFFF) if v else None, '0x0E01')
+    e.egal('version() = 0x0F01', '0x%04X' % (int(v[-1][0]) & 0xFFFF) if v else None, '0x0F01')
     for mot, veut, quoi in (('ANNULE_RIEN', -10, 'arret(0) sans demande'), ('AUTRE4', -10, 'arret(4)'), ('AUTRE_M1', -10, 'arret(-1)'), ('AUTRE100', -10, 'arret(100)'),
                             ('LAISSE_SANS_MARQUE', 0, 'arret(3) sans marque'), ('RETIENS', 0, 'arret(2)'), ('RETIENS2', 0, 'arret(2) deux fois'), ('LAISSE', 0, 'arret(3)'),
                             ('ANNULE_RIEN2', -10, 'arret(0) après les marques')):

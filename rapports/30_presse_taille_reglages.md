@@ -1,6 +1,6 @@
 # 30. Presse-papiers, fenêtres que l'on étire, réglages (lots S4, S5 et S6, côté noyau)
 
-**v1.1, 29/12/2026** (coin sur la zone utile, fin du geste). Contrat. `version()` = `0x0F01`. Quatre fonctions de plus, 62 à 65 ; les autres ne changent pas. Un programme qui ne s'en sert pas ne voit aucune différence, à une exception près : le fond et la vitesse de la souris, si la carte contient un `REGLAGES.TXT`.
+**v1.2, 29/12/2026** (coin sur la zone utile, fin du geste, `\r`, fenêtre toujours visible). Contrat. Codé : 1 157 mots pour l'agent, corrections comprises ci-dessous (§6). `version()` = `0x0F01`. Quatre fonctions de plus, 62 à 65 ; les autres ne changent pas. Un programme qui ne s'en sert pas ne voit aucune différence, à une exception près : le fond et la vitesse de la souris, si la carte contient un `REGLAGES.TXT`.
 
 Déclarations dans un nouveau fichier `lib/plus.h`, à inclure après `irx.h`, sur le modèle de `lib/arret.h` : `irx.h` ne grandit pas, pour ne pas prendre la place des noms de `cc` ni celle des programmes déjà pleins.
 
@@ -29,7 +29,7 @@ Les raccourcis (Ctrl+C, Ctrl+X, Ctrl+V) sont l'affaire des programmes : `touche`
 `void etirable(int f, int lmin, int hmin)` : l'utilisateur peut étirer la fenêtre, jamais en dessous de `lmin` × `hmin` (zone utile). `lmin` = 0 : elle ne s'étire plus. **À la création, une fenêtre ne s'étire pas** : le choix C1 reste vrai pour tous les programmes actuels.
 
 `int redimensionner(int f, int large, int haut)` : change la zone utile. Rend 1, ou 0 si `f` n'est pas à l'appelant, si les dimensions sont refusées (les limites de `fenetre()`) ou si la mémoire graphique manque. Après un 0, **la fenêtre garde sa taille et son image**. Après un 1 :
-- la zone utile est blanche, les images cachées (`cacher`) sont rendues, le coin haut gauche ne bouge pas ;
+- la zone utile est blanche, les images cachées (`cacher`) sont rendues, le coin haut gauche ne bouge pas, sauf s'il le faut pour garder 32 px de la barre à l'écran ;
 - marche aussi sur une fenêtre qui n'est pas étirable ;
 - à la même taille : pareil, l'image est effacée.
 
@@ -58,7 +58,7 @@ Les raccourcis (Ctrl+C, Ctrl+X, Ctrl+V) sont l'affaire des programmes : `touche`
 - Souris : le reste de la division est gardé d'un relevé à l'autre, par axe. À 8, vingt relevés de 1 px font 10 px, et un aller-retour ramène le pointeur au même endroit. À 16, le pointeur bouge **exactement** comme avant.
 - La fonction ne touche pas à la carte SD : c'est l'application Réglages (lot A2) qui écrira le fichier.
 
-**`REGLAGES.TXT`**, à la racine, lu une fois au départ, avant les programmes de `DEMARRE.TXT` : une ligne `nom=valeur` par réglage, sans espace. 1 024 caractères au plus sont lus.
+**`REGLAGES.TXT`**, à la racine, lu une fois au départ, avant les programmes de `DEMARRE.TXT` : une ligne `nom=valeur` par réglage, sans espace. Les 1 024 premiers caractères comptent, sans les `\r` ; une ligne qui dépasse ne compte pas.
 
 | Ligne | Valeur |
 |---|---|
@@ -78,3 +78,12 @@ Le noyau a 5 900 mots libres après S0, pile comprise. Ce lot doit en prendre **
 - Étirer : contour au pixel près et sans trace, pendant qu'une autre fenêtre s'anime ; minimum, bords de l'écran, coin d'une fenêtre fixe, clic simple ; mémoire pleine ; images cachées ; fenêtre fermée et bureau changé pendant le geste.
 - Réglages : chaque ligne juste, fausse, répétée ; fichier absent, vide, coupé à 1 024 ; retour exact du pointeur à toutes les vitesses.
 - Régression complète : 0 échec, avec les seuls changements de `version()`.
+
+## 6. Écarts et précisions (29/12/2026)
+
+- `pos` < 0 rend −10 même pour `op` 2. Les caractères sont gardés sur 8 bits.
+- `redimensionner()` compte la place que la fenêtre rend elle-même : elle peut changer de taille quand la mémoire graphique est pleine.
+- Un minimum qui ne tient pas jusqu'au bord de l'écran l'emporte : le contour déborde. `etirable()` ramène `lmin` et `hmin` aux limites de `fenetre()`.
+- `outil()` et `plein()` arrêtent le geste. `heure=HH:MM:SS` est refusé dans `REGLAGES.TXT`.
+- L'écran « Irchystem est arrêté » garde le bleu d'origine : son texte noir serait illisible sur un fond sombre.
+- Deux défauts plus anciens corrigés au passage : une fenêtre que l'on déplaçait restait collée au pointeur si un menu s'ouvrait par un autre bouton ; un bouton relâché pendant un `cc` restait « tenu » au retour.

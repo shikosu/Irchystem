@@ -1,6 +1,6 @@
 # 31. Le shell : enchaîner, décider, répéter, tubes (lots S2 et S3)
 
-**v1.0, 29/12/2026.** Contrat. Suite du [rapport 08](08_terminal.md) §3, qui reste vrai sauf ce qui est écrit ici. Dans le Terminal seulement : ni le noyau ni `cc` ne changent. Le code va dans la deuxième banque du Terminal (lot S1).
+**v1.1, 29/12/2026** (précisions du §9). Contrat. Suite du [rapport 08](08_terminal.md) §3, qui reste vrai sauf ce qui est écrit ici. Dans le Terminal seulement : ni le noyau ni `cc` ne changent. Le code va dans la deuxième banque du Terminal (lot S1).
 
 **Règle d'or : un script ou une ligne d'aujourd'hui donne exactement le même résultat**, sauf s'il contient `;`, `|`, `&&` ou un des nouveaux mots hors des guillemets.
 
@@ -87,3 +87,12 @@ fi
 - `let` : 2 000 expressions au hasard, débordements compris.
 - Tubes : 0, 1, 15 999, 16 000 et 16 001 caractères ; trois tubes ; chaque filtre ; programme qui ne lit pas tout.
 - Régression : tous les bancs du Terminal (S80 à S103), 0 échec.
+
+## 9. Précisions (29/12/2026)
+
+- `|`, `[`, `]` et `#` se tapent par AltGr depuis le noyau `0x0F01` (rapport 05 §8) : avant, le clavier de l'IM-1 ne les avait pas.
+- Un mot réservé (`if`, `fi`, `done`…) n'en est un qu'à la place d'une commande : `echo fi` écrit `fi`.
+- Règle d'or : un `>` venu d'une variable redirige, comme aujourd'hui (`Z="> F" ; echo x $Z`). Seuls `;`, `|`, `&&` et `||` venus d'une variable sont ordinaires.
+- `let` : une variable vide vaut 0, même écrite `$Z` ; un résultat nul rend le code 0.
+- `for` : un joker ne prend pas les dossiers (rapport 10, choix N6) ; entre guillemets, le mot est pris tel quel.
+- Échap pendant `read` : code 130, et toute la ligne ou le script s'arrête.

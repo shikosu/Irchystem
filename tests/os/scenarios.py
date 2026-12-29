@@ -932,6 +932,15 @@ def S10_clavier(noyau):
     e.ok('§8 : Maj droite + a : touche 65, mods 0x20', [t[5:] for t in ev] == [(65, 0x20)], str(ev))
     ev, _ = tape(BA.hid_lettre('e'), (0xE6,))
     e.ok('§8 (v0.3) : AltGr + e (sans caractère AltGr) : touche 101, mods 64', [t[5:] for t in ev] == [(101, 64)], str(ev))
+    recu = []
+    for c in BA.ALTGR:                                  # 0x0F01 : ~ # { [ | ` \\ ^ @ ] } par AltGr et la rangée des chiffres
+        ev, _ = tape(BA.ALTGR[c], (0xE6,))
+        recu.append([t[5:] for t in ev] == [(ord(c), 64)])
+    e.ok('§8 (0x0F01) : AltGr et la rangée des chiffres : %s, mods 64' % ' '.join(BA.ALTGR), all(recu), str(recu))
+    ev, _ = tape(0x1E, (0xE6,))
+    e.ok('§8 : AltGr + 1 (sans caractère AltGr) : « & », mods 64', [t[5:] for t in ev] == [(38, 64)], str(ev))
+    ev, _ = tape(0x1F)
+    e.ok('§8 : la même touche sans AltGr : « é »', [t[5:] for t in ev] == [(0xE9, 0)], str(ev))
     # ordre de frappe
     mm = e.marque()
     for c in 'bonjour':
@@ -1192,7 +1201,7 @@ def S14_banques(noyau):
         e.ok('ces banques ne sont pas celles du code et des données des places (64 + 16 k, 65 + 16 k)', all(v not in {64 + 16 * k for k in range(16)} | {65 + 16 * k for k in range(16)} for v in tout), str(sorted(tout)))
     ms = e.msgs('INFO')
     v = {x[1]: int(x[2]) for x in ms if len(x) == 3 and x[1] in ('V', 'L', 'H', 'C')}
-    e.ok('version() >= 0x0501 (0x0501 au contrat 05, 0x0601 au 06, 0x0701 au 07, 0x0801 et 0x0802 au 08, 0x0901 et 0x0902 au 09, 0x0B01 au 11, 0x0C02 au 13, 0x0D01 au 18, 0x0E01 au 26), ecran_large() = 1280, ecran_haut() = 720', (v.get('V') or 0) in (0x0501, 0x0601, 0x0701, 0x0801, 0x0802, 0x0901, 0x0902, 0x0B01, 0x0C02, 0x0D01, 0x0E01) and v.get('L') == 1280 and v.get('H') == 720, str(v))
+    e.ok('version() >= 0x0501 (0x0501 au contrat 05, 0x0601 au 06, 0x0701 au 07, 0x0801 et 0x0802 au 08, 0x0901 et 0x0902 au 09, 0x0B01 au 11, 0x0C02 au 13, 0x0D01 au 18, 0x0E01 au 26, 0x0F01 au 30), ecran_large() = 1280, ecran_haut() = 720', (v.get('V') or 0) in (0x0501, 0x0601, 0x0701, 0x0801, 0x0802, 0x0901, 0x0902, 0x0B01, 0x0C02, 0x0D01, 0x0E01, 0x0F01) and v.get('L') == 1280 and v.get('H') == 720, str(v))
     e.ok('carte() : bit 0 (LINE_V) et bit 1 (v2) comme la carte émulée (%s)' % e.banc.carte, v.get('C') == e.banc.carte.code, str(v))
     return e
 
@@ -1498,6 +1507,45 @@ def S21_releve_unique(noyau):
     e.comparer('… bouton relâché : toujours rien')
     return e
 
+
+
+def S21c_entre_deux_lectures(noyau):
+    """§8 (29/12) : un rapport de souris (appui gauche + déplacement) qui arrive ENTRE deux lectures des registres de la souris : l'appui compte quand même
+    à la position d'avant, et la fenêtre est glissée de la même quantité, quel que soit l'instant."""
+    e = Essai('S21c_entre_deux_lectures', noyau, ['ECHO.IRX'])
+    if not e.demarrer(1):
+        return e
+    a = e.ajouter('ECHO')
+    e.banc.images(4)
+    cpu = e.banc.cpu
+    vraie = cpu.io_read
+    for k in range(1, 9):                              # après la k-ième lecture : deux tours de relevé au moins
+        dx, dy = (90, 50) if k & 1 else (-90, -50)
+        px, py = a.point_barre()
+        e.vers(px, py)
+        e.banc.images(3)
+        m = e.marque()
+        vues = []
+
+        def lit(r):
+            v = vraie(r)
+            if 0x03 <= r <= 0x06:                      # SOU_ETAT, SOU_X, SOU_Y, SOU_Z
+                vues.append(r)
+                if len(vues) == k:
+                    cpu.souris(dx, dy, 1)
+            return v
+        cpu.io_read = lit
+        try:
+            e.banc.images(4)
+        finally:
+            cpu.io_read = vraie
+        a.x += dx
+        a.y += dy
+        e.p = (e.p[0] + dx, e.p[1] + dy)
+        e.comparer('rapport arrivé juste après la lecture n° %d de la souris (registre 0x%X) : la fenêtre est glissée de (%+d, %+d)' % (k, 0xF000 + (vues[k - 1] if len(vues) >= k else 0), dx, dy))
+        e.ok('… sans APPUI dans la zone utile', not e.evts('ECHO', m, (4,)), str(e.evts('ECHO', m)))
+        e.relacher()
+    return e
 
 
 def S21b_seuil_glisser(noyau):
@@ -2383,13 +2431,13 @@ def S24f_encre_transparente(noyau):
 SCENARIOS = [S01_demarrage, S02_pointeur, S03_clic_active, S04_deplacer, S05_empiler, S06_fermer_menu, S07_menu_fond, S07b_menu_25_lignes, S08_deux_animes,
              S09_souris_evenements, S10_clavier, S11_effets_programme, S12_quitter_programme, S13a_file_12, S13b_file_pleine, S13c_bouge_17,
              S13d_bouge_limite, S13e_image_unique, S14_banques, S15_lenteur, S16_places, S17_quitter_irchystem, S17b_quitter_sourd, S18_cascade_apres_fermeture,
-             S19_titre_et_bourrage, S20_papier, S21_releve_unique, S21b_seuil_glisser,
+             S19_titre_et_bourrage, S20_papier, S21_releve_unique, S21b_seuil_glisser, S21c_entre_deux_lectures,
              S22a_menu_ouvre, S22b_fermer_clic, S22c_fermer_glisse, S22d_arriere_clic, S22e_arriere_glisse, S22f_arriere_seule, S22g_sans_rien, S22l_clic_autre_fenetre, S22h_evenements,
              S22i_exclusifs, S22j_bord, S22k_fermee_par_son_programme, S23a_fond_irx, S23b_fond_16,
              S24a_carte_registre, S24b_titre_mots, S24c_coupe_bord, S24d_coupe_fenetre, S24e_polices_depart, S24f_encre_transparente]
 NOMS = ['S01_demarrage', 'S02_pointeur', 'S03_clic_active', 'S04_deplacer', 'S05_empiler', 'S06_fermer_menu', 'S07_menu_fond', 'S07b_menu_25', 'S08_deux_animes',
         'S09_souris_evenements', 'S10_clavier', 'S11_effets_programme', 'S12_quitter_programme', 'S13a_file_12', 'S13b_file_pleine', 'S13c_bouge_17', 'S13d_bouge_limite', 'S13e_image_unique', 'S14_banques',
-        'S15_lenteur', 'S16_places', 'S17_quitter_irchystem', 'S17b_quitter_sourd', 'S18_cascade', 'S19_titre_bourrage', 'S20_papier', 'S21_releve_unique', 'S21b_seuil_glisser',
+        'S15_lenteur', 'S16_places', 'S17_quitter_irchystem', 'S17b_quitter_sourd', 'S18_cascade', 'S19_titre_bourrage', 'S20_papier', 'S21_releve_unique', 'S21b_seuil_glisser', 'S21c_entre_deux_lectures',
         'S22a_menu_ouvre', 'S22b_fermer_clic', 'S22c_fermer_glisse', 'S22d_arriere_clic', 'S22e_arriere_glisse', 'S22f_arriere_seule', 'S22g_sans_rien', 'S22l_clic_autre_fenetre', 'S22h_evenements',
         'S22i_exclusifs', 'S22j_bord', 'S22k_fermee_par_son_programme', 'S23a_fond_irx', 'S23b_fond_16',
         'S24a_carte_registre', 'S24b_titre_mots', 'S24c_coupe_bord', 'S24d_coupe_fenetre', 'S24e_polices_depart', 'S24f_encre_transparente']

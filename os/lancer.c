@@ -65,7 +65,7 @@ void bk_ecrit(int b, int adr, char *s, int n) {
     BANK1 = b1;
 }
 #else
-unsigned mbanc[3][8192];           /* sur le Mac : les banques 41 à 43 */
+unsigned mbanc[7][8192];           /* sur le Mac : les banques 41 à 47 */
 void bk_lit(int b, int adr, char *d, int n) { int i; for (i = 0; i < n; i++) d[i] = mbanc[b - B_ARGS][adr + i]; }
 void bk_ecrit(int b, int adr, char *s, int n) { int i; for (i = 0; i < n; i++) mbanc[b - B_ARGS][adr + i] = s[i]; }
 #endif
@@ -211,12 +211,12 @@ char *menu_nom(int i) { return (char *)tdem + TTEXTE + (NOMMENU + 1) * i; }
 char *menu_fic(int i) { return (char *)tdem + TDEM - NMENU * (NOMDEM + 1) + (NOMDEM + 1) * i; }
 asm(".equ _mnom, _police + 1198");  /* le nom « mnom » (17 x 25 mots) reste dans noyau.sym pour les bancs : tdem + TTEXTE */
 
-int lit_demarre(void) {            /* rend le nombre de caractères */
+int lit_texte(char *nom, int max) {          /* au plus max caractères du fichier, dans tdem ; rend leur nombre */
     int k;
-    if (!ouvre_lecture("DEMARRE.TXT")) return 0;
+    if (!ouvre_lecture(nom)) return 0;
     k = 0;
-    while (k < TTEXTE) {
-        if (apific(7, tdem + k, 1, TTEXTE - k) || !nbfic) break;
+    while (k < max) {
+        if (apific(7, tdem + k, 1, max - k) || !nbfic) break;
         k += nbfic;
     }
     return k;
@@ -224,7 +224,8 @@ int lit_demarre(void) {            /* rend le nombre de caractères */
 #else
 int lancer_arg(char *nom, char *ligne, int lien) { (void)nom; (void)ligne; (void)lien; return -1; }
 int lancer(char *nom) { (void)nom; return -1; }
-int lit_demarre(void) { return 0; }
+int lit_texte(char *nom, int max) { (void)nom; (void)max; return 0; }
+enum { TTEXTE = 0 };
 int tdem[1];
 enum { NOMDEM = 24 };
 char mnom[NMENU][NOMMENU + 1], mfic[NMENU][NOMDEM + 1];
@@ -239,7 +240,7 @@ int ndem;
 void demarre(void) {
     int n, i, j, k, e, c;
     char *m, *f;
-    n = lit_demarre();
+    n = lit_texte("DEMARRE.TXT", TTEXTE);
     mnb = 0;
     i = 0;
     while (i < n && mnb < NMENU - 1) {

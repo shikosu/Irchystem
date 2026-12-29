@@ -1,0 +1,29 @@
+/* plus.h : les fonctions 62 à 65 du noyau (rapport 30, version 0x0F01) : presse-papiers, fenêtres que l'on étire, réglages. À inclure
+   après irx.h. À part, comme arret.h, pour qu'irx.h ne prenne pas plus de place de noms dans cc.
+   Avant 0x0F01, ces places de la table sont vides (un appel relancerait le moniteur) : regarder version() d'abord. */
+struct noyau_plus {
+    int (*presse)(int op, int pos, int *d, int n);                 /* 62 */
+    void (*etirable)(int f, int lmin, int hmin);                   /* 63 */
+    int (*redimensionner)(int f, int large, int haut);             /* 64 */
+    int (*reglage)(int op, int v);                                 /* 65 */
+};
+#define NOYAU_PLUS ((struct noyau_plus *)0x107E)   /* 0x1040 + 62 */
+
+/* Le presse-papiers : un seul texte pour tout le système, un caractère par mot, 8 192 au plus, lignes finies par '\n'. Copier : vider,
+   puis ajouter, sans evenement() entre les deux.
+   PRESSE_NB : le nombre de caractères gardés ; PRESSE_VIDE : 0 ; PRESSE_AJOUTE : met d[0..n-1] à la fin, rend le nombre mis (moins que n :
+   c'est plein) ; PRESSE_LIT : copie dans d au plus n caractères à partir de pos, rend leur nombre. -10 : op, pos ou n faux. */
+enum { PRESSE_NB = 0, PRESSE_VIDE, PRESSE_AJOUTE, PRESSE_LIT, PRESSE_MAX = 8192 };
+int presse(int op, int pos, int *d, int n) { return NOYAU_PLUS->presse(op, pos, d, n); }
+
+/* L'événement TAILLE : l'utilisateur a étiré la fenêtre ; x, y = la zone utile demandée. Rien n'a encore changé : c'est au programme
+   d'appeler redimensionner(), puis de tout redessiner. */
+enum { TAILLE = 10 };
+void etirable(int f, int lmin, int hmin) { NOYAU_PLUS->etirable(f, lmin, hmin); }      /* jamais sous lmin x hmin ; lmin = 0 : ne s'étire plus */
+int redimensionner(int f, int large, int haut) { return NOYAU_PLUS->redimensionner(f, large, haut); }   /* 1 : zone utile blanche, images
+                                   cachées rendues ; 0 : la fenêtre garde sa taille et son image */
+
+/* Les réglages : reglage(REG_FOND, 0) lit, reglage(REG_ECRIT + REG_FOND, v) écrit (0 ; -10 : valeur ou op faux). Rien n'est écrit
+   sur la carte SD : REGLAGES.TXT est lu une fois au départ. */
+enum { REG_FOND = 0, REG_SOURIS, REG_ECRIT = 16 };     /* couleur RGB565 ; vitesse de la souris en seizièmes, 4 à 64 */
+int reglage(int op, int v) { return NOYAU_PLUS->reglage(op, v); }

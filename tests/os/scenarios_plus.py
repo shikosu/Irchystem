@@ -826,7 +826,7 @@ def E02_contour_fenetre_animee(noyau):
     """La fenêtre étirée s'anime elle-même : le contour reste par-dessus ses dessins."""
     w = Fen(200, 150, 300, 200, etir=(40, 30), anime=True)
     v = Fen(420, 300, 200, 120, coul=COULS[2])
-    e = Essai('E02_animee', noyau, ([w, v],))
+    e = Essai('E02_animee', noyau, ([v, w],))          # w devant : v couvrirait le coin que l'on tire
     e.demarrer()
     g = Geste(e, w, devant=True)
     vus = set()
@@ -1483,6 +1483,9 @@ def rvb(r, v, b):
 def lire_reglages(data):
     """Le modèle de REGLAGES.TXT : {fond, souris, heure}."""
     r = dict(fond=FOND0, souris=16, heure=(0, 0))
+    data = data.replace(b'\r', b'')          # v1.2 : les CR ne comptent pas, et une ligne qui dépasse les 1 024 non plus
+    if len(data) > 1024 and data[1024:1025] != b'\n':
+        data = data[:data.rfind(b'\n', 0, 1024) + 1]
     for ligne in data[:1024].split(b'\n'):
         if ligne.endswith(b'\r'):
             ligne = ligne[:-1]
@@ -1602,7 +1605,8 @@ def R03_repetee_et_1024(noyau):
            ('ligne qui commence au 1 025e : ignorée', jusqu_a(1024, b'souris=48\nfond=FFFFFF\nheure=10:10\n')),
            ('fond coupé après 5 chiffres : sauté', jusqu_a(1024 - 10, b'fond=123456\n')),
            ('heure coupée : sautée', jusqu_a(1024 - 9, b'heure=10:10\n')),
-           ('CR LF comptés dans les 1 024', b'\r\n' * 500 + b'# 123456789012345\r\n' + b'souris=33\r\n' + b'fond=00FF00\r\n'),
+           ('les CR ne comptent pas dans les 1 024', b'\r\n' * 990 + b'souris=33\r\n' + b'fond=00FF00\r\n' + b'souris=20\r\n' + b'fond=0000FF\r\n'),
+           ('nombre coupé à 1 024 : la ligne ne compte pas', jusqu_a(1024 - 8, b'souris=40\n')),
            ('fichier de 3 000 octets', b'souris=12\n' + b'# zzzzzzz\n' * 300 + b'souris=48\n')]
     return _departs(noyau, 'R03_1024', cas)
 
