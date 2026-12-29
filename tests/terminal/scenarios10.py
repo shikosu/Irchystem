@@ -169,7 +169,7 @@ def S96a_tab(noyau):
     e.boot_t()
     for quoi, tape, veut in [
             ('un seul fichier : fini, avec une espace', 'cat seu', 'cat seul.dat '),
-            ('une majuscule tapée : en majuscules', 'cat SE', 'cat SEUL.DAT '),
+            ('une majuscule tapée : en majuscules', 'cat SEU', 'cat SEUL.DAT '),
             ('un dossier : fini, avec « / »', 'ls j', 'ls jeux/'),
             ('la partie commune seulement', 'cat al', 'cat alph'),
             ('dans un dossier', 'cat jeux/s', 'cat jeux/sous/'),

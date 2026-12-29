@@ -103,4 +103,4 @@ fi
 - Le premier programme d'un tube garde le clavier : s'il lit son entrée, il attend, comme dans `sh`.
 - `read` lit toujours le clavier, même dans un tube. `more` redirigé ou au milieu d'un tube fait comme `cat`.
 - Le Terminal lit `TERMINAL.BK2` par morceaux après avoir montré l'invite : un fichier reste ouvert d'un tour à l'autre, contre la règle d'`irx.h`. Si la somme est fausse, tout est relu d'une traite.
-- Place après ce lot : banque 1, 644 mots libres ; banque 2, 220 ; pile, 275 mots jamais touchés.
+- Place après ce lot : banque 1, 635 mots libres ; banque 2, 152 ; pile, 275 mots jamais touchés.
