@@ -323,7 +323,6 @@ int n_rep(void) { return qui == Q_REMPL ? 3 : 2; }
 
 void compte_libre(void) {
     libre_et = 1;
-    images(f, 1);
 }
 
 void avance_libre(void) {
@@ -331,7 +330,6 @@ void avance_libre(void) {
     r = place_carte(libre_t);
     if (r == 1) return;
     libre_et = r;
-    images(f, gl == 2);
     if (mode != M_QUEST) dessine_etat();
     montrer(f);
 }
@@ -418,7 +416,6 @@ void relit(void) {
 void finit(char *s) {              /* s : le message */
     job = ph = 0;
     mode = M_NORM;
-    images(f, 0);
     if (version() >= 0x0B01) arret(fermeture == 2 ? ARRET_ANNULE : ARRET_LAISSE);
     if (fermeture == 1) quitter(0);
     fermeture = 0;
@@ -788,7 +785,6 @@ void demarre_travail(int j) {
     if (j == J_SUPPR) colle_coupe = 0;
     fait = faitd = passe = 0;
     if (version() >= 0x0B01) arret(ARRET_RETIENS);
-    images(f, 1);
     if (libre_et == 1) libre_et = -1;
     if (j != J_COPIE && !jsrc[1])
         for (i = 0; i < nit; i++) {
@@ -919,7 +915,6 @@ void applique_nom(void) {          /* « saisie » devient le nom de « vieux »
     char de[PMAX], vers[PMAX];
     int r, i;
     job = 0;
-    images(f, 0);
     if (version() >= 0x0B01) arret(ARRET_LAISSE);
     if (!joint(de, ici, vieux) || !joint(vers, ici, saisie)) { message("chemin trop long"); return; }
     r = renomme_long(de, vers);
@@ -1071,7 +1066,6 @@ void dit_glisser(void) {
 }
 
 void fin_glisser(void) {
-    images(f, libre_et == 1);
     gl = 0;
     cible_g = -1;
     msg[0] = 0;
@@ -1083,7 +1077,6 @@ void glisse(int x, int y) {
         if (abs(x - gl_x) <= 4 && abs(y - gl_y) <= 4) return;
         gl = 2;
         clic_i = -1;
-        images(f, 1);              /* Ctrl se regarde à chaque image */
     }
     c = vise(x, y);
     if (c == cible_g && msg[0] && gl_ctrl == ctrl_tenu()) return;
@@ -1261,7 +1254,7 @@ void taille(int large, int h) {
     L = large;
     H = h;
     NR = (H - YL - BAS) / RH;
-    fin_glisser();
+    if (gl) fin_glisser();
     cale();
     redessine();
 }
@@ -1295,6 +1288,9 @@ int main(void) {
     compte_libre();
     redessine();
     for (;;) {
+        /* Les IMAGE font avancer le travail, le compte de la place et le mot du glisser : on les demande d'après l'état, ici
+           seulement, pour qu'aucun geste (étirer pendant une copie, par exemple) ne puisse les couper et figer un travail. */
+        images(f, job || gl == 2 || libre_et == 1);
         t = evenement(f, &e);
         if (t == FERMER) ferme();
         else if (t == APPUI) { if (e.boutons == B_GAUCHE) appui(e.x, e.y); }
