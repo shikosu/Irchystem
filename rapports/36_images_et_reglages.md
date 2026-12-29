@@ -1,6 +1,6 @@
 # 36. Dessin, Images, Réglages, Système (lots A2, A3 et A4)
 
-**v1.1, 29/12/2026** (fonction 66, mémoire de Dessin, bureau vivant). Contrat. Quatre programmes. Il faut `version()` ≥ `0x0F01`, et `0x0F02` pour Système ; sinon, un message et la fermeture. Fenêtres étirables quand c'est écrit (rapport 30 §2). Règles communes : [rapport 32](32_calcul_et_jeux.md) §1 (aspect, rien au repos).
+**v1.2, 29/12/2026** (fonction 66, mémoire de Dessin, bureau vivant, §8). Contrat. Quatre programmes. Il faut `version()` ≥ `0x0F01`, et `0x0F02` pour Système ; sinon, un message et la fermeture. Fenêtres étirables quand c'est écrit (rapport 30 §2). Règles communes : [rapport 32](32_calcul_et_jeux.md) §1 (aspect, rien au repos).
 
 ## 1. Le format des images : `.BMP`
 
@@ -72,3 +72,12 @@ Code commun aux deux programmes dans `apps/images/bmp.c`.
 - « Fermer » pendant un enregistrement attend la fin. Une réduction prend le pixel le plus proche, sans moyenne.
 - Dans Dessin, Copier se fait par Ctrl au lâcher du rectangle choisi. La gomme peint avec la deuxième couleur.
 - Réglages laisse intact un `REGLAGES.TXT` de plus de 2 500 octets, et le dit.
+
+## 8. Après les bancs (29/12/2026)
+
+`tests/apps/scenarios_images.py`, écrit sans lire les programmes : 44 scénarios, 810 vérifications justes, 8 échecs.
+
+- **Temps d'affilée permis** : 0,1 s pour lire, enregistrer un fichier neuf et redessiner ; **0,2 s** au lancement d'un programme ; **0,3 s** pour une action de Dessin demandée d'un geste sur une grande surface (remplir, grand rectangle, annuler, refaire).
+- **« Fermer » pendant un enregistrement** : retenu, et fait à la fin de l'enregistrement. Il était oublié.
+- **Images** : une lecture arrêtée par Échap ou par une touche laisse la fenêtre vide avec `lecture arrêtée` ; la touche suivante d'affichage (`0`, `1`, zoom) ou un étirement **relit** l'image, au lieu de rester sur le vide.
+- 555 vers 565 : le sixième bit de vert est libre.
