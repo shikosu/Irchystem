@@ -32,6 +32,7 @@ G int ddx, ddy;                      /* son déplacement en cours */
 G int saisit;                        /* 1 : on tape du texte en (tx, ty) */
 G int tx, ty, coulT;
 G char txt[64];
+G int curs;                          /* la place du curseur dans le champ actif (saisie.h) ; 99 : au bout */
 G int pend;                          /* 1 : enregistrer à la prochaine IMAGE ; 2 : lecture en cours ; 3 : remplissage */
 G int quitter_apres;
 /* le dessin : où vont les rectangles */

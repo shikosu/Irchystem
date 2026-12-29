@@ -31,6 +31,7 @@ G int modif, mode, suite, tmod;
 G char nom[64];                      /* le fichier, en majuscules */
 G char mes[100];                     /* le message de la ligne d'état */
 G char sais[44], chaine[44], par[44];   /* ce qu'on tape ; le texte cherché ; celui qui le remplace */
+G int curs;                             /* la place du curseur dans sais (saisie.h) ; 99 : au bout */
 G char sortie[800];                  /* ce qu'écrit un outil (cc, as) */
 G int errpos;                        /* F4 : la place dans sortie[] de l'erreur montrée ; -1 : pas d'erreur */
 

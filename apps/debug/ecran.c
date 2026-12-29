@@ -273,14 +273,14 @@ void messages(void) {
 
 /* ---- la ligne du bas : ce qu'on tape, ou l'état ---- */
 enum { S_RIEN, S_VAR, S_VAL, S_COND, S_PROG };
-int saisie;
+int saisie, curs;                      /* la place du curseur dans sais (saisie.h) ; 99 : au bout */
 char sais[66], invite[60];             /* (sais reçoit aussi mes arguments, au départ) */
 void etat_bas(void) {
     char t[140], *p;
     int l, y;
     y = haut - 18;
     t[0] = 0;
-    if (saisie) cat(cat(cat(t, invite), sais), "_");
+    if (saisie) cat(cat(cat(t, invite), sais), curs < strlen(sais) ? "" : "_");
     else if (avance_c >= 0) cat(catn(cat(cat(cat(t, "chargement : "), chemin), " "), avance_c), " %");
     else if (etat == RIEN) cat(t, "rien \xE0 d\xE9" "boguer");
     else if (etat == FINI) cat(t, "programme fini : Maj+F5 pour recommencer");
@@ -297,6 +297,7 @@ void etat_bas(void) {
     tl(4, y + 1, (large - 4) >> 3, t, NOIR, saisie ? BLANC : GRIS);
     rect(f, 4 + ((large - 4) >> 3) * 8, y + 1, 8, 17, saisie ? BLANC : GRIS);
     rect(f, 0, y + 17, large, 1, saisie ? BLANC : GRIS);
+    if (saisie && curs < strlen(sais)) rect(f, 4 + 8 * (strlen(invite) + curs), y + 2, 1, 15, NOIR);   /* dans le texte : un trait mince */
 }
 
 /* ---- tout ---- */

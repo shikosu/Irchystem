@@ -68,6 +68,7 @@
 #include "plus.h"
 #include "arret.h"
 #include "banques.h"
+#include "saisie.h"
 #define G
 #include "dessin/vars.h"
 #include "images/bmp.h"
@@ -391,7 +392,8 @@ void vue(void) {
     source_bloc(0, sls, sh);
     blit(0, scx, scy, l, h, VX, 0);
     if (saisit) {
-        x = tx + 8 * strlen(txt);
+        x = strlen(txt);
+        x = tx + 8 * (curs < x ? curs : x);
         vue_cible();
         pose_texte(tx, ty);
         vue_cible();
@@ -656,6 +658,7 @@ void enregistre(void) {            /* à partir de la prochaine IMAGE */
 void sous_quel_nom(void) {
     mode = M_SAUVER;
     strcpy(saisie, nom);
+    curs = 99;
 }
 
 void sauve(void) {
@@ -665,6 +668,7 @@ void sauve(void) {
 void ouvre_dialogue(int m) {
     mode = m;
     champ = 0;
+    curs = 99;
     if (m == M_NOUV) { nombre(sl, 400); nombre(sh_, 300); }
     if (m == M_OUVRIR) saisie[0] = 0;
 }
@@ -738,20 +742,19 @@ void touche_dialogue(int c) {
     }
     if (c == T_ENTREE) { valide_dialogue(); return; }
     if (mode == M_COUL) return;
-    if (c == T_TAB && mode == M_NOUV) { champ = !champ; return; }
+    if (c == T_TAB && mode == M_NOUV) { champ = !champ; curs = 99; return; }
     s = mode == M_NOUV ? (champ ? sh_ : sl) : saisie;
     max = mode == M_NOUV ? 4 : 40;
     n = strlen(s);
-    if (c == T_ARRIERE) { if (n) s[n - 1] = 0; }
-    else if (n < max && c > 32 && c < 256 && (mode != M_NOUV || (c >= '0' && c <= '9'))) {
-        s[n] = c;
-        s[n + 1] = 0;
-    } else if (mode == M_NOUV && n < max) {        /* la rangée des chiffres d'un AZERTY, sans Maj */
+    if (curs > n) curs = n;
+    if (saisie_touche(s, &curs, c)) ;
+    else if (n < max && c > 32 && c < 256 && (mode != M_NOUV || (c >= '0' && c <= '9'))) saisie_met(s, &curs, c);
+    else if (mode == M_NOUV && n < max) {        /* la rangée des chiffres d'un AZERTY, sans Maj */
         char *p;
         int k;
         p = "\xE0&\xE9\"'(-\xE8_\xE7";
         for (k = 0; k < 10; k++)
-            if (c == p[k]) { s[n] = '0' + k; s[n + 1] = 0; }
+            if (c == p[k]) saisie_met(s, &curs, '0' + k);
     }
 }
 
@@ -772,7 +775,7 @@ void clic_dialogue(int x, int y) {
         else if (dans(x, y, 388, 232, 96, 24)) abandonne();
         return;
     }
-    if (mode == M_NOUV && x >= 372 && x < 436) champ = y >= 172;
+    if (mode == M_NOUV && x >= 372 && x < 436) { champ = y >= 172; curs = 99; }
     if (mode == M_COUL)
         for (k = 0; k < 3; k++)
             if (dans(x, y, 166, 142 + 28 * k, 270, 16)) {
@@ -926,6 +929,7 @@ void appui(int x, int y, int b) {
         ty = fy - 8;
         coulT = encre;
         txt[0] = 0;
+        curs = 0;
     } else if (outil_ == CHOISIR) {
         if (sel && fx >= sx0 && fx <= sx1 && fy >= sy0 && fy <= sy1) {
             geste = G_DEPL;
@@ -1078,8 +1082,10 @@ void clavier(int c, int mods) {
         n = strlen(txt);
         if (c == T_ENTREE) valide_texte();
         else if (c == T_ECHAP) saisit = 0;
-        else if (c == T_ARRIERE) { if (n) txt[n - 1] = 0; }
-        else if (c >= 32 && c < 256 && c != 127 && n < 60) { txt[n] = c; txt[n + 1] = 0; }
+        else {
+            if (curs > n) curs = n;
+            if (!saisie_touche(txt, &curs, c) && c >= 32 && c < 256 && c != 127 && n < 60) saisie_met(txt, &curs, c);
+        }
         return;
     }
     if (c == T_ECHAP) { sel = 0; geste = G_RIEN; }

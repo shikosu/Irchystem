@@ -1778,7 +1778,37 @@ def K24():
     e.verifier_fichier('après « o »', 'PL.TXT', ME.octets_de(a))
 
 
-SCENARIOS = [K01, K02, K03, K04, K05a, K05b, K05c, K05d, K05e, K05f, K05g, K05h, K09, K10, K11, K12, K13, K14, K15, K16, K17, K18, K19, K20, K21, K22, K23, K24]
+def K25():
+    """le curseur dans une question (rapport 34 §9) : ← Début Fin Suppr et insertion, pour « Aller à la ligne » et « Chercher »"""
+    a = ['ligne %02d' % i for i in range(1, 41)]
+    e = Essai('K25')
+    e.demarrer({'C.TXT': ME.octets_de(a)})
+    f = e.ouvrir('C.TXT', a)
+    brut = lambda: e.etat(f, e.lire(f)[1])['brut']
+    e.k('g', ctrl=True)
+    e.car_brut('3')
+    e.k('debut')
+    e.car_brut('1')
+    e.k('fin')
+    e.images(10)
+    e.ok('« 3 », Début, « 1 » : la question montre 13', 'la ligne : 13' in brut(), brut())
+    e.k('entree')
+    e.images(10)
+    e.ok('Entrée : ligne 13', 'ligne 13/' in brut(), brut())
+    e.k('f', ctrl=True)
+    for c in 'xac':
+        e.car_brut(c)
+    e.k('gauche')
+    e.car_brut('b')
+    e.k('debut')
+    e.k('suppr')
+    e.k('fin')
+    e.images(10)
+    e.ok('Chercher : « xac », ← b, Début, Suppr : abc', 'Chercher : abc' in brut(), brut())
+    e.k('echap')
+
+
+SCENARIOS = [K25, K01, K02, K03, K04, K05a, K05b, K05c, K05d, K05e, K05f, K05g, K05h, K09, K10, K11, K12, K13, K14, K15, K16, K17, K18, K19, K20, K21, K22, K23, K24]
 
 
 # ======================================================================================================

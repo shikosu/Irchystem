@@ -1987,6 +1987,16 @@ def D06_pipette_texte():
     e.touche(K_ENTREE, apres=10)
     m_texte(d.a, 380, 288, 'WWWW', d.c1)
     d.juge('texte coupé au coin de la feuille')
+    taper(30, 250, 'abd')                                 # le curseur (rapport 34 §9) : ← insère, Début, Suppr, Fin
+    e.touche(0x50, apres=2)
+    e.taper('c')
+    e.touche(0x4A, apres=2)
+    e.touche(0x4C, apres=2)
+    e.touche(0x4D, apres=2)
+    e.taper('e')
+    e.touche(K_ENTREE, apres=10)
+    m_texte(d.a, 30, 242, 'bcde', d.c1)
+    d.juge('curseur dans le texte : « abd », ← c, Début, Suppr, Fin e')
     e.dans(d.f, 468, 414, apres=15)
     e.ok('« + » : le dialogue de la couleur (bandeau BLEU)', (e.zone(d.f)[114:118, 200:400] == BLEU).any())
     for y, v in ((142, 200), (170, 100), (198, 40)):
