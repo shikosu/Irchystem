@@ -1646,14 +1646,18 @@ def S87p_tout_au_clavier(noyau):
     ouvre(e, 'TAPE.C', b'')
     retrait = 0                                        # rapport 35 §7 : Entrée garde le retrait, 4 de plus après « { », et « } » l'enlève : le banc ne le
     for i, ch in enumerate(TAPE_C):                    # tape pas, le modèle si
-        if retrait:
+        if retrait:                                    # un espace du retrait : l'éditeur l'a déjà mis
             retrait -= 1
-            e.m.taper(ch)
             continue
         if ch == '\n':
             e.op('entree')
-            suite = TAPE_C[i + 1:]
+            suite, avant = TAPE_C[i + 1:], TAPE_C[:i].rsplit('\n', 1)[-1]
             retrait = len(suite) - len(suite.lstrip(' '))
+            garde = len(avant) - len(avant.lstrip(' '))       # ce que le modèle a gardé
+            for _ in range(retrait - garde):
+                e.m.taper(' ')
+            for _ in range(garde - retrait):           # la ligne commence par « } » : il ôtera ce retrait
+                e.m.retour()
         elif ch in BA.ALTGR:
             e.banc.touche(BA.ALTGR[ch], (0xE6,))
             e.m.taper(ch)
