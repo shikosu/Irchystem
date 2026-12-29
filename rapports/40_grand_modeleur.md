@@ -1,6 +1,6 @@
 # 40. Le grand modeleur : 1 024 faces (lot J4, étape D du rapport 22)
 
-**v1.0, 29/12/2026.** Contrat. Le modeleur s'arrête à 384 sommets et 256 faces, faute de mémoire. Le [rapport 22](22_plus_de_faces.md) §2 décrit la voie D : l'objet dans d'autres banques, et chaque face rangée une fois dans la carte graphique, rappelée par `CALL`.
+**v1.1, 29/12/2026** (découpé en trois lots, §8). Contrat. Le modeleur s'arrête à 384 sommets et 256 faces, faute de mémoire. Le [rapport 22](22_plus_de_faces.md) §2 décrit la voie D : l'objet dans d'autres banques, et chaque face rangée une fois dans la carte graphique, rappelée par `CALL`.
 
 **Fini quand** un personnage de 1 000 triangles s'ouvre, se tourne à 50 images par seconde, se modifie avec tous les outils d'aujourd'hui, s'annule et s'enregistre, sur l'IM-1.
 
@@ -84,3 +84,15 @@ Un passage complet prend environ 1 h.
 - **`MODELE.BK4`** devra aussi être ajouté aux listes de fichiers de `banc_modele`, `banc_banques`, `banc_garder` et `banc_piece`.
 - **`PERSO_D6.OBJ` manque** (`build/exemples/`, hors git) : `banc_traits.py` s'arrête sans lui. Il a tourné ici avec un objet de remplacement de 172 faces et 272 sommets.
 - `banc_grand.py` (§5) reste à écrire.
+
+## 8. Le découpage retenu
+
+| Lot | Contenu | Fini quand |
+|---|---|---|
+| **J4a** | Annuler par différences, limites inchangées (384 sommets, 256 faces) | tous les bancs verts ; au moins autant de niveaux qu'aujourd'hui dans tous les cas, bien plus pour les petites actions ; de la place libérée pour J4b |
+| **J4b** | Couche d'accès, objet dans d'autres banques, quatrième banque de code, limites à 1 024 | tous les bancs verts, `banc_grand.py` ; objets d'aujourd'hui pas plus de 10 % plus lents |
+| **J4c** | Faces rangées dans la carte graphique, `CALL` | les vitesses du §2 |
+
+- Chaque lot se livre et s'essaie seul : le modeleur reste utilisable entre deux.
+- Les bancs peuvent changer pour suivre l'objet dans ses nouvelles banques (fonctions de lecture) et `MODELE.BK4` (listes de fichiers). **Ce qu'ils vérifient ne change pas**, sauf les nombres des limites.
+- `PERSO_D6.OBJ` est hors du dépôt : `tests/modele` se sert d'un remplaçant fabriqué quand il manque.
