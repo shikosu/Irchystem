@@ -26,6 +26,8 @@ enum {
     O_RIEN = 0, O_FRAPPE, O_EFFACE,                /* l'action encore ouverte : la modification suivante peut s'y ajouter */
     S_MEM = 0, S_PRESSE, S_JOURNAL,                /* d'où vient le texte à insérer */
     M_NORM = 0, M_QUIT, M_CHERCHE, M_LIGNE, M_FIN,      /* ce que fait le clavier */
+    DOUBLE = 400,                                   /* ms entre les deux clics d'un double clic */
+    MAJ_G = 0x171, MAJ_D = 0x175,                   /* tenue() : les touches Maj (TOUCHES[7], rapport 01) */
     K_F2 = 0x13B, K_F3 = 0x13C, K_F5 = 0x13E, K_F6 = 0x13F, K_F10 = 0x143     /* 0x100 + code HID */
 };
 
@@ -64,6 +66,15 @@ int dh[JH];                        /* l'en-tête du dernier enregistrement écri
 int jw[64], jwk, jwn;              /* écriture d'un texte dans le journal */
 int serie, base_id, enr_id;        /* numéros d'action : le dernier donné, celui d'avant la plus ancienne, celui de l'état enregistré */
 int ouvert, nfr, chaine_act, perdu;
+int py1, px1, py2, px2;            /* le passage que modifie() remplace */
+int sel, ay, ax;                   /* 1 : une sélection est ouverte, de l'ancre (ay, ax) au curseur (vide s'ils se confondent) */
+int sy1, sx1, sy2, sx2;            /* ses bornes, rendues par bornes() */
+int vsel;                          /* 1 : l'écran montre une sélection */
+int glisse, gmx, gmy, gtic;        /* 1 : on sélectionne à la souris ; la dernière place du pointeur */
+int dms, dly, dlx;                 /* le dernier clic, pour le double clic */
+
+int bornes(void);
+void surligne(int r);
 
 /* ---- petites fonctions de texte ---- */
 char *cat(char *d, char *s) {
@@ -76,7 +87,7 @@ char *catn(char *d, int n) {
     char t[6];
     int k;
     k = 0;
-    do { t[k++] = '0' + n % 10; n /= 10; } while (n);
+    do { t[k++] = '0' + (unsigned)n % 10; n = (unsigned)n / 10; } while (n);
     while (k) *d++ = t[--k];
     *d = 0;
     return d;
@@ -173,16 +184,16 @@ void fin_source(int y, int x) {    /* (fy, fx) : où finit le texte à insérer 
 }
 
 /* ---- remplacer un passage : de (y1, x1) à (y2, x2), par le texte à insérer ---- */
-int tient(int y1, int x1, int y2, int x2) {   /* 0 ; 1 : une ligne de plus de 255 caractères ; 2 : plus de 832 lignes */
+int tient(void) {                  /* 0 ; 1 : une ligne de plus de 255 caractères ; 2 : plus de 832 lignes */
     int i, l, k;
-    l = x1;
+    l = px1;
     k = 0;
     for (i = 0; i < sn; i++) {
         if (car_source(i) == 10) { k++; l = 0; }
         else if (++l > LMAX) return 1;
     }
-    if (l + longueur(y2) - x2 > LMAX) return 1;
-    return nl - (y2 - y1) + k > NLMAX ? 2 : 0;
+    if (l + longueur(py2) - px2 > LMAX) return 1;
+    return nl - (py2 - py1) + k > NLMAX ? 2 : 0;
 }
 
 void brut(int y1, int x1, int y2, int x2) {   /* le fait, sans le journal ; le curseur va à la fin du texte inséré */
@@ -205,6 +216,7 @@ void brut(int y1, int x1, int y2, int x2) {   /* le fait, sans le journal ; le c
     }
     cy = y;
     cx = lg[0];
+    sel = 0;
     for (i = 0; i < t; i++) lg[cx + 1 + i] = queue[i];
     lg[0] = cx + t;
     ecris(num[y] & CASE, lg);
@@ -265,12 +277,13 @@ void jw_fin(void) {
     if (jwk) jw_vide();
 }
 
-int compte(int y1, int x1, int y2, int x2) {   /* les caractères du passage, fins de ligne comprises ; 20 000 au plus */
-    int n, y;
+unsigned compte(int y1, int x1, int y2, int x2) {   /* les caractères du passage, fins de ligne comprises ; 60 000 au plus */
+    unsigned n;
+    int y;
     if (y1 == y2) return x2 - x1;
     n = longueur(y1) - x1 + 1 + x2;
-    for (y = y1 + 1; y < y2 && n < 20000; y++) n += longueur(y) + 1;
-    return n < 20000 ? n : 20000;
+    for (y = y1 + 1; y < y2 && n < 60000; y++) n += longueur(y) + 1;
+    return n < 60000 ? n : 60000;
 }
 
 void jw_passage(int y1, int x1, int y2, int x2) {   /* le texte du passage, dans le journal */
@@ -302,7 +315,8 @@ void suite_fin(void) {             /* récrit l'en-tête et la longueur du derni
 
 /* note la modification qui va être faite (le texte à insérer est prêt) */
 void note(int y1, int x1, int y2, int x2, int genre) {
-    int classe, cont, avant, l, i;
+    int classe, cont, l, i;
+    unsigned avant;
     jfin = jpos;                   /* ce qu'on pouvait refaire est perdu */
     classe = genre == G_FRAPPE ? O_FRAPPE : genre == G_AUTRE ? O_RIEN : O_EFFACE;
     cont = chaine_act || (classe && classe == ouvert && (classe != O_FRAPPE || nfr + sn <= FRAPPE_MAX));
@@ -349,16 +363,16 @@ void note(int y1, int x1, int y2, int x2, int genre) {
 
 void maj_modif(void) { modif = etat_id() != enr_id; }
 
-/* le passage devient le texte à insérer ; 0 si c'est refusé (message écrit) */
-int modifie(int y1, int x1, int y2, int x2, int genre) {
+/* le passage (py1, px1) - (py2, px2) devient le texte à insérer ; 0 si c'est refusé (message écrit) */
+int modifie(int genre) {
     int r;
-    r = tient(y1, x1, y2, x2);
+    r = tient();
     if (r) {
         msg(r == 2 ? "plein (832 lignes)" : genre == G_FRAPPE ? "ligne pleine (255 caract\xE8res)" : "ligne trop longue");
         return 0;
     }
-    note(y1, x1, y2, x2, genre);
-    brut(y1, x1, y2, x2);
+    note(py1, px1, py2, px2, genre);
+    brut(py1, px1, py2, px2);
     maj_modif();
     return 1;
 }
@@ -417,12 +431,28 @@ void trame(int y) {                /* rb = les 80 colonnes visibles de la ligne 
     }
 }
 
+void surligne(int r) {             /* les colonnes choisies de la rangée r, en blanc sur BLEU ; une fin de ligne prise : une case de plus */
+    int a, b, c;
+    a = y0 + r == sy1 ? sx1 : 0;
+    b = y0 + r == sy2 ? sx2 : longueur(y0 + r) + 1;
+    a -= x0;
+    b -= x0;
+    if (a < 0) a = 0;
+    if (b > LC) b = LC;
+    if (a >= b) return;
+    c = rb[b];
+    rb[b] = 0;
+    texte(f, XT + 8 * a, YT + 16 * r, rb + a, BLANC, BLEU);
+    rb[b] = c;
+}
+
 void rangee(int r) {               /* dessine la rangée r (0 à 29) ; le curseur si c'est la sienne */
     int x, y;
     char s[2];
     trame(y0 + r);
     y = YT + 16 * r;
     texte(f, XT, y, rb, NOIR, BLANC);
+    if (vsel && y0 + r >= sy1 && y0 + r <= sy2) surligne(r);
     if (y0 + r == cy) {
         x = XT + 8 * (cx - x0);
         s[0] = rb[cx - x0];
@@ -453,7 +483,12 @@ void barre(void) {                 /* la ligne d'état */
         p = cat(p, "/");
         p = catn(p, nl);
         p = cat(p, "  col ");
-        catn(p, cx + 1);
+        p = catn(p, cx + 1);
+        if (bornes()) {
+            p = cat(p, "  ");
+            p = catn(p, compte(sy1, sx1, sy2, sx2));
+            cat(p, " choisis");
+        }
         pose(b, 0, ti);
         n = strlen(mes);
         c = LC - n;
@@ -488,12 +523,18 @@ void titre_fenetre(void) {
 }
 
 void affiche(void) {
-    int r;
+    int r, a, b, choix;
     if (!libre_vue && defile()) tout = 1;
+    choix = bornes();
+    if (!choix && vsel) tout = 1;
+    vsel = choix;
     if (tout) for (r = 0; r < HL; r++) rangee(r);
     else {
-        if (ancien >= 0 && ancien < HL && ancien != cy - y0) rangee(ancien);
-        if (cy >= y0 && cy < y0 + HL) rangee(cy - y0);   /* hors de la vue (molette) : pas dessiné */
+        a = ancien;
+        b = cy - y0;
+        if (a > b) { a = b; b = ancien; }
+        for (r = 0; r < HL; r++)   /* avec une sélection, tout ce que le curseur a traversé */
+            if (r == a || r == b || (choix && r > a && r < b)) rangee(r);
     }
     barre();
     if (modif != tmod) titre_fenetre();
@@ -552,33 +593,120 @@ void va_ligne(int n) {             /* le début de la ligne n (à partir de 1) *
     cx = 0;
 }
 
+/* ---- la sélection ---- */
+int bornes(void) {                 /* 1 s'il y a des caractères choisis : de (sy1, sx1) à (sy2, sx2) */
+    if (!sel || (ay == cy && ax == cx)) return 0;
+    if (ay < cy || (ay == cy && ax < cx)) { sy1 = ay; sx1 = ax; sy2 = cy; sx2 = cx; }
+    else { sy1 = cy; sx1 = cx; sy2 = ay; sx2 = ax; }
+    return 1;
+}
+
+void passage(int y1, int x1, int y2, int x2) { py1 = y1; px1 = x1; py2 = y2; px2 = x2; }
+
+void passage_choisi(void) {        /* la sélection, sinon le curseur */
+    if (bornes()) passage(sy1, sx1, sy2, sx2);
+    else passage(cy, cx, cy, cx);
+}
+
+int efface_choix(void) {           /* la sélection effacée ; 0 s'il n'y en a pas */
+    if (!bornes()) return 0;
+    ferme();
+    passage_choisi();
+    src_mem(ajout, 0);
+    modifie(G_AUTRE);
+    return 1;
+}
+
+void etend(int maj) {              /* avant un déplacement : Maj étend la sélection, sinon elle est abandonnée */
+    if (!maj) sel = 0;
+    else if (!sel) { sel = 1; ay = cy; ax = cx; }
+}
+
+void tout_choisir(void) {
+    sel = 1;
+    ay = ax = 0;
+    cy = nl - 1;
+    cx = longueur(cy);
+}
+
+/* Tab et Maj+Tab sur des lignes choisies : 4 espaces de plus ou de moins, en une action */
+int retrait_de(int y) {            /* ce que Maj+Tab enlève à la ligne y : une tabulation, ou jusqu'à 4 espaces */
+    int k;
+    charge(y);
+    if (lg[0] && lg[1] == 9) return 1;
+    for (k = 0; k < 4 && k < lg[0] && lg[k + 1] == ' '; k++) ;
+    return k;
+}
+
+void decale(int maj) {
+    int y, y1, y2, k, a0, c0, ya, yc, da, dc, debut;
+    bornes();
+    y1 = sy1;
+    y2 = sx2 ? sy2 : sy2 - 1;      /* la ligne où la sélection finit en colonne 0 n'est pas prise */
+    if (!maj) for (y = y1; y <= y2; y++) if (longueur(y) + 4 > LMAX) { msg("ligne trop longue"); return; }
+    ya = ay; a0 = ax; yc = cy; c0 = cx;
+    da = dc = 0;
+    debut = 1;
+    ferme();
+    for (y = y1; y <= y2; y++) {
+        k = maj ? retrait_de(y) : 0;
+        if (maj && !k) continue;
+        passage(y, 0, y, k);
+        ajout[0] = ajout[1] = ajout[2] = ajout[3] = ' ';
+        src_mem(ajout, maj ? 0 : 4);
+        if (debut) { cy = yc; cx = c0; }   /* le curseur d'avant l'action */
+        modifie(G_AUTRE);
+        chaine_act = 1;
+        debut = 0;
+        if (y == ya) da = maj ? -k : 4;
+        if (y == yc) dc = maj ? -k : 4;
+    }
+    chaine_act = 0;
+    sel = 1;
+    ay = ya;
+    ax = a0 ? a0 + da : 0;
+    cy = yc;
+    cx = c0 ? c0 + dc : 0;
+    if (ax < 0) ax = 0;
+    if (cx < 0) cx = 0;
+    tout = 1;
+}
+
 /* ---- les touches qui modifient ---- */
-void frappe(int *t, int n) {       /* des caractères tapés */
+void frappe(int *t, int n) {       /* des caractères tapés (à la place de la sélection) */
+    passage_choisi();
     src_mem(t, n);
-    modifie(cy, cx, cy, cx, G_FRAPPE);
+    modifie(G_FRAPPE);
 }
 
 void insere(int c) { ajout[0] = c; frappe(ajout, 1); }
 
-void arriere(void) {
+void efface_un(int y1, int x1, int y2, int x2, int genre) {
+    passage(y1, x1, y2, x2);
     src_mem(ajout, 0);
-    if (cx) modifie(cy, cx - 1, cy, cx, G_ARRIERE);
-    else if (cy) modifie(cy - 1, longueur(cy - 1), cy, 0, G_ARRIERE);
+    modifie(genre);
+}
+
+void arriere(void) {
+    if (efface_choix()) return;
+    if (cx) efface_un(cy, cx - 1, cy, cx, G_ARRIERE);
+    else if (cy) efface_un(cy - 1, longueur(cy - 1), cy, 0, G_ARRIERE);
 }
 
 void suppr(void) {
-    src_mem(ajout, 0);
-    if (cx < longueur(cy)) modifie(cy, cx, cy, cx + 1, G_SUPPR);
-    else if (cy < nl - 1) modifie(cy, cx, cy + 1, 0, G_SUPPR);
+    if (efface_choix()) return;
+    if (cx < longueur(cy)) efface_un(cy, cx, cy, cx + 1, G_SUPPR);
+    else if (cy < nl - 1) efface_un(cy, cx, cy + 1, 0, G_SUPPR);
 }
 
 void entree(void) {                /* coupe la ligne au curseur, avec le retrait de la ligne */
     int n;
-    charge(cy);
+    passage_choisi();
+    charge(py1);
     ajout[0] = 10;
-    for (n = 0; n < cx && (lg[n + 1] == ' ' || lg[n + 1] == 9); n++) ajout[n + 1] = lg[n + 1];
+    for (n = 0; n < px1 && (lg[n + 1] == ' ' || lg[n + 1] == 9); n++) ajout[n + 1] = lg[n + 1];
     src_mem(ajout, n + 1);
-    modifie(cy, cx, cy, cx, G_AUTRE);
+    modifie(G_AUTRE);
 }
 
 /* ---- le presse-papiers du système ---- */
@@ -594,10 +722,9 @@ int ajoute_pp_ligne(void) {        /* la ligne du curseur et sa fin ; 0 si elle 
 }
 
 void enleve_ligne(void) {          /* la ligne du curseur, avec sa fin */
-    src_mem(ajout, 0);
-    if (cy < nl - 1) modifie(cy, 0, cy + 1, 0, G_AUTRE);
-    else if (cy) modifie(cy - 1, longueur(cy - 1), cy, longueur(cy), G_AUTRE);
-    else modifie(0, 0, 0, longueur(0), G_AUTRE);
+    if (cy < nl - 1) efface_un(cy, 0, cy + 1, 0, G_AUTRE);
+    else if (cy) efface_un(cy - 1, longueur(cy - 1), cy, longueur(cy), G_AUTRE);
+    else efface_un(0, 0, 0, longueur(0), G_AUTRE);
     cx = 0;
 }
 
@@ -617,10 +744,11 @@ void colle_pp(void) {              /* Ctrl+V : avant la ligne du curseur */
     n = presse(PRESSE_NB, 0, tp, 0);
     if (!n) { msg("presse-papiers vide"); return; }
     src_presse(n);
-    if (car_source(n - 1) != 10) { modifie(cy, cx, cy, cx, G_AUTRE); return; }
+    if (car_source(n - 1) != 10) { passage(cy, cx, cy, cx); modifie(G_AUTRE); return; }
     x = cx;
     y = cy;
-    if (modifie(y, 0, y, 0, G_AUTRE)) {   /* le curseur reste sur sa ligne, descendue */
+    passage(y, 0, y, 0);
+    if (modifie(G_AUTRE)) {   /* le curseur reste sur sa ligne, descendue */
         k = longueur(cy);
         cx = x < k ? x : k;
     }
@@ -828,11 +956,14 @@ void reponse(int t) {              /* la réponse à « Enregistrer ? » */
 void ctrl(int t, int encore, int maj) {   /* Ctrl + t */
     if (t >= 'A' && t <= 'Z') t += 32;
     tout = 1;
+    if (t == T_DEBUT || t == T_FIN) etend(maj);
+    else if (t == 'z' || t == 'y') sel = 0;
     if (t == 's') enregistre();
     else if (t == 'q') quitte();
     else if (t == 'f') ouvre_invite(M_CHERCHE);
     else if (t == 'g') ouvre_invite(M_LIGNE);
-    else if (t == 'k') { coupe(encore); suite = 1; }
+    else if (t == 'a') tout_choisir();
+    else if (t == 'k') { sel = 0; coupe(encore); suite = 1; }
     else if (t == 'c') copie_ligne();
     else if (t == 'v') colle_pp();
     else if (t == 'z') { if (maj) refait(); else annule(); }
@@ -841,7 +972,19 @@ void ctrl(int t, int encore, int maj) {   /* Ctrl + t */
     else if (t == T_FIN) { cy = nl - 1; cx = longueur(cy); }
 }
 
-void simple(int t) {               /* une touche sans Ctrl */
+void simple(int t, int maj) {      /* une touche sans Ctrl */
+    if (t == 0x12B) t = T_TAB;     /* Maj+Tab, Maj+Entrée, Maj+Retour arrière : le moniteur n'a pas de caractère pour eux */
+    if (t == 0x128) t = T_ENTREE;
+    if (t == 0x12A) t = T_ARRIERE;
+    if (t >= T_DEBUT && t <= T_HAUT && t != T_SUPPR) {
+        if (!maj && (t == T_GAUCHE || t == T_DROITE) && bornes()) {   /* la sélection : au début, ou à la fin */
+            cy = t == T_GAUCHE ? sy1 : sy2;
+            cx = t == T_GAUCHE ? sx1 : sx2;
+            sel = 0;
+            return;
+        }
+        etend(maj);
+    }
     if (t == T_GAUCHE) gauche();
     else if (t == T_DROITE) droite();
     else if (t == T_HAUT) vertical(-1);
@@ -853,6 +996,7 @@ void simple(int t) {               /* une touche sans Ctrl */
     else if (t == T_ENTREE) entree();
     else if (t == T_ARRIERE) arriere();
     else if (t == T_SUPPR) suppr();
+    else if (t == T_TAB && bornes()) decale(maj);
     else if (t == T_TAB) { ajout[0] = ajout[1] = ajout[2] = ajout[3] = ' '; frappe(ajout, 4); }
     else if (t == K_F2) enregistre();
     else if (t == K_F10) quitte();
@@ -874,25 +1018,84 @@ void clavier(int t, int mods) {
     if (mode == M_QUIT) { reponse(t); return; }
     if (mode) { saisie(t); return; }
     mes[0] = 0;
-    if (mods & 0x99 || !(t >= 32 && t < 256 && t != 127 || t == T_TAB || t == T_ARRIERE || t == T_SUPPR)) ferme();   /* d'affilée : seuls la frappe et l'effacement */
+    if (mods & 0x99 || !(t >= 32 && t < 256 && t != 127 || t == T_TAB || t == T_ARRIERE || t == T_SUPPR || t == 0x12A || t == 0x12B)) ferme();   /* d'affilée : seuls la frappe et l'effacement */
     if (mods & 0x11) ctrl(t, k, mods & 0x22);
-    else if (!(mods & 0x88)) simple(t);
+    else if (!(mods & 0x88)) simple(t, mods & 0x22);
 }
 
-void clic(int x, int y) {
-    int c;
+int lettre(int c) {                /* un caractère de mot, pour le double clic */
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || (c >= 192 && c != 215 && c != 247);
+}
+
+int choisit_mot(void) {            /* le mot sous le curseur ; 0 s'il n'y en a pas */
+    int a, b;
+    charge(cy);
+    for (a = cx; a > 0 && lettre(lg[a]); a--) ;
+    for (b = cx; b < lg[0] && lettre(lg[b + 1]); b++) ;
+    if (a == b) return 0;
+    sel = 1;
+    ay = cy;
+    ax = a;
+    cx = b;
+    return 1;
+}
+
+void vise(int x, int y) {          /* le curseur sous le point (x, y) de la fenêtre, dans la vue */
+    int c, n;
+    cy = y < YT ? y0 : y0 + (y - YT) / 16;
+    if (cy >= y0 + HL) cy = y0 + HL - 1;
+    if (cy >= nl) cy = nl - 1;
+    if (cy < 0) cy = 0;
+    c = x < XT ? x0 : x0 + (x - XT) / 8;
+    n = longueur(cy);
+    cx = c < n ? c : n;
+}
+
+void clic(int x, int y) {          /* bouton gauche enfoncé : place le curseur ; Maj : étend ; deux fois : le mot */
+    int maj, t;
     if (mode || y >= YETAT) return;
     libre_vue = 0;                 /* le curseur vient dans la vue affichée : pas de saut */
     suite = 0;
     mes[0] = 0;
     ferme();
-    cy = y0 + (y - YT) / 16;
-    if (cy >= nl) cy = nl - 1;
-    if (cy < y0) cy = y0;
-    c = x0 + (x - XT) / 8;
-    if (x < XT) c = x0;
-    cx = longueur(cy);
-    if (c < cx) cx = c;
+    maj = tenue(MAJ_G) || tenue(MAJ_D);
+    if (maj && !sel) { sel = 1; ay = cy; ax = cx; }
+    vise(x, y);
+    t = ms();
+    if (!maj && dly == cy && dlx == cx && (unsigned)(t - dms) < DOUBLE && choisit_mot()) dly = -1;
+    else {
+        if (!maj) { sel = 1; ay = cy; ax = cx; }
+        dly = cy;
+        dlx = cx;
+        dms = t;
+        glisse = 1;
+        gmx = x;
+        gmy = y;
+    }
+    tout = 1;
+}
+
+void fin_glisse(void) {
+    glisse = 0;
+    images(f, 0);
+}
+
+void tire(int x, int y) {          /* le pointeur bouge, bouton tenu ; au-dessus ou au-dessous du texte, IMAGE fait défiler */
+    gmx = x;
+    gmy = y;
+    images(f, y < YT || y >= YETAT);
+    vise(x, y);
+}
+
+int defile_glisse(void) {          /* une image sur deux ; 1 si la vue a bougé */
+    int n;
+    if (++gtic & 1) return 0;
+    if (gmy < YT) { if (!y0) return 0; y0--; }
+    else if (gmy >= YETAT) { if (y0 + HL >= nl) return 0; y0++; }
+    else return 0;
+    vise(gmx, gmy);
+    tout = 1;
+    return 1;
 }
 
 void init_vide(void) {             /* un texte d'une ligne vide */
@@ -936,6 +1139,10 @@ int main(void) {
         if (t == FERMER) quitte();
         else if (t == TOUCHE) clavier(e.touche, e.mods);
         else if (t == APPUI && e.boutons == B_GAUCHE) clic(e.x, e.y);
+        else if (t == BOUGE && glisse) {
+            if (e.boutons & B_GAUCHE) tire(e.x, e.y); else { fin_glisse(); continue; }
+        } else if (t == LACHE && glisse && e.boutons == B_GAUCHE) { fin_glisse(); continue; }
+        else if (t == IMAGE && glisse) { if (!defile_glisse()) continue; }
         else if (t != MOLETTE || !molette(e.touche)) continue;
         affiche();
     }
