@@ -406,8 +406,9 @@ int ouvre_media(char *nom) {
     l = FS_CL[0];
     h = FS_CL[1];
     for (n = 0; n < 256 && !apific(7, (int *)sec + n, 0, 256 - n) && nbfic; n += nbfic) ;    /* sec : hdr sert au GIF qui joue */
-    i = n == 256 && sec[0] == 0x494D ? sec[1] : 0;                 /* « IM », puis « A1 », « A2 », « V1 » ou « V2 » */
-    if ((i == 0x5631 || i == 0x5632) && lancer_avec("VIDEO.IRX", nom, 0) >= 0) return 0;     /* en fenêtre (rapport 26) ; sinon en plein écran */
+    i = n == 256 && sec[0] == 0x494D ? sec[1] : 0;                 /* « IM », puis « A1 », « A2 », « V1 », « V2 » ou « V3 » */
+    if ((i == 0x5631 || i == 0x5632 || i == 0x5633) && lancer_avec("VIDEO.IRX", nom, 0) >= 0) return 0;     /* en fenêtre (rapports 26 et 39) ; sinon en plein écran */
+    if (i == 0x5633) { message2(nom, "il faut VIDEO.IRX"); return 1; }             /* IMV3 n'a pas de lecteur en plein écran */
     if (i == 0x4132 || i == 0x5631 || i == 0x5632) {
         joue_plein(i == 0x4132 ? "GIF.IMX" : i == 0x5631 ? "PLAY.IMX" : "FILM.IMX", nom);
         return 0;

@@ -40,11 +40,11 @@ SKIP, COPIE, UNI, DEG8, NIV, QUART, BRUT = range(7)
 DEG16, D2, D8, DBRUT = range(4)
 MOTS8 = np.array([0, 2, 2, 5, 11, 13, 65])
 MOTS16 = np.array([5, 7, 13, 65])
-# cycles du CPU par entrée (par suite pour COPIE et UNI), mesurés dans l'émulateur avec VIDEO.IRX (rapport 39 §8), lecture de la microSD comprise
-COUT8 = np.array([0, 390, 340, 1000, 1900, 2150, 5900], np.float32)
-COUT16 = np.array([1000, 1750, 2250, 6200], np.float32)
-COUT_FIXE = 12_000                            # par image : en-tête, compteurs, copie de référence, agrandissements
-BUDGET, BUDGET_MAX, MOTS_MAX = 460_000, 520_000, 5500
+# cycles du CPU par entrée (par suite pour copie et uni), mesurés dans l'émulateur avec VIDEO.IRX (rapport 39 §8), lecture de la microSD comprise
+COUT8 = np.array([0, 345, 325, 1800, 1950, 2150, 6200], np.float32)
+COUT16 = np.array([1850, 2400, 3000, 6600], np.float32)
+COUT_FIXE = 45_000                            # par image : son, en-tête, copie de l'image, boucle
+BUDGET, BUDGET_MAX, MOTS_MAX = 495_000, 520_000, 5500      # par image ; mesuré : environ 55 % du processeur à 30 images/s
 PLAFOND_LAMBDA = 0.05                         # prix d'un cycle, en erreur, quand la place ne manque pas
 REPOS = 270                                   # un bloc pas recodé depuis tant d'images est recodé (à 30 images/s : 9 s)
 KCAND, KCAND16 = 1800, 450                    # blocs et macroblocs dont on essaie tous les types, les plus faux d'abord
@@ -429,30 +429,34 @@ class Codeur:
             mots = MOTS8[k][garde].sum() + MOTS16[k16][grand].sum()
             return (k, k16, grand, pris, suite), cyc, mots
 
-        lo = PLAFOND_LAMBDA
-        e = essai(lo)
-        if e[1] > budget or e[2] > mots_max - 1100:
-            hi = max(self.lam, lo * 2)
-            while True:
-                r = essai(hi)
-                if r[1] <= budget and r[2] <= mots_max - 1100:
+        def tient(r):
+            return r[1] <= budget and r[2] <= mots_max - 1100
+
+        # on part du lambda de l'image d'avant : on l'encadre d'un facteur 2, puis quatre coupes en deux
+        hi = max(self.lam, PLAFOND_LAMBDA)
+        e = essai(hi)
+        if tient(e):
+            lo = None
+            while hi > PLAFOND_LAMBDA:
+                bas = max(hi / 2, PLAFOND_LAMBDA)
+                r = essai(bas)
+                if not tient(r):
+                    lo = bas
                     break
-                lo, hi = hi, hi * 4
-            while hi > lo * 4 and hi / 4 > PLAFOND_LAMBDA:     # redescendre tant que ça tient
-                r2 = essai(hi / 4)
-                if r2[1] <= budget and r2[2] <= mots_max - 1100:
-                    hi, r = hi / 4, r2
-                else:
-                    lo = hi / 4
-            e = r
-            for _ in range(6):
+                hi, e = bas, r
+        else:
+            while not tient(e):
+                lo, hi = hi, hi * 2 if hi < self.lam * 4 else hi * 8
+                e = essai(hi)
+        if lo is not None:
+            for _ in range(4):
                 mid = (lo * hi) ** .5
                 r = essai(mid)
-                if r[1] > budget or r[2] > mots_max - 1100:
-                    lo = mid
-                else:
+                if tient(r):
                     hi, e = mid, r
-            self.lam = hi
+                else:
+                    lo = mid
+        self.lam = hi
         (k, k16, grand, pris, suite), cyc, mots = e
         # -- l'image obtenue --
         out = ancien.copy()
