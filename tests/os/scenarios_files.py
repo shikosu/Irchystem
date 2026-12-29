@@ -747,7 +747,8 @@ def F07_pendant_cc(noyau):
     mc = os.path.join(P.GEN, 'M.C')
     with open(mc, 'w') as fh:
         fh.write(M_C)
-    extra = {'TERMINAL.IRX': os.path.join(d, 'TERMINAL.IRX'), 'CC.IMX': os.path.join(IRCH, 'build', 'cc_im1.imx'), 'AS.IMX': os.path.join(IRCH, 'build', 'as_im1.imx'), 'M.C': mc}
+    extra = {'TERMINAL.IRX': os.path.join(d, 'TERMINAL.IRX'), 'TERMINAL.BK2': os.path.join(d, 'TERMINAL.BK2'),
+             'CC.IMX': os.path.join(IRCH, 'build', 'cc_im1.imx'), 'AS.IMX': os.path.join(IRCH, 'build', 'as_im1.imx'), 'M.C': mc}
     for n in os.listdir(os.path.join(IRCH, 'lib')):
         extra[n.upper()] = os.path.join(IRCH, 'lib', n)
     # deux fenêtres à droite du Terminal ; le Terminal, lancé le premier, est en (40, 40)
