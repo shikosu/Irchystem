@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scenarios_plus.py : presse-papiers, fenêtres que l'on étire, réglages (lots S4, S5 et S6, version 0x0F01), écrit d'après les CONTRATS seuls (rapport 30).
+"""scenarios_plus.py : presse-papiers, fenêtres que l'on étire, réglages (lots S4, S5 et S6, version 0x0F01), écrit d'après les CONTRATS seuls (rapport 30, v1.1).
 
     python3 scenarios_plus.py --noyau /chemin/IRCHYS.IMX [--liste] [--graine N] [P01 E03 R ...]
 
@@ -11,7 +11,6 @@ de G suivante. L'écran est comparé au pixel près à tests/os/ecran.py, plusie
 Choix faits là où le contrat ne dit rien (détail dans les messages des vérifications) :
 - « pos ignoré » pour op 2, mais « pos < 0 : -10 » : les deux réponses sont admises (op 0 et 1 avec pos ou n négatifs : pareil) ;
 - contour d'un pixel : le pointeur peut être dessus ou dessous ; avant 3 px, aucun contour visible ;
-- le carré de 12 x 12 recouvre en partie la zone utile : seuls les points du carré qui sont HORS de la zone utile sont essayés ;
 - largeur demandée = largeur d'avant + déplacement du pointeur (fenêtres de largeur paire : cadre = l + 10) ;
 - une ligne de REGLAGES.TXT coupée à 1 024 n'est essayée que là où son début seul n'est pas une ligne juste."""
 import argparse
@@ -40,7 +39,7 @@ ANIM = (0x001F, 0xF800, 0x07E0)
 GRAINE = None
 # codes d'ordre
 (O_PRESSE, O_REDIM, O_ETIRABLE, O_DESSINER, O_FERMER, O_CACHER, O_LIBRE, O_BUREAU, O_PLACER, O_REGLAGE, O_PAUSE, O_ACCEPTE,
- O_FENETRES, O_QUITTER, O_ESSAI, O_LITERAL) = range(1, 17)
+ O_FENETRES, O_QUITTER, O_ESSAI, O_LITERAL, O_ENVOYER, O_PEINDRE, O_COPIE) = range(1, 20)
 CODE_PRESSE = ['Bonjour', 'Ligne 1\nLigne 2\n', 'é à ç ÿ ² µ £ ° §\n', 'x', 'abcdefghijklmnopqrstuvwxyz0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ']
 
 
@@ -95,10 +94,16 @@ def source(tag, fens, guichet):
     n = max(1, len(fens))
     s = ['#include "tnoyau.h"', 'int bk_mot(); int bk_pose();',
          'struct pl { int v0[28]; int (*heure)(); int v1[2]; int (*aller_bureau)(); int (*fenetres)();',
-         '  int v2[8]; int (*memoire_libre)(); int v3[16]; int (*cacher)(); int v4[3];',
+         '  int (*envoyer)(); int v2[7]; int (*memoire_libre)(); int v3[16]; int (*cacher)(); int v4[3];',
          '  int (*presse)(); int (*etirable)(); int (*redimensionner)(); int (*reglage)(); };',
          '#define PL ((struct pl *)0x1040)',
-         'int buf[%d]; int tf[130]; int w[%d]; int acc[%d]; int anim[%d]; int tour[%d]; int g; int bm; int bd; int bs;' % (BUF, n, n, n, n),
+         'int buf[%d]; int tf[130]; int w[%d]; int acc[%d]; int anim[%d]; int tour[%d]; int g; int bm; int bd; int bs; unsigned adr[2];' % (BUF, n, n, n, n),
+         '/* remplit d\'une couleur la k-ième image cachée : GWIN_BANK = fort << 4 | faible >> 12, vue en 0xE000 */',
+         'void peint(int k, unsigned l, int h, int c) { unsigned hi; unsigned lo; unsigned j; unsigned *p; int i;',
+         '  hi = adr[0]; lo = adr[1]; p = (unsigned *)0xE000;',
+         '  for (i = 0; i < h * (k + 1); i++) { lo = lo + l; if (lo < l) hi++; }',
+         '  for (i = 0; i < h; i++) for (j = 0; j < l; j++) {',
+         '    *(unsigned *)0xF0A8 = hi << 4 | lo >> 12; p[lo & 0xFFF] = c; lo++; if (lo == 0) hi++; } }',
          'void pu(unsigned v) { char b[8]; int i; i = 0; if (v == 0) { pc(\'0\'); return; }',
          '  while (v) { b[i++] = \'0\' + v % 10; v = v / 10; } while (i) pc(b[--i]); }',
          'void mot(int v) { pc(\' \'); pu(v); }',
@@ -120,7 +125,7 @@ def source(tag, fens, guichet):
         s += ['  if (i == %d) return PL->presse(2, 0,' % i, '    %s, n);' % c_lit(t)]
     s += ['  return -999; }']
     s += ['void ordre(int code) {',
-          '  int a; int b; int c; int d; int e; int f; int i; int r; int q; int adr[2];',
+          '  int a; int b; int c; int d; int e; int f; int i; int r; int q;',
           '  a = bk_mot(bm, 2); b = bk_mot(bm, 3); c = bk_mot(bm, 4); d = bk_mot(bm, 5); e = bk_mot(bm, 6); f = bk_mot(bm, 7); r = 0;',
           '  if (code == %d) {' % O_PRESSE,                      # op, pos, n
           '    if (a == 2) { for (i = 0; i < c && i < %d; i++) buf[i] = bk_mot(bd, i); }' % BUF,
@@ -135,6 +140,9 @@ def source(tag, fens, guichet):
           '  if (code == %d) r = PL->cacher(w[a], b, adr);' % O_CACHER,
           '  if (code == %d) { PL->memoire_libre(tf, 5); r = tf[2]; }' % O_LIBRE,
           '  if (code == %d) PL->aller_bureau(a);' % O_BUREAU,
+          '  if (code == %d) PL->envoyer(w[a], b);' % O_ENVOYER,
+          '  if (code == %d) peint(a, b, c, d);' % O_PEINDRE,
+          '  if (code == %d) { NK->copie(w[a], 0, c * (b + 1), d, c, 0, 0); NK->montrer(w[a]); }' % O_COPIE,
           '  if (code == %d) NK->placer(w[a], b, c);' % O_PLACER,
           '  if (code == %d) r = PL->reglage(a, b);' % O_REGLAGE,
           '  if (code == %d) acc[a] = b;' % O_ACCEPTE,
@@ -214,11 +222,14 @@ class Fen:
         self.x, self.y, self.l, self.h, self.etir, self.anime = x, y, l, h, etir, anime
         self.coul, self.titre = coul, titre
         self.blanche = False
+        self.unie = None                  # zone d'une seule couleur (image cachée recopiée)
         self.bureau = 0
         self.f = None
         self.prog = 0
 
     def ops(self):
+        if self.unie is not None:
+            return [('effacer', self.unie)]
         if self.blanche:
             return [('effacer', 0xFFFF)]
         if self.anime:
@@ -759,6 +770,25 @@ def P06_survie(noyau):
 # ======================================================================================================
 #  Étirer
 # ======================================================================================================
+COUL_CACHEES = (0x8410, 0x07FF)
+
+
+def cacher_et_peindre(e, w):
+    """Deux images cachées, chacune d'une couleur."""
+    k = K(e, w)
+    e.egal('cacher(f, 2) réussit', e.ordre(w.prog, O_CACHER, k, 2), 1)
+    for i, c in enumerate(COUL_CACHEES):
+        e.ordre(w.prog, O_PEINDRE, i, w.l, w.h, c)
+    w.blanche = True                                   # rapport 09 : cacher() rend la zone utile blanche
+
+
+def voir_cachees(e, w, texte):
+    for i, c in enumerate(COUL_CACHEES):
+        e.ordre(w.prog, O_COPIE, K(e, w), i, w.h, w.l)
+        w.unie = c
+        e.ecran_juste('%s : l\'image cachée %d est toujours là' % (texte, i), images=3)
+
+
 def E01_contour_autre_animee(noyau):
     """Contour au pixel près en grandissant et rétrécissant, sur une autre fenêtre qui s'anime ; aucune trace ; la fenêtre ne change pas."""
     a = Fen(420, 240, 260, 160, coul=COULS[1], anime=True, titre='B')
@@ -1031,6 +1061,15 @@ def E07_redimensionner(noyau):
     e.geometrie('refus', w, dessous)
     e.geometrie('refus (autre programme)', autre, n=1)
     e.egal('les refus ne prennent aucun bloc graphique', e.libre(), avant)
+    redim(200, 100, 'avant les images cachées')
+    cacher_et_peindre(e, w)
+    voir_cachees(e, w, 'avant les refus')
+    avant = e.libre()
+    for l, h in refus:
+        e.ordre(0, O_REDIM, k, l & 0xFFFF, h & 0xFFFF)
+    e.egal('après les refus, images cachées : aucun bloc rendu', e.libre(), avant)
+    voir_cachees(e, w, 'après les refus')
+    w.unie = None
     redim(lmax, 100, 'largeur maximale de fenetre()')
     redim(100, hmax, 'hauteur maximale de fenetre()')
     return e
@@ -1084,6 +1123,16 @@ def E08_memoire(noyau):
     e.ecran_juste('mémoire pleine : la fenêtre garde sa taille et son image', images=6)
     e.geometrie('mémoire pleine', w, gros)
     e.egal('le refus ne prend ni ne rend de bloc', e.libre(), reste)
+    # des images cachées dans w, puis le refus faute de mémoire : elles restent
+    cacher_et_peindre(e, w)
+    r1 = e.libre()
+    e.egal('mémoire pleine et images cachées : redimensionner(1000, 600) rend 0', e.ordre(0, O_REDIM, k, 1000, 600), 0)
+    e.egal('après ce refus : aucun bloc rendu', e.libre(), r1)
+    voir_cachees(e, w, 'après le refus faute de mémoire')
+    e.ordre(0, O_CACHER, k, 0)
+    w.unie = None
+    e.ordre(0, O_DESSINER, k, COULS[3])
+    w.coul, w.blanche = COULS[3], False
     accepter(e, w)
     g = Geste(e, w)
     g.vers(800, 500)
@@ -1177,6 +1226,60 @@ def E09_interruptions(noyau):
     e.geometrie('après le changement de bureau', w)
     essai_normal('après le bureau')
 
+    def visibles():
+        return [x for x in e.pile if x.bureau == e.bureau]
+
+    def envoyee():
+        w.bureau = 1
+        e.active = visibles()[-1]
+    interrompre('envoyer() sur le bureau 1', lambda: e.ordre(0, O_ENVOYER, k, 1), envoyee)
+    e.ordre(0, O_ENVOYER, k, 0)
+    w.bureau = 0
+    e.vers(w.x + 60, w.y + 11)                          # un clic sur sa barre : de nouveau devant et active
+    e.rapport(0, 0, 1)
+    e.rapport(0, 0, 0)
+    e.devant(w)
+    e.ecran_juste('revenue : la fenêtre n\'a pas changé', images=4)
+    e.geometrie('après envoyer()', w)
+    essai_normal('après envoyer()')
+
+    # une action sur une AUTRE fenêtre ne l'arrête pas
+    def continue_(texte, ordre, maj):
+        g = Geste(e, w)
+        g.vers(90, 60)
+        ordre()
+        maj()
+        g.voir('%s pendant le geste : le contour reste' % texte, images=4)
+        g.vers(520, 300)
+        g.voir('%s : le contour suit encore' % texte, images=4)
+        g.lacher('%s : le geste a continué' % texte)
+        e.ecran_juste('%s : après le lâcher' % texte, images=4)
+
+    def autre_redim():
+        temoin.l, temoin.h, temoin.blanche = 200, 120, True
+
+    def rien_():
+        pass
+    continue_('redimensionner() d\'une autre fenêtre du programme', lambda: e.ordre(0, O_REDIM, K(e, temoin), 200, 120), autre_redim)
+    continue_('redimensionner() refusé d\'une autre fenêtre', lambda: e.ordre(0, O_REDIM, K(e, temoin), 0, 0), rien_)
+    continue_('etirable() d\'une autre fenêtre du programme', lambda: e.ordre(0, O_ETIRABLE, K(e, temoin), 30, 30), rien_)
+    continue_('etirable(autre, 0, 0)', lambda: e.ordre(0, O_ETIRABLE, K(e, temoin), 0, 0), rien_)
+
+    def autre_partie():
+        temoin.bureau = 1
+    continue_('envoyer() d\'une autre fenêtre', lambda: e.ordre(0, O_ENVOYER, K(e, temoin), 1), autre_partie)
+    e.ordre(0, O_ENVOYER, K(e, temoin), 0)
+    temoin.bureau = 0
+    e.vers(temoin.x + 60, temoin.y + 11)
+    e.rapport(0, 0, 1)
+    e.rapport(0, 0, 0)
+    e.devant(temoin)
+
+    def autre_programme():
+        q.l, q.h, q.blanche = 180, 90, True
+    continue_('redimensionner() par un AUTRE programme', lambda: e.ordre(1, O_REDIM, K(e, q), 180, 90), autre_programme)
+    continue_('etirable() par un AUTRE programme', lambda: e.ordre(1, O_ETIRABLE, K(e, q), 20, 20), rien_)
+
     def fermee():
         e.pile.remove(w)
         e.active = e.pile[-1]
@@ -1188,6 +1291,75 @@ def E09_interruptions(noyau):
         e.active = e.pile[-1]
     interrompre('fin du programme (quitter)', lambda: e.ordre(1, O_QUITTER), parti, win=q, n=1)
     e.ok('le premier programme répond toujours', e.libre() > 0)
+    return e
+
+
+def E12_coin_sur_la_zone(noyau):
+    """Les 8 x 8 pixels communs au carré et à la zone utile : appui gauche pris en entier (étirable) ; autres boutons et fenêtres fixes : clics au programme."""
+    w = Fen(120, 100, 240, 140, etir=(50, 40), titre='A')
+    fixe = Fen(600, 320, 200, 120, coul=COULS[2], titre='B')
+    e = Essai('E12_coin_zone', noyau, ([w, fixe],))
+    e.demarrer()
+    communs = ((13, 13), (6, 6), (13, 6), (6, 13), (9, 9))
+
+    def clic_programme(win, ox, oy, b, texte):
+        """Un clic ordinaire dans la zone utile, pointeur bougé bouton tenu : APPUI, LACHE, rien ne bouge."""
+        W, H = cadre(win.l, win.h)
+        e.vers(win.x + W - ox, win.y + H - oy)
+        x, y = e.px - win.x - 5, e.py - win.y - 22
+        m = e.marque()
+        e.rapport(0, 0, b)
+        e.devant(win)
+        e.rapport(-30, -20, b)
+        e.ecran_juste('%s : ni contour ni déplacement' % texte, images=2)
+        e.rapport(0, 0, 0)
+        e.banc.images(4)
+        e.egal('%s : APPUI puis LACHE au programme' % texte, [t[:5] for t in e.evts(m, (APPUI, LACHE))],
+               [(APPUI, win.f, x, y, b), (LACHE, win.f, x - 30, y - 20, b)])
+        e.egal('%s : aucun TAILLE' % texte, e.evts(m, (TAILLE,)), [])
+        e.geometrie(texte, win)
+
+    def devant(win):
+        e.vers(win.x + 60, win.y + 11)
+        e.rapport(0, 0, 1)
+        e.rapport(0, 0, 0)
+        e.devant(win)
+
+    for ox, oy in communs:
+        texte = 'étirable, gauche en (W-%d, H-%d)' % (ox, oy)
+        devant(fixe)
+        g = Geste(e, w, ox, oy)
+        g.voir('%s : appui seul, w devant' % texte, images=2)
+        g.lacher('%s, clic sans bouger' % texte)
+        g = Geste(e, w, ox, oy)
+        g.vers(2, -2)
+        g.lacher('%s, moins de 3 px' % texte)
+        g = Geste(e, w, ox, oy)
+        g.vers(23, 17)
+        g.voir('%s : contour' % texte, images=2)
+        g.lacher(texte)
+        e.ecran_juste('%s : après' % texte, images=2)
+    e.geometrie('sans redimensionner()', w, fixe)
+    for b, nom in ((2, 'droit'), (4, 'milieu')):
+        for ox, oy in ((13, 13), (6, 6), (9, 9)):
+            devant(fixe)
+            clic_programme(w, ox, oy, b, 'étirable, bouton %s en (W-%d, H-%d)' % (nom, ox, oy))
+    for ox, oy in ((14, 9), (9, 14), (14, 14)):
+        clic_programme(w, ox, oy, 1, 'étirable, gauche HORS du carré (W-%d, H-%d)' % (ox, oy))
+    for b, nom in ((1, 'gauche'), (2, 'droit'), (4, 'milieu')):
+        for ox, oy in ((13, 13), (6, 6), (9, 9)):
+            devant(w)
+            clic_programme(fixe, ox, oy, b, 'fixe, bouton %s en (W-%d, H-%d)' % (nom, ox, oy))
+    e.ordre(0, O_ETIRABLE, K(e, w), 0, 0)
+    w.etir = None
+    for ox, oy in ((13, 13), (9, 9)):
+        clic_programme(w, ox, oy, 1, 'après etirable(f, 0, 0), gauche en (W-%d, H-%d)' % (ox, oy))
+    e.ordre(0, O_ETIRABLE, K(e, fixe), 60, 40)
+    fixe.etir = (60, 40)
+    g = Geste(e, fixe, 9, 9)
+    g.vers(20, 15)
+    g.voir('devenue étirable : le coin sur la zone étire', images=2)
+    g.lacher('devenue étirable')
     return e
 
 
@@ -1282,7 +1454,7 @@ def E11_hasard(noyau):
         e.rapport(0, 0, 0)
         e.devant(w)
         b = 1 if rng.random() < 0.85 else 2
-        ox, oy = rng.choice(((2, 2), (13, 3), (3, 13), (6, 4), (14, 3)))
+        ox, oy = rng.choice(((2, 2), (13, 3), (3, 13), (6, 4), (14, 3)) + (((13, 13), (9, 9), (6, 6)) if b == 1 else ()))
         g = Geste(e, w, ox, oy, b=b, etire=(b == 1 and ox <= 13 and oy <= 13))
         for j in range(rng.randrange(1, 4)):
             dx, dy = rng.randrange(-300, 500), rng.randrange(-200, 300)
@@ -1607,7 +1779,7 @@ def R07_souris_rapides(noyau):
 
 SCENARIOS = [P01_depart_vide, P02_hasard_deux, P03_limites, P04_constantes, P05_arguments, P06_survie,
              E01_contour_autre_animee, E02_contour_fenetre_animee, E03_minimum_et_bords, E04_seuil_et_clic, E05_carre_et_boutons, E06_taille_acceptee,
-             E07_redimensionner, E08_memoire, E09_interruptions, E10_file, E11_hasard,
+             E07_redimensionner, E08_memoire, E09_interruptions, E10_file, E11_hasard, E12_coin_sur_la_zone,
              R01_fichier_juste, R02_lignes_fausses, R03_repetee_et_1024, R04_fonction, R05_souris_seize, R06_souris_vitesses,
              R07_souris_rapides]
 
