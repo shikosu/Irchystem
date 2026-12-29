@@ -367,7 +367,8 @@ int main(void) {
     fond();
     if ((v = charge_bk2())) return sans_bk2(v);
     bk = banque(1);
-    invite();
+    if (lire_arguments(tmp, 2) || !lance_profil()) invite();      /* sans argument : /PROFIL.SH d'abord, s'il y en a un */
+    maj_images();
     montrer(f);
     while (evenement(f, &e) != FERMER) {
         if (e.type == TOUCHE) {

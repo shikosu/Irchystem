@@ -183,3 +183,13 @@ int c_sh(int n, char **a) {
     x_base[1] = nbl;
     return 0;
 }
+
+/* /PROFIL.SH (rapport 31 §5) : fait à l'ouverture du Terminal, avant la première invite ; rend 0 s'il n'y en a pas (ou s'il est refusé) */
+int lance_profil(void) {
+    char *a[2];
+    int t[3];
+    if (fichier_op(4, "/PROFIL.SH", t) || t[2] & 0x10) return 0;
+    a[0] = "sh";
+    a[1] = "/PROFIL.SH";
+    return !c_sh(2, a);
+}

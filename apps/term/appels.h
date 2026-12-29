@@ -17,6 +17,7 @@ int nom_valide(char *s);
 int met_var(char *s, char *v);
 int cherche_var(char *nom, int n);
 void demarre_ligne(void);
+int lance_profil(void);
 void abandon(int n);
 int c_ls(int n, char **a);
 int c_cat(int n, char **a);
