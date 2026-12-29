@@ -321,13 +321,6 @@ void repete(void) {
 #include "term/charge.c"
 
 /* ---- les touches ---- */
-/* Le moniteur n'a pas de table AltGr : « | », « [ », « ] » et « # » ne s'écriraient pas. Le noyau donne alors la touche simple et le bit AltGr
-   (rapport 05 §8) : le Terminal les prend sur les touches d'un clavier français, AltGr + 6, 5, ) et 3 (rapport 31). */
-int altgr(int t, int mods) {
-    if (!(mods & 64)) return t;
-    return t == '-' ? '|' : t == '(' ? '[' : t == ')' ? ']' : t == '"' ? '#' : t;
-}
-
 void entree(void) {
     int i;
     curseur(0);
@@ -372,7 +365,6 @@ int main(void) {
     while (evenement(f, &e) != FERMER) {
         if (e.type == TOUCHE) {
             rep = 0;
-            e.touche = altgr(e.touche, e.mods);
             if (e.touche == T_PGHAUT) voir(vue + NL - 1);
             else if (e.touche == T_PGBAS) voir(vue - NL + 1);
             else if (voir(0), prog >= 0) touche_prog(&e);
@@ -387,7 +379,7 @@ int main(void) {
         } else if (e.type == IMAGE) {
             repete();
             if (prog >= 0) suivi();
-            else if (lect || more_on) { if (interrompu()) abandon(x_lig[script_on]); }
+            else if (lect || more_on) { if (interrompu()) abandon(nligne); }
             else if (ligne_on || script_on) pas();
         }
         montrer(f);

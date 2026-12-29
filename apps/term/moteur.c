@@ -396,15 +396,16 @@ void msg_script(int code, int n) {
 }
 
 void abandon(int n) {                      /* Échap : tout s'arrête, à la ligne n du script */
+    if (lect) {                            /* read : ce qui était tapé reste à l'écran, sur sa ligne */
+        curseur(0);
+        ap = ncmd = lect = 0;
+        if (col) a_la_ligne();
+    }
     if (script_on) {
         msg_script(130, n);
         fin_script_seul();
     }
     ech_arret = 0;
-    if (lect) {
-        curseur(0);
-        ap = ncmd = lect = 0;
-    }
     if (more_on) { efface_ligne(); more_on = 0; }
     mode_ecr = 0;                          /* l'écran : la commande coupée écrivait peut-être dans un tube */
     fin_tout(130);

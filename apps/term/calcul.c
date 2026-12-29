@@ -139,7 +139,7 @@ void fin_lect(int c) {
     apres(ligne_code, 1);
 }
 
-void echap_prise(void) {           /* Échap a servi à read ou more : tenue, elle n'arrête la ligne qu'après 0,7 s */
+void echap_prise(void) {           /* Échap a fini more (code 0) : tenue, elle n'arrête la ligne qu'après 0,7 s */
     ech_ign = 1;
     ech_t = ms();
 }
@@ -148,12 +148,8 @@ void touche_lect(struct evt *e) {
     int t;
     t = e->touche;
     if (t == T_ENTREE) fin_lect(0);
-    else if (t == T_ECHAP) {
-        curseur(0);
-        ncmd = 0;
-        echap_prise();
-        fin_lect(1);
-    } else if (fleche(t)) ;
+    else if (t == T_ECHAP) abandon(nligne);          /* comme partout : toute la ligne s'arrête, 130 (rapport 31 §9) */
+    else if (fleche(t)) ;
     else if ((e->mods & 17) && (t | 32) == 'd') fin_lect(1);      /* Ctrl+D : la fin de l'entrée */
     else if (t >= 32 && t < 256 && t != 127 && ncmd < 40 && col < NC - 1) tape(t);
 }

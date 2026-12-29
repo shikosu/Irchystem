@@ -27,7 +27,7 @@ void nombre_s(char *d, int n) {            /* avec son signe */
 
 void majuscules(char *s) { for (; *s; s++) if (*s >= 'a' && *s <= 'z') *s -= 32; }
 
-int interrompu(void) {             /* Échap est-elle tenue ? Pas tant qu'elle est celle qui vient de finir read ou more (0,7 s) */
+int interrompu(void) {             /* Échap est-elle tenue ? Pas tant qu'elle est celle qui vient de finir more (0,7 s) */
     if (!tenue(K_ECHAP)) return ech_ign = 0;
     if (ech_ign && ms() - ech_t < 700) return 0;
     ech_ign = 0;

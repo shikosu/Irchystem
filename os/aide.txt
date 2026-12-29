@@ -110,7 +110,7 @@ Page haut, Page bas : le texte passé (448 lignes) ; taper une touche, ou
 une sortie qui arrive, ramène en bas. La molette fait pareil, trois
 lignes par cran, dans la fenêtre sous le pointeur.
 Échap : arrête la commande. Ctrl+D : fin de ce que l'on tape.
-| [ ] # : AltGr + 6, 5, ) et 3.
+| [ ] # : AltGr + 6, 5, ) et 3 (depuis le noyau 0x0F01).
 @bin
 /BIN : les programmes texte (cp mv wc head tail grep hexdump df heure
   aide mkdir rmdir ps kill mem uptime version carte bureau eteindre).
@@ -273,7 +273,7 @@ let NOM=EXPRESSION
 @read
 read NOM
   Lit une ligne au clavier dans la variable (40 caractères au plus).
-  Code 1 sur Échap ou Ctrl+D (fin de l'entrée).
+  Code 1 sur Ctrl+D (fin de l'entrée). Échap arrête toute la ligne (130).
 @more
 more [FICHIER]
   Montre une page à la fois. Espace : la page suivante. Entrée : 1 ligne
