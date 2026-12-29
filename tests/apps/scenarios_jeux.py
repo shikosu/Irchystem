@@ -161,13 +161,16 @@ TAILLES = dict(calc=(396, 248), briques=(480, 400), serpent=(480, 344), m1=(216,
 
 
 class Session:
-    calme = 0
+    calme = 2                                             # images entre l'arrivée du pointeur et l'appui : lus dans le même relevé, l'appui serait placé à la position
+                                                          # d'avant (rapport 05 §8) ; une main s'arrête aussi avant de cliquer
 
     def __init__(self, nom, noyau, extra=()):
         self.nom, self.res, self.notes, self.t0 = nom, [], [], time.time()
         fich = {'LANCEUR.IRX': lanceur()}
         for a in ('CALC', 'BRIQUES', 'SERPENT', 'MINES') + tuple(extra):
             fich[a + '.IRX'] = os.path.join(APPS, a + '.IRX')
+        if 'TERMINAL' in extra:
+            fich['TERMINAL.BK2'] = os.path.join(APPS, 'TERMINAL.BK2')      # sa deuxième banque de code (rapport 16)
         self.b = BA.Banc(noyau, fich, ['LANCEUR.IRX'], nom=nom)
         self.b.souris(0, 0, 0)
         self.b.images(1)
@@ -302,7 +305,9 @@ class Session:
     def poser(self, f, x, y):
         """Glisse la fenêtre par sa barre jusqu'en (x, y) (elle passe devant et devient active)."""
         self.vers(f.x + 60, f.y + 11)
+        self.images(self.calme)
         self.bouton(1)
+        self.images(self.calme)
         self.vers(x + 60, y + 11)
         self.images(2)
         self.bouton(0)
