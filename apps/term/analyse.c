@@ -43,8 +43,10 @@ int developpe(char *s, char *d) {
         if (c == '#' && deb && !q) break;
         deb = c == ' ' && !q;
         v = c == '$' ? valeur(s + 1, &k) : 0;
-        if (v) s += k + 1;
-        else { un[0] = c; v = un; s++; }
+        if (v) {
+            s += k + 1;
+            if (!*v && dv_let && !(n && est_nom(d[n - 1]))) v = "0";      /* rapport 31 §3 : dans let, vide vaut 0 */
+        } else { un[0] = c; v = un; s++; }
         for (; *v; v++) {
             if (n == NLIG) { texte_seul("ligne trop longue"); return 2; }
             d[n++] = *v;
@@ -94,24 +96,36 @@ int decoupe(void) {                    /* lex -> mot[], nmot, rcible, rmode ; re
     }
 }
 
-/* NOM=valeur (§3.3) : mot[0] contient « = » ; le nom est coupé sur place (le mot est dans wb) */
-int assigne(void) {
-    char *s, *v;
-    int k, i, mal;
-    s = mot[0];
-    for (k = 0; s[k] != '='; k++) ;
-    v = s + k + 1;
-    s[k] = 0;
-    mal = nmot > 1 || k < 1 || k > 8 || s[0] >= '0' && s[0] <= '9';
-    for (i = 0; i < k; i++) if (!est_nom(s[i])) mal = 1;
-    if (mal) { faute_txt(k ? s : "=", "variable invalide"); return 2; }
+/* Un nom de variable : 8 caractères au plus, lettres, chiffres et « _ », sans chiffre en tête */
+int nom_valide(char *s) {
+    int k;
+    for (k = 0; s[k]; k++) if (!est_nom(s[k])) return 0;
+    return k && k < 9 && !(s[0] >= '0' && s[0] <= '9');
+}
+
+/* La variable s prend la valeur v ; rend 0, ou le code de l'erreur (message écrit) */
+int met_var(char *s, char *v) {
+    int k, i;
+    if (!nom_valide(s)) { faute_txt(*s ? s : "=", "variable invalide"); return 2; }
     if (strlen(v) > 40) { faute_txt(s, "valeur trop longue (40 au plus)"); return 2; }
+    k = strlen(s);
     if ((i = cherche_var(s, k)) < 0) {
         if (nvar == NVAR) { texte_seul("trop de variables (16 au plus)"); return 1; }
         strcpy(vnom[i = nvar++], s);
     }
     strcpy(vval[i], v);
     return 0;
+}
+
+/* NOM=valeur (§3.3) : mot[0] contient « = » ; le nom est coupé sur place (le mot est dans wb) */
+int assigne(void) {
+    char *s;
+    int k;
+    s = mot[0];
+    for (k = 0; s[k] != '='; k++) ;
+    s[k] = 0;
+    if (nmot > 1) { faute_txt(k ? s : "=", "variable invalide"); return 2; }
+    return met_var(s, s + k + 1);
 }
 
 int c_set(int n, char **a) {
@@ -139,16 +153,7 @@ int c_unset(int n, char **a) {
     return 0;
 }
 
-/* ---- sh (§3.7) ---- */
-void fin_script(int code) {
-    int i;
-    script_on = quitte_s = pendant = 0;
-    for (i = 0; i < 10; i++) sp[i] = 0;
-    ligne_code = code_ret = code;
-    maj_images();
-    invite();
-}
-
+/* ---- sh (§3.7) ; les lignes sont faites par moteur.c ---- */
 int c_sh(int n, char **a) {
     char u[NMOT + 1], *p;
     int t[3], r, c, i;
@@ -173,47 +178,18 @@ int c_sh(int n, char **a) {
         p = cat(p, a[i]) + 1;
     }
     strcpy(snom, u);
-    spos = nligne = quitte_s = 0;
-    script_on = pendant = 1;
-    maj_images();
+    x_pos[1] = x_fin[1] = x_code[1] = quitte_s = 0;
+    x_lig[1] = script_on = pendant = 1;
+    x_base[1] = nbl;
     return 0;
 }
 
-/* Une ligne de script vient de finir : continuer, ou arrêter le script (§3.7, choix T8) */
-void verifie_script(void) {
-    char *p;
-    if (quitte_s) { fin_script(ligne_code); return; }
-    if (!ligne_code) return;
-    p = cat(tmp, "sh : ");
-    if (ligne_code == 130) p = cat(p, "arr\xEAt\xE9 (ligne ");
-    else {
-        p = cat(p, snom);
-        p = cat(p, " ligne ");
-    }
-    nombre(p, nligne, 0);
-    p += strlen(p);
-    p = cat(p, ligne_code == 130 ? ")" : " : arr\xEAt (code ");
-    if (ligne_code != 130) {
-        nombre_s(p, ligne_code);
-        cat(p + strlen(p), ")");
-    }
-    texte_seul(tmp);
-    fin_script(ligne_code);
-}
-
-void pas_script(void) {                /* une ligne du script par tour */
-    char *l, *e;
-    if (interrompu()) {
-        nligne++;
-        ligne_code = 130;
-        verifie_script();
-        return;
-    }
-    if (spos >= nscript) { fin_script(0); return; }
-    nligne++;
-    l = script + spos;
-    for (e = l; *e && *e != '\n'; e++) ;
-    spos = e - script + (*e != 0);
-    *e = 0;
-    if (lance_ligne(l)) verifie_script();
+/* /PROFIL.SH (rapport 31 §5) : fait à l'ouverture du Terminal, avant la première invite ; rend 0 s'il n'y en a pas (ou s'il est refusé) */
+int lance_profil(void) {
+    char *a[2];
+    int t[3];
+    if (fichier_op(4, "/PROFIL.SH", t) || t[2] & 0x10) return 0;
+    a[0] = "sh";
+    a[1] = "/PROFIL.SH";
+    return !c_sh(2, a);
 }

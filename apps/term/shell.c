@@ -1,17 +1,18 @@
 /* shell.c : le shell du Terminal (rapport 08 §3, §4.3, §4.5), sa part de la banque de code 1 ; inclus par terminal.c. L'analyse des lignes et les
    scripts sont dans analyse.c, cc, as, gif, play et run dans outils.c (banque 2).
 
-   Une ligne passe par : developpe() (variables, commentaire), decoupe() (mots, guillemets, redirection), puis la commande de
-   la table (c_NOM) ou un programme NOM.IRX. lance_ligne() rend 1 quand la ligne est finie (son code est dans ligne_code et
-   dans $?), 0 quand elle continue sur plusieurs tours : un programme attaché (suivi() à chaque IMAGE) ou un script (pas_script()
-   à chaque IMAGE, une ligne par tour). apres_ligne() dit ce qui suit une ligne finie : l'invite, ou la ligne suivante du script. */
-
-int lance_ligne(char *src);
+   Une commande (moteur.c découpe la ligne) passe par : developpe() (variables, commentaire), decoupe() (mots, guillemets, redirection), puis la commande de
+   la table (c_NOM) ou un programme NOM.IRX. lance() rend 1 quand la commande est finie (son code est dans ligne_code et
+   dans $?), 0 quand elle continue sur plusieurs tours : un programme attaché (suivi() à chaque IMAGE) ou un script (pas()
+   à chaque IMAGE, une commande par tour). apres() dit ce qui suit une commande finie. */
 
 /* ---- l'état du shell (le reste est dans vars.h) ---- */
+enum { SUIVI_AMP = 3 };             /* moteur.c : O_AMP, la commande est suivie d'un « & » et d'une autre */
 /* le programme attaché */
 char pnom[NMOT + 6];
 int arret, envoi, dep;
+int marq, en_faute, tb_pos;        /* la marque donnée au programme (1 : il lit un tube ; 2 : il écrit dans un tube) ; il écrit une erreur ;
+                                      ce qui lui a été donné de l'entrée (-1 : tout, et la fin) */
 
 /* ---- redirections (§3.4) ---- */
 int ancien;                        /* >> sur un fichier qui existe */
@@ -58,6 +59,11 @@ int ouvre_redir(int tampon) {
 int ferme_redir(int c) {
     int m, i, j, n;
     m = mode_ecr;
+    if (m == TUBE) {
+        vide_stg();
+        tb_ln = nsortie;
+        if (coupe) faute_txt("tube", "sortie coup\xE9e \xE0 16000 caract\xE8res");
+    }
     mode_ecr = ECRAN;
     if (m == TAMPON) {
         vide_stg();
@@ -113,11 +119,6 @@ int c_exit(int n, char **a) {
     return c;
 }
 
-void apres_ligne(void) {
-    if (script_on) verifie_script();
-    else invite();
-}
-
 /* ---- programmes (§3.6) ---- */
 int existe(char *nom) {                /* un fichier (pas un dossier) de ce nom */
     int t[3];
@@ -147,6 +148,21 @@ int trouve_prog(char *cmd, char *nom, char *chem) {
     return existe(chem);               /* la racine (les programmes à fenêtre y restent) */
 }
 
+/* Les programmes de /BIN qui savent lire un tube (texte.h) ; les suivants savent seulement y distinguer leurs erreurs */
+char *texte_prog[] = { "WC.IRX", "GREP.IRX", "HEAD.IRX", "TAIL.IRX", "HEXDUMP.IRX", "CP.IRX", "MV.IRX", "RM.IRX", "DF.IRX" };
+
+int marque(char *chem) {
+    char d[64];
+    int i;
+    if (chem[0] == '/' && chem[1] == 'B' && chem[2] == 'I' && chem[3] == 'N' && chem[4] == '/') chem += 5;
+    else {
+        dossier_courant(d, 64);
+        if (strcmp(d, "/BIN")) return 0;
+    }
+    for (i = 0; i < 9; i++) if (!strcmp(chem, texte_prog[i])) return (i < 5 && tb_in) | (tb_out ? 2 : 0);
+    return 0;
+}
+
 int lance_prog(void) {
     char nom[NMOT + 6], chem[NMOT + 12], *s;
     int i, det, n, r;
@@ -154,6 +170,8 @@ int lance_prog(void) {
     det = nmot > 1 && !strcmp(mot[nmot - 1], "&");
     n = nmot - det;
     s = tmp;
+    marq = tb_in || tb_out ? marque(chem) : 0;
+    if (marq) *s++ = marq;                    /* un caractère qui ne se tape pas, devant les arguments (texte.h) */
     *s = 0;
     for (i = 1; i < n; i++) {                 /* un mot vide ou à espaces reprend ses guillemets */
         if (i > 1) *s++ = ' ';
@@ -170,7 +188,7 @@ int lance_prog(void) {
     if (det) return 0;
     prog = r;
     strcpy(pnom, nom);
-    arret = envoi = ncmd = 0;
+    arret = envoi = ncmd = en_faute = tb_pos = 0;
     pendant = 1;
     maj_images();
     return 0;
@@ -183,7 +201,40 @@ void fin_prog(int code) {
     ligne_finie();
     fini(code);
     maj_images();
-    apres_ligne();
+    apres(code, 1);
+}
+
+/* La sortie d'un programme dans un tube : ses messages d'erreur, entre les caractères 2 et 3, vont à l'écran */
+void trie(char *p) {
+    char *q;
+    int c;
+    for (;;) {
+        for (q = p; *q && *q != 2 && *q != 3; q++) ;
+        c = *q;
+        *q = 0;
+        if (*p) { if (en_faute) ecran_ecrit(p); else ecrit(p); }
+        if (!c) return;
+        en_faute = c == 2;
+        p = q + 1;
+    }
+}
+
+int tube_lit(char *d, int off, int n);     /* tube.c */
+
+void donne_entree(void) {          /* le tube vers l'entrée du programme, ce qu'il peut prendre ; puis la fin */
+    char b[64];
+    int k, n;
+    for (k = 0; k < 4; k++) {
+        n = tube_lit(b, tb_pos, 64);
+        if (!n) {
+            vers_enfant(prog, b, -1);
+            tb_pos = -1;
+            return;
+        }
+        n = vers_enfant(prog, b, n);
+        if (n <= 0) return;
+        tb_pos += n;
+    }
 }
 
 /* À chaque IMAGE : la sortie du programme à l'écran, Échap, sa fin, ou sa fenêtre (qui le détache) */
@@ -191,7 +242,7 @@ void suivi(void) {
     char b[65], nm[16];
     int n, k, t[5], code;
     curseur(0);
-    if (!arret && interrompu()) { terminer(prog, 1); arret = 1; }
+    if (!arret && interrompu()) { terminer(prog, 1); arret = ech_arret = 1; }
     if (!arret && info_place(prog, nm, t) == 1 && t[0] > 0) {   /* il a ouvert une fenêtre : il continue seul, sa sortie n'est plus lue */
         detacher(prog);
         fin_prog(0);
@@ -202,8 +253,10 @@ void suivi(void) {
         if (n <= 0) break;
         b[n] = 0;
         ap = 0;                    /* il écrit à la suite : le curseur retourne au bout */
-        ecrit(b);
+        if (marq & 2) trie(b);
+        else ecrit(b);
     }
+    if (tb_in && tb_pos >= 0) donne_entree();
     if (envoi) {                   /* la ligne tapée (avec son \n) vers l'entrée du programme ; le reste attend le tour suivant */
         n = vers_enfant(prog, cmd + dep, ncmd - dep);
         if (n > 0) dep += n;
@@ -224,7 +277,7 @@ void suivi(void) {
 void touche_prog(struct evt *e) {      /* une touche pendant qu'un programme est attaché : sa ligne d'entrée */
     int t;
     t = e->touche;
-    if (envoi) return;
+    if (envoi || tb_in) return;             /* son entrée est le tube */
     if (t == T_ENTREE) {
         curseur(0);
         ap = 0;
@@ -240,12 +293,17 @@ void touche_prog(struct evt *e) {      /* une touche pendant qu'un programme est
 
 /* ---- la table des commandes (§3.4, §4.6) : le mode dit comment la sortie est redirigée ---- */
 enum { FLUX = 0, MEMOIRE = 1, SANS = 2 };
+int c_let(int n, char **a), c_read(int n, char **a);      /* calcul.c, plus loin */
+int c_more(int n, char **a);                              /* tube.c, plus loin */
 struct commande { char *nom; int (*fn)(int, char **); int mode; };
 struct commande table[] = {
     { "efface", c_efface, FLUX }, { "echo", c_echo, FLUX },
     { "set", c_set, FLUX }, { "unset", c_unset, FLUX }, { "sh", c_sh, SANS }, { "exit", c_exit, FLUX },
     { "cc", c_cc, MEMOIRE }, { "as", c_as, MEMOIRE },
     { "gif", c_gif, MEMOIRE }, { "play", c_play, MEMOIRE }, { "run", c_run, MEMOIRE },
+    { "test", c_test, FLUX }, { "[", c_test, FLUX }, { "true", c_true, FLUX }, { "false", c_false, FLUX },
+    { "more", c_more, FLUX }, { "let", c_let, FLUX }, { "read", c_read, SANS },
+    { "break", c_break, FLUX }, { "continue", c_continue, FLUX },
     { "ls", c_ls, FLUX }, { "cat", c_cat, FLUX }, { "cd", c_cd, MEMOIRE }, { "pwd", c_pwd, FLUX },
     { 0, 0, 0 }
 };
@@ -256,12 +314,14 @@ int nom_cmd(int k, char *d) {          /* pour Tab (banque 2), qui ne peut pas l
     return 1;
 }
 
-/* ---- une ligne ---- */
-int lance_ligne(char *src) {
+/* ---- une commande ---- */
+int lance(char *src) {
     int c, i, m;
     struct commande *t;
     pendant = 0;
     ligne_code = 0;
+    for (m = 0; src[m] == ' ' || src[m] == '\t'; m++) ;
+    dv_let = (src[m] | 32) == 'l' && (src[m + 1] | 32) == 'e' && (src[m + 2] | 32) == 't' && src[m + 3] == ' ';
     if ((c = developpe(src, lex)) || (c = decoupe())) return fini(c);
     if (!nmot) return 1;
     for (i = 0; mot[0][i] && mot[0][i] != '='; i++) ;
@@ -269,8 +329,14 @@ int lance_ligne(char *src) {
     minuscules(mot[0]);
     for (t = table; t->nom && strcmp(t->nom, mot[0]); t++) ;
     m = t->nom ? t->mode : MEMOIRE;
+    if (t->nom && x_op[script_on] == SUIVI_AMP && nmot > 1 && !strcmp(mot[nmot - 1], "&")) nmot--;    /* « a & b » : a n'a pas le « & » */
     if (m == SANS && rmode) { faute_txt(mot[0], "pas de redirection"); return fini(2); }
-    if (rmode && ouvre_redir(m == MEMOIRE)) return fini(1);
+    tb_ln = 0;
+    if (rmode) { if (ouvre_redir(m == MEMOIRE)) return fini(1); }
+    else if (tb_out) {
+        nsortie = nstg = coupe = 0;
+        mode_ecr = TUBE;
+    }
     c = t->nom ? t->fn(nmot, mot) : lance_prog();
     if (pendant) return 0;
     return fini(c);

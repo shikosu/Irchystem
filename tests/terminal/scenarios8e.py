@@ -1451,6 +1451,7 @@ def oracle_cc(nom, texte):
         for cand in (base + '.S', base + '.s'):
             if os.path.exists(os.path.join(d, cand)):
                 s = open(os.path.join(d, cand), 'rb').read()
+                open(os.path.join(d, base + '.S'), 'wb').write(s)      # sous Linux, cc.mac écrit NOM.s, que as.mac ne trouve pas sous le nom NOM.S
                 break
         r2 = subprocess.run([os.path.join(IRCH, 'build', 'as.mac'), base + '.S', base + '.IRX'], capture_output=True, text=True, cwd=d)
         t2 = (r2.stdout + r2.stderr).strip()

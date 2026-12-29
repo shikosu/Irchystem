@@ -16,6 +16,39 @@ G char sortie[NSORTIE];            /* ce que écrit un outil (cc, as) : 1 600 ca
 G char tmp[2 * MAXC + 48];
 G int script_on;                   /* un script tourne */
 
+/* ---- le moteur (moteur.c) : 0, la ligne tapée ; 1, le script ---- */
+G char lbuf[MAXC + 1];             /* la ligne tapée en train d'être faite (cmd[] sert à l'entrée des programmes) */
+G int ligne_on;                    /* la ligne tapée n'est pas finie */
+G int x_pos[2], x_lig[2];          /* où l'on en est dans le texte, et à quelle ligne */
+G int x_fin[2];                    /* la fin de la commande complète déjà contrôlée */
+G int x_op[2], x_code[2];          /* ce qui suit la commande en cours ; le code de la dernière */
+G int t_a, t_b, t_op, t_suite;     /* lit_tok() */
+G int ech_arret;                   /* Échap a arrêté le programme attaché */
+G int ech_ign, ech_t;              /* interrompu() : Échap prise par more, et l'heure (ms) */
+G int lect;                        /* read attend sa ligne */
+G char rd_nom[10];                 /* la variable de read */
+G int dv_let;                      /* developpe() : pour let, une variable vide vaut 0 */
+/* les tubes (tube.c) et more */
+enum { B_TUBE = 6, NTUBE = 16000 };
+G int tb_in, tb_out;               /* la commande en cours lit un tube ; écrit dans un tube */
+G int tb_k, tb_nl;                 /* le tampon de son entrée (0 ou 1) et sa longueur */
+G int tb_ln;                       /* la longueur de ce qu'elle a écrit dans le tube */
+G int more_on;                     /* more attend une touche */
+G int mode_ecr;                    /* ecrit() : 0 l'écran, le flux d'écriture de libc, sortie gardée ou tube (terminal.c) */
+G int t_n;                         /* mot_cle() : la longueur du mot */
+/* les blocs ouverts, ceux de la ligne puis ceux du script */
+enum { NPROF = 8, NBL = 2 * NPROF, B_FOR = 10, NFOR = 8000 };
+enum { B_SI = 1, B_TQ, B_POUR };
+G int nbl, x_base[2];              /* les blocs ouverts ; le premier de chaque contexte */
+G int bl_type[NBL], bl_cond[NBL];  /* bl_cond : 1 dans la condition d'un if ou d'un while */
+G int bl_deb[NBL], bl_lig[NBL];    /* où reprend un tour de boucle */
+G int bl_code[NBL];                /* le code de la boucle : celui du dernier tour */
+G int bl_exempt[NBL];              /* suivi d'un « && » ou d'un « || » : rien de ce qu'il fait n'arrête le script (comme sh -e) */
+G int bl_mot[NBL], bl_ffin[NBL];   /* for : le mot suivant et la fin de sa liste, dans banque(B_FOR) */
+G char bl_var[NBL][9];
+G int saut;                        /* 1 : break ; 2 : continue */
+G int bk;                          /* la banque de bk_ecrire() et bk_lire() (shell.c) */
+
 /* ---- l'état du shell ---- */
 G char vnom[NVAR][9], vval[NVAR][41];  /* les variables, dans l'ordre de création */
 G int nvar;
@@ -33,10 +66,10 @@ G int rmode;                       /* 0 : aucune, 1 : >, 2 : >> */
 G char numv[8];
 /* le script */
 G char script[NSCRIPT + 1];
-G int nscript, spos, nligne, quitte_s;
+G int nscript, nligne, quitte_s;    /* nligne : la ligne de la commande en cours */
 G char sbuf[NLIG + 16];
 G char *sp[10];                    /* $0 à $9 : 0 hors d'un script */
-G char snom[14];
+G char snom[NMOT + 1];
 
 /* ---- ls, cat (fichiers.c) ---- */
 G char fx_l[204];                  /* une ligne ; un nom rempli d'espaces ; un message composé */

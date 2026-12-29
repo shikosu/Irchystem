@@ -38,10 +38,29 @@ void tb_cherche(char *w, int prem) {       /* w : le mot, avec « * » au bout *
     int k;
     if (!prem) { tb_dossier(w, 0); return; }
     for (k = 0; nom_cmd(k, m); k++) if (jk_va(w, m)) tb_reponse(m, 0);
+    if (jk_va(w, "if")) tb_reponse("if", 0);
+    if (jk_va(w, "while")) tb_reponse("while", 0);
+    if (jk_va(w, "for")) tb_reponse("for", 0);
     tb_dossier(w, 1);
     strcpy(cat(s, "/BIN/"), w);
     tb_dossier(s, 1);
     if (dossier_courant(jk_p, 64) > 1) { strcpy(s + 1, w); tb_dossier(s, 1); }     /* la racine, si on n'y est pas déjà */
+}
+
+int separe(int c) { return c == ' ' || c == '>' || c == '"' || c == ';' || c == '|' || c == '&'; }
+
+/* Le mot qui commence en cmd + d est-il à la place d'une commande ? Au début, après « ; », « | », « & », ou après then, do, else, if... */
+int place_cmd(int d) {
+    char *m[] = { "if", "then", "elif", "else", "while", "do" };
+    int i, j, k, n;
+    for (i = d; i && cmd[i - 1] == ' '; i--) ;
+    if (!i || cmd[i - 1] == ';' || cmd[i - 1] == '|' || cmd[i - 1] == '&') return 1;
+    for (j = i; j && !separe(cmd[j - 1]); j--) ;
+    for (k = 0; k < 6; k++) {
+        for (n = 0; m[k][n] && j + n < i && (cmd[j + n] | 32) == m[k][n]; n++) ;
+        if (!m[k][n] && j + n == i) return 1;
+    }
+    return 0;
 }
 
 void tabulation(void) {
@@ -52,9 +71,8 @@ void tabulation(void) {
     fin = ncmd - ap;               /* le curseur : ce qui suit ne compte pas */
     c = cmd[fin];
     cmd[fin] = 0;
-    for (d = fin; d && cmd[d - 1] != ' ' && cmd[d - 1] != '>' && cmd[d - 1] != '"'; d--) ;
-    prem = 1;
-    for (i = 0; i < d; i++) if (cmd[i] != ' ') prem = 0;
+    for (d = fin; d && !separe(cmd[d - 1]); d--) ;
+    prem = place_cmd(d);
     min = 1;                       /* on complète en minuscules, sauf si le mot a une majuscule */
     k = d;                         /* le début du dernier nom */
     for (i = d; cmd[i]; i++) {

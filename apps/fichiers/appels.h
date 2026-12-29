@@ -12,4 +12,8 @@ void ajoute_erreur(char *d, int r);    /* le texte de l'erreur r au bout de d */
 void bilan(char *d);               /* « 3 fichiers copiés »... */
 void texte_suppr(void);            /* la question de la suppression, dans qtexte */
 void texte_conflit(void);          /* « 3 fichiers existent déjà » */
+void texte_glisser(int cible, int copie);   /* « Déplacer 2 éléments dans NOM », dans msg */
+void texte_orphelin(char *d, char *nom, int r);   /* « carte illisible ; ancien NOM : dans ~R0.TMP » */
+int interdit(int c);               /* ce caractère ne va pas dans un nom */
+void texte_refus(int c);           /* une touche refusée dans un nom, dans msg */
 int secteur(void);                 /* le secteur suivant de la source, dans sec ; 0 : erreur */

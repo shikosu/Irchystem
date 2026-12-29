@@ -66,3 +66,4 @@
         .word _n_etirable          ; 63
         .word _n_redimensionner    ; 64
         .word _n_reglage           ; 65
+        .word _n_temps_place       ; 66 : rapport 36, version 0x0F02

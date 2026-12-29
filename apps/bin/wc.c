@@ -8,9 +8,9 @@ void fx_aff(unsigned *c, char *nom) {
     int i;
     for (i = 0; i < 6; i += 2) {
         ecrit_32(c[i], c[i + 1], 7);
-        ecrit(" ");
+        if (i < 4 || nom) ecrit(" ");
     }
-    ecrit(nom);
+    if (nom) ecrit(nom);
     ecrit("\n");
 }
 
@@ -23,10 +23,13 @@ int wc_un(char *nom) {
     nf++;
     if (fx_ouvre(nom)) return 1;
     for (k = 0; k < 6; k++) c[k] = 0;
-    c[4] = fx_rh;
-    c[5] = fx_rl;
+    if (nom) {
+        c[4] = fx_rh;
+        c[5] = fx_rl;
+    }
     m = 0;                     /* 1 : on est dans un mot */
     while ((nb = fx_bloc())) {
+        if (!nom) fx_add(c + 4, 0, nb);      /* l'entrée n'a pas de taille : on la compte */
         for (o = 0; o < nb; o++) {
             k = fx_o(o);
             if (k == '\n') fx_inc(c);
@@ -46,7 +49,7 @@ int wc_un(char *nom) {
 
 int c_wc(int n, char **a) {
     int i, k, r;
-    if (n < 2) return fx_arg(a[0], 3);
+    if (n < 2) return tx_tube & 1 ? wc_un(0) : fx_arg(a[0], 3);
     for (r = 0, i = 1; i < n; i++) {
         k = pour_tous(a[i], wc_un);
         if (k == 130) return fx_stop(a[0]);

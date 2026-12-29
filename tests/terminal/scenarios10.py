@@ -168,13 +168,13 @@ def S96a_tab(noyau):
     e = E10('S96a', noyau, fichiers=FIC)
     e.boot_t()
     for quoi, tape, veut in [
-            ('un seul fichier : fini, avec une espace', 'cat se', 'cat seul.dat '),
+            ('un seul fichier : fini, avec une espace', 'cat seu', 'cat seul.dat '),
             ('une majuscule tapée : en majuscules', 'cat SE', 'cat SEUL.DAT '),
             ('un dossier : fini, avec « / »', 'ls j', 'ls jeux/'),
             ('la partie commune seulement', 'cat al', 'cat alph'),
             ('dans un dossier', 'cat jeux/s', 'cat jeux/sous/'),
             ('un chemin depuis la racine', 'cat /jeux/p', 'cat /jeux/pong.'),
-            ('après une redirection', 'ls >se', 'ls >seul.dat '),
+            ('après une redirection', 'ls >seu', 'ls >seul.dat '),
             ('une commande du Terminal', 'effa', 'efface '),
             ('un programme de /BIN, sans .IRX', 'hexd', 'hexdump '),
             ('un programme de la racine', 'horl', 'horloge '),
@@ -491,7 +491,7 @@ def S99_fleches(noyau):
     e.banc.images(4)
     e.egal('ligne pleine : on en efface un, on en met un', saisie(), (INV + ' ' + joue_p[:56] + 'z' + joue_p[57:], len(INV) + 1 + 57))
     entree('et la ligne part', [('y' * 51 + 'z' + 'yyy')])
-    joue('avant Tab', 'cat se x<<')
+    joue('avant Tab', 'cat seu x<<')
     e.t(TAB, 40)
     e.egal('Tab au milieu complète le mot avant le curseur', saisie(), (INV + ' cat seul.dat  x', len(INV) + 1 + 13))
     entree('la commande part', ['1', 'X : fichier introuvable'])

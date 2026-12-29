@@ -71,5 +71,5 @@ LIB=$(for f in lib/*.h lib/*.c lib/*.s; do echo $f; done)
 BIN=$(for f in $B/BIN/*.IRX; do echo BIN/$(basename $f)=$f; done)
 . os/ranger.sh
 IRX=$(for f in $B/*.IRX; do n=$(basename $f); echo $(range $n)$n=$f; done)
-PYTHONDONTWRITEBYTECODE=1 $PY os/carte_sd.py $B/irchys.img $B/IRCHYS.IMX $B/DEMARRE.TXT $AIDE $IRX $B/TERMINAL.BK2 $B/FICHIERS.BK2 $B/DESSIN.BK2 \
+PYTHONDONTWRITEBYTECODE=1 $PY os/carte_sd.py $B/irchys.img $B/IRCHYS.IMX $B/DEMARRE.TXT $AIDE $IRX $B/TERMINAL.BK2 $B/FICHIERS.BK2 $B/DESSIN.BK2 EXEMPLE.SH=apps/exemples/EXEMPLE.SH \
     CC.IMX=build/cc_im1.imx AS.IMX=build/as_im1.imx $MEDIAS $LIB $BIN

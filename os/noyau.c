@@ -56,7 +56,7 @@ void changer(int *de, int *vers) { (void)de; (void)vers; }   /* sur le Mac : pas
 int mien(int f) { return f >= 0 && f < NFEN && fens[f].prise && fens[f].place == courante; }
 
 /* ---- les fonctions de la table (§6) ---- */
-int n_version(void) { return 0x0F01; }   /* presse-papiers, fenêtres étirées, réglages (rapport 30) */
+int n_version(void) { return 0x0F02; }   /* temps_place() (rapport 36 §5) */
 
 int n_fenetre(char *t, int l, int h) {
     int f;
@@ -231,6 +231,17 @@ int n_info_place(int p, char *nom, int *t) {
     t[2] = mots[p];
     t[3] = parent[p];
     t[4] = etat[p] - PRET;         /* 0 prêt, 1 attend un événement, 2 attend de pouvoir écrire, 3 attend son entrée, 4 fini */
+    return 1;
+}
+
+/* Fonction 66 (rapport 36 §5, version 0x0F02) : le temps de processeur de la place p depuis son lancement, en ms sur 32 bits
+   (t[0] : mot fort, t[1] : mot faible), comme info_place() mais plus fin. Rend comme info_place(). */
+int n_temps_place(int p, unsigned *t) {
+    if (p < 0 || p >= NPLACE) return -1;
+    if (etat[p] == LIBRE) return 0;
+    t[0] = mulhu(cpus[p], 1000);
+    t[1] = cpus[p] * 1000 + cpum[p];
+    if (t[1] < cpum[p]) t[0]++;
     return 1;
 }
 

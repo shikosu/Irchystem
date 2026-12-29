@@ -143,12 +143,6 @@ class Pour:
         self.n, self.var, self.mots, self.corps = n, None, [], None
 
 
-class Profond:
-    """Le 9e bloc : la faute ne sort que s'il est atteint."""
-    def __init__(self, n):
-        self.n = n
-
-
 class Analyse:
     def __init__(self, texte):
         self.lignes = texte.split('\n')
@@ -203,14 +197,21 @@ class Analyse:
             tube = [self.commande(op)]
             while self.voir().sorte == 'op' and self.voir().val == '|':
                 self.prendre()
+                self.apres_op()
                 tube.append(self.commande('|'))
             out.append((op, tube))
             j = self.voir()
             if j.sorte == 'op' and j.val in ('&&', '||'):
                 op = j.val
                 self.prendre()
+                self.apres_op()
             else:
                 return out
+
+    def apres_op(self):
+        """v1.2 : après « && », « || » ou « | » en fin de ligne, la commande est à la ligne suivante."""
+        while self.voir().sorte == 'nl':
+            self.prendre()
 
     def commande(self, avant):
         j = self.voir()
@@ -223,12 +224,13 @@ class Analyse:
         if nu in ('if', 'while', 'for'):
             self.prendre()
             self.prof += 1
-            trop = self.prof > 8
+            if self.prof > 8:                 # v1.2 : un bloc est lu en entier avant de commencer
+                raise Faute('trop de blocs (8 au plus)', j.n)
             try:
                 c = {'if': self.si, 'while': self.tant, 'for': self.pour}[nu](j.n)
             finally:
                 self.prof -= 1
-            return Profond(j.n) if trop else c
+            return c
         if nu in RESERVES:
             raise Faute('%s : pas à sa place' % nu, j.n)
         mots, reds = [], []
@@ -608,8 +610,6 @@ class Shell:
         self.budget -= 1
         if self.budget < 0:
             raise Trop()
-        if isinstance(c, Profond):
-            raise Faute('trop de blocs (8 au plus)', c.n)
         if isinstance(c, Si):
             for cnd, corps in c.branches:
                 self.liste(cnd, script, True)

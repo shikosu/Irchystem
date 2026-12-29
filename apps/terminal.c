@@ -43,7 +43,7 @@
 #include "term/appels.h"
 #include "term/commun.c"
 
-enum { ECRAN = 0, FICHIER, TAMPON };               /* où va ecrit() */
+enum { ECRAN = 0, FICHIER, TAMPON, TUBE };         /* où va ecrit() */
 
 int f;
 int lig;                           /* où l'on écrit (col : vars.h) */
@@ -52,8 +52,7 @@ int rep, rep_t;                    /* la touche qui se répète (0 : aucune), et
 int nhist, hpos;                   /* hpos : 0 = la ligne en cours, k = hist[k - 1] */
 int nsortie, coupe;                /* la sortie d'une commande redirigée en mémoire (§3.4) : dans la 2e banque en plus, 8 000 caractères ; */
 char stg[NSTG];                    /* par paquets de NSTG, passés par stg[] (bk_ecrire, bk_lire : shell.c) */
-int nstg, bk;                      /* bk : le numéro de cette banque, banque(1) ; banque(0) : le code de la banque 2 */
-int mode_ecr;                      /* ECRAN, FICHIER (le flux d'écriture de libc) ou TAMPON (sortie) */
+int nstg;                          /* banque(0) : le code de la banque 2 ; banque(1) : la sortie gardée */
 int prog = -1;                     /* la place du programme attaché, -1 s'il n'y en a pas (shell.c) */
 /* Le texte passé (rapport 10 §1) : un anneau de NR lignes de NC caractères, RB par banque, dans les banques en plus 2 à 5. */
 enum { RB = 112, NR = 448 };
@@ -151,7 +150,13 @@ void ligne_finie(void) { if (col) a_la_ligne(); }
 /* ---- la sortie des commandes (§4.6) ---- */
 
 void vide_stg(void) {
-    bk_ecrire(stg, nsortie, nstg);
+    int b;
+    b = bk;
+    if (mode_ecr == TUBE) {            /* le tampon que l'entrée n'occupe pas */
+        bk = banque(B_TUBE + 2 * (tb_in ? !tb_k : 0) + nsortie / 8192);
+        bk_ecrire(stg, nsortie % 8192, nstg);
+    } else bk_ecrire(stg, nsortie, nstg);
+    bk = b;
     nsortie += nstg;
     nstg = 0;
 }
@@ -163,7 +168,7 @@ void ecrit(char *s) {
         return;
     }
     for (; *s; s++) {
-        if (nsortie + nstg == NBANC) coupe = 1;
+        if (nsortie + nstg == (mode_ecr == TUBE ? NTUBE : NBANC)) coupe = 1;
         else {
             stg[nstg++] = *s;
             if (nstg == NSTG) vide_stg();
@@ -218,7 +223,8 @@ void faute(char *nom, int code) {
 
 void erreur_arg(char *c, int k) { faute_txt(c, argm[k]); }
 
-void maj_images(void) { images(f, prog >= 0 || script_on || rep); }
+int charge;                        /* 1 : TERMINAL.BK2 est en train d'être lu (charge.c) */
+void maj_images(void) { images(f, prog >= 0 || ligne_on || script_on || rep || charge); }
 
 /* ---- la ligne en cours ---- */
 void invite(void) {                /* à la racine : irchystem> ; ailleurs : le dossier courant, irchystem /A/B> (choix T3) */
@@ -302,14 +308,17 @@ int fleche(int t) {
 
 /* À chaque IMAGE : une touche tenue se répète, après 400 ms, tous les 40 ms ; relâchée (ou une autre touche tapée) : c'est fini. */
 void repete(void) {
-    if (!rep || script_on && prog < 0 || !tenue(rep == T_ARRIERE ? K_ARRIERE : rep)) { rep = 0; maj_images(); return; }
+    if (!rep || (ligne_on || script_on) && prog < 0 && !lect || !tenue(rep == T_ARRIERE ? K_ARRIERE : rep)) { rep = 0; maj_images(); return; }
     if (ms() - rep_t < 0) return;
     fleche(rep);
     rep_t = ms() + 40;
 }
 
 #include "term/dossiers.c"
+#include "term/test.c"
 #include "term/shell.c"
+#include "term/calcul.c"
+#include "term/tube.c"
 #include "term/charge.c"
 
 /* ---- les touches ---- */
@@ -324,9 +333,10 @@ void entree(void) {
         strcpy(hist[0], cmd);
         if (nhist < NHIST) nhist++;
     }
-    if (lance_ligne(cmd)) apres_ligne();
+    strcpy(lbuf, cmd);
     ncmd = 0;
     hpos = 0;
+    demarre_ligne();
 }
 
 void touche(int t) {
@@ -341,24 +351,47 @@ void touche(int t) {
     } else if (!fleche(t) && t >= 32 && t < 256 && t != 127 && ncmd < maxcmd) tape(t);
 }
 
+int profil;                        /* /PROFIL.SH attend que la banque 2 soit là : l'invite aussi */
+
+void ouvert(void) {                /* la banque 2 est là */
+    bk = banque(1);
+    if (profil && !lance_profil()) invite();
+    profil = 0;
+    maj_images();
+}
+
 int main(void) {
     struct evt e;
-    int v;
+    int v, t[3];
     f = fenetre("Terminal", L, H);
     if (f < 0) return 1;
     mab = banque(0) - 1;           /* mes variables sont dans la banque d'avant (irx.h) */
     fond();
-    if ((v = charge_bk2())) return sans_bk2(v);
+    /* sans argument : /PROFIL.SH d'abord, s'il y en a un (regardé avant d'ouvrir TERMINAL.BK2) */
+    profil = !lire_arguments(tmp, 2) && !fichier_op(4, "/PROFIL.SH", t) && !(t[2] & 0x10);
+    if (ouvre_bk2()) return sans_bk2(1);
     bk = banque(1);
-    invite();
+    if (!profil) invite();
+    maj_images();
     montrer(f);
     while (evenement(f, &e) != FERMER) {
+        if (charge && (e.type == IMAGE || e.type == TOUCHE && (e.touche == T_ENTREE || e.touche == T_TAB))) {
+            if (e.type == IMAGE) {
+                v = lit_bk2(MORCEAU);
+                if (v) v = ouvre_bk2() ? 1 : finit_bk2(0);
+            } else v = finit_bk2(1);
+            if (v) return sans_bk2(v);
+            if (!charge) ouvert();
+            if (e.type == IMAGE && !rep) { montrer(f); continue; }
+        }
         if (e.type == TOUCHE) {
             rep = 0;
             if (e.touche == T_PGHAUT) voir(vue + NL - 1);
             else if (e.touche == T_PGBAS) voir(vue - NL + 1);
             else if (voir(0), prog >= 0) touche_prog(&e);
-            else if (!script_on) touche(e.touche);
+            else if (lect) touche_lect(&e);
+            else if (more_on) touche_more(e.touche);
+            else if (!ligne_on && !script_on) touche(e.touche);
         } else if (e.type == MOLETTE) {        /* 3 lignes par cran (rapport 13), comme Page haut et Page bas */
             rep = 0;
             v = vue;
@@ -367,7 +400,8 @@ int main(void) {
         } else if (e.type == IMAGE) {
             repete();
             if (prog >= 0) suivi();
-            else if (script_on) pas_script();
+            else if (lect || more_on) { if (interrompu()) abandon(nligne); }
+            else if (ligne_on || script_on) pas();
         }
         montrer(f);
     }

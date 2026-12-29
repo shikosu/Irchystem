@@ -3,7 +3,7 @@
 # build/carte_sd.sha256. À lancer après « sh os/faire.sh ». Le contenu d'avant est gardé dans build/carte_sd.ancien.
 #   racine : IRCHYS.IMX, DEMARRE.TXT, AIDE.TXT, les .IRX de build/os (programmes à fenêtre, Terminal, éditeur), TERMINAL.BK2, FICHIERS.BK2, DESSIN.BK2, CC.IMX, AS.IMX,
 #            GIF.IMX, PLAY.IMX, FILM.IMX (plein écran, rapport 09 ; il faut CE GIF.IMX-là : un plus vieux écraserait le noyau),
-#            les fichiers de lib/ en majuscules (pour compiler sur la carte), SUIVRE.C (l'exemple des fiches) ;
+#            les fichiers de lib/ en majuscules (pour compiler sur la carte), SUIVRE.C (l'exemple des fiches), EXEMPLE.SH ;
 #   BIN/   : les programmes texte de build/os/BIN (rapport 08, choix T21) ;
 #   ESSAIS/, JEUX/ : les .IRX que os/ranger.sh y met (rapport 33 §2). Ils étaient à la racine : sur une microSD déjà faite, il faut les en
 #            enlever, sinon le menu du fond les montre deux fois (la liste est écrite à la fin). Eux seuls.
@@ -34,6 +34,7 @@ cp build/as_im1.imx "$D/AS.IMX" || exit 1
 for n in GIF PLAY FILM; do cp "${IM1_MEDIAS:-$HOME/Documents/IM-1-irchystem/exemples}/$n.IMX" "$D/" || exit 1; done   # rapport 09
 for f in lib/*.h lib/*.c lib/*.s; do cp "$f" "$D/$(basename "$f" | tr a-z A-Z)" || exit 1; done
 cp apps/exemples/suivre.c "$D/SUIVRE.C" || exit 1
+cp apps/exemples/EXEMPLE.SH "$D/" || exit 1            # l'exemple de script (rapport 31 §7) : sh exemple.sh
 (cd "$D" && find . -type f | sed 's|^\./||' | sort | while read -r f; do shasum -a 256 "$f"; done) > build/carte_sd.sha256 || exit 1
 echo "$D : $(find "$D" -maxdepth 1 -type f | wc -l | tr -d ' ') fichiers à la racine, $(ls "$D/BIN" | wc -l | tr -d ' ') dans BIN ; empreintes dans build/carte_sd.sha256"
 echo "à enlever de la racine d'une microSD déjà faite (rangés dans ESSAIS et JEUX) :$DEPLACES"
