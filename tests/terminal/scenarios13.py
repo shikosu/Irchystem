@@ -212,6 +212,8 @@ def fabriquer(nom, sorte='petit', libres=None, fichiers=(), terminal=False):
     ent = [('f', 'IRCHYS.IMX', lire(OPTS['noyau']))]
     if terminal:
         ent += [('f', 'DEMARRE.TXT', b'Terminal=TERMINAL.IRX\r\n'), ('f', 'TERMINAL.IRX', lire(os.path.join(apps, 'TERMINAL.IRX')))]
+        if os.path.exists(os.path.join(apps, 'TERMINAL.BK2')):
+            ent.append(('f', 'TERMINAL.BK2', lire(os.path.join(apps, 'TERMINAL.BK2'))))
     else:
         ent += [('f', 'DEMARRE.TXT', b'Api=PLEINE.IRX\r\n'), ('f', 'PLEINE.IRX', lire(os.path.join(P8.GEN, 'PLEINE.IRX'))), ('f', 'OTE.IMX', lire(os.path.join(P8.GEN, 'OTE.IMX'))),
                 ('f', 'RIEN.IMX', lire(os.path.join(P8.GEN, 'RIEN.IMX'))), ('f', 'OUVERT.IMX', lire(os.path.join(P8.GEN, 'OUVERT.IMX')))]

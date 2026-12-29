@@ -1453,10 +1453,10 @@ def _sans_video_irx(apps):
     d = os.path.join(SORTIE, 'sans_video')
     os.makedirs(d, exist_ok=True)
     for n in os.listdir(d):
-        if n.endswith('.IRX'):
+        if n.endswith(('.IRX', '.BK2')):
             os.remove(os.path.join(d, n))
     for n in os.listdir(apps):
-        if n.endswith('.IRX') and n != 'VIDEO.IRX':
+        if n.endswith(('.IRX', '.BK2')) and n != 'VIDEO.IRX':
             with open(os.path.join(d, n), 'wb') as fh:
                 fh.write(octets(os.path.join(apps, n)))
     return d

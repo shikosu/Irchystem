@@ -165,6 +165,7 @@ class Session:
             open(chemins[n], 'wb').write(t.encode('latin-1'))
         if terminal:
             chemins['TERMINAL.IRX'] = R + '/build/carte_sd/TERMINAL.IRX'
+            chemins['TERMINAL.BK2'] = R + '/build/carte_sd/TERMINAL.BK2'
         self.noms = sorted(n for n in fichiers if n.endswith('.OBJ'))
         self.nom, self.k, self.p = nom, int(terminal), (640, 360)
         self.b = BA.Banc(R + '/build/carte_sd/IRCHYS.IMX', chemins, ['TERMINAL.IRX' if terminal else 'MODELE.IRX'], nom)

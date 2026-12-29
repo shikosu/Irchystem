@@ -3,11 +3,13 @@
    Majuscules et minuscules confondues. C'est la commande qui cherche les fichiers, pas le shell : un programme ne reçoit que
    63 caractères d'arguments, et « rm *.S » doit pouvoir en trouver des centaines. */
 
+#ifndef TERM_VARS                 /* dans le Terminal (deux banques de code), ces variables sont déclarées dans vars.h */
 char jk_p[66];                     /* le chemin du dossier, avec son « / » ; vide : le dossier courant */
 char *jk_m;                        /* le motif */
 int jk_k;                          /* n° de la prochaine entrée du dossier (lister) ; après un effacement : jk_k-- */
 int jk_f;                          /* 1 : pas les dossiers */
 int jk_t[3];                       /* lister : taille haute, taille basse, attributs */
+#endif
 
 int joker(char *s) {
     for (; *s; s++) if (*s == '*' || *s == '?') return 1;
@@ -49,7 +51,9 @@ int jk_suivant(char *d) {
     return r;
 }
 
+#ifndef TERM_VARS
 char jk_d[80];                     /* le fichier en cours de pour_tous() */
+#endif
 
 /* fn(chemin) sur s, ou sur chaque fichier qui répond si s a un joker ; rend 1 si l'un a échoué, 130 dès que fn le rend (Échap). */
 int pour_tous(char *s, int (*fn)(char *)) {

@@ -5,13 +5,20 @@
    Plein, le texte remonte d'une ligne (copie() à droite de la marge, puis la dernière ligne effacée).
 
    Ce fichier : l'écran, la sortie des commandes (rapport 08 §4.6), la ligne tapée et la boucle d'événements.
-   Les morceaux sont dans apps/term/ et inclus ici (os/faire.sh ne fait un .IRX que des .c de apps/ et de apps/bin/, pas de ceux de apps/term/) :
+   Les morceaux sont dans apps/term/. Le code est en DEUX banques (rapport 16) : TERMINAL.IRX et TERMINAL.BK2, faits par apps/term/faire.sh.
+   Banque 1 (ce fichier) : l'écran, la saisie, les redirections, les programmes attachés, la table des commandes.
+       commun.c                les petites fonctions, dans les deux banques
+       dossiers.c              cd et pwd (lot 4B)
+       shell.c                 le shell : redirections, programmes attachés, la table des commandes (lot 2A)
+       charge.c                la lecture de TERMINAL.BK2 au départ
+   Banque 2 (banque2.c) : ce qui tourne une fois par ligne tapée ; le futur shell y aura sa place.
+       analyse.c               variables, mots, redirection, scripts
        fichiers.c              les commandes de fichiers qui restent dedans (lot 2B) : c_ls, c_cat
        joker.c                 les jokers * et ? (rapport 10 §3), inclus par fichiers.c et par texte.h
        tab.c                   la touche Tab (rapport 10 §2)
-       dossiers.c              cd et pwd (lot 4B)
-       shell.c                 le shell : variables, mots, redirections, scripts, programmes attachés, la table des commandes (lot 2A)
-   Chaque commande est une fonction  int c_NOM(int n, char **a)  : a[0] est le mot tapé, n le nombre de mots ; elle rend son code (§3.5).
+       outils.c                cc, as, gif, play, run
+   vars.h : les variables que les deux banques voient ; appels.h : les fonctions appelées d'une banque à l'autre ; passage.s, relie.py.
+   Chaque commande est une fonction  int c_NOM(int n, char **a) : a[0] est le mot tapé, n le nombre de mots ; elle rend son code (§3.5).
 
    Ce que terminal.c offre aux commandes (§4.6) :
        ecrit(s)                  la sortie de la commande : l'écran, ou le fichier si elle est redirigée
@@ -21,9 +28,8 @@
        faute_txt(nom, msg)       « NOM : msg » à l'écran
        erreur_arg(cmd, k)        « CMD : il manque un argument » (k = 0), « trop d'arguments » (1), « nombre invalide » (2),
                                  « il manque le nom du fichier » (3) ; à l'écran ; la commande rend 2
-       interrompu()              1 si Échap est tenue
-       option(a, n, permises, &dr)   lit -x -yz après a[0] ; le bit k de dr est mis si permises[k] est donnée ; rend l'indice
-                                 dans a[] du premier mot qui n'est pas une option, -1 si option inconnue (message écrit)
+       interrompu()              1 si Échap est tenue (commun.c)
+   (option(), qui lit les -x -yz, est dans fichiers.c, sa seule utilisatrice. La banque 2 appelle ces fonctions par banque2.c.)
    Les messages d'erreur vont toujours à l'écran, même si la sortie est redirigée.
 
    Lot 4B : tout le reste est en programmes texte attachés (apps/bin/, texte.h ou irx.h), mis dans /BIN de la carte (choix T21) : cp, mv, wc, head, tail,
@@ -32,27 +38,24 @@
    racine (trouve_prog() : shell.c). */
 #include "irx.h"
 
-enum { L = 600, H = 340, NL = 21, NC = 73, X0 = 15, XM = 11, MAXC = 60, NHIST = 8, NSORTIE = 1600, NBANC = 8000, NSTG = 64 };
+#define G
+#include "term/vars.h"
+#include "term/appels.h"
+#include "term/commun.c"
+
 enum { ECRAN = 0, FICHIER, TAMPON };               /* où va ecrit() */
-enum { K_ECHAP = 0x129, K_ARRIERE = 0x12A };       /* tenue() : 0x100 + code HID (TOUCHE donne T_ARRIERE = 8) */
 
 int f;
-int lig, col;                      /* où l'on écrit */
-char cmd[MAXC + 1];                /* la commande tapée */
-int ncmd, maxcmd;                  /* maxcmd : 72 moins la longueur de l'invite, 60 au plus */
+int lig;                           /* où l'on écrit (col : vars.h) */
 char hist[NHIST][MAXC + 1];        /* les commandes d'avant, la plus récente en 0 */
-int ap;                            /* caractères de cmd après le curseur (flèches gauche et droite) ; 0 : il est au bout */
 int rep, rep_t;                    /* la touche qui se répète (0 : aucune), et l'heure (ms) de son prochain pas */
 int nhist, hpos;                   /* hpos : 0 = la ligne en cours, k = hist[k - 1] */
-char sortie[NSORTIE];              /* ce que écrit un outil (cc, as) : 1 600 caractères au plus */
-int nsortie, coupe;                /* la sortie d'une commande redirigée en mémoire (§3.4) : dans la 1re banque en plus, 8 000 caractères ; */
+int nsortie, coupe;                /* la sortie d'une commande redirigée en mémoire (§3.4) : dans la 2e banque en plus, 8 000 caractères ; */
 char stg[NSTG];                    /* par paquets de NSTG, passés par stg[] (bk_ecrire, bk_lire : shell.c) */
-int nstg, bk;                      /* bk : le numéro de cette banque, banque(0) */
-char tmp[2 * MAXC + 48];
+int nstg, bk;                      /* bk : le numéro de cette banque, banque(1) ; banque(0) : le code de la banque 2 */
 int mode_ecr;                      /* ECRAN, FICHIER (le flux d'écriture de libc) ou TAMPON (sortie) */
 int prog = -1;                     /* la place du programme attaché, -1 s'il n'y en a pas (shell.c) */
-int script_on;                     /* un script tourne (shell.c) */
-/* Le texte passé (rapport 10 §1) : un anneau de NR lignes de NC caractères, RB par banque, dans les banques en plus 1 à 4. */
+/* Le texte passé (rapport 10 §1) : un anneau de NR lignes de NC caractères, RB par banque, dans les banques en plus 2 à 5. */
 enum { RB = 112, NR = 448 };
 char ici[NC + 1];                  /* la ligne en cours, de 0 à col - 1 ; rangée quand elle finit */
 int rt, rn;                        /* la place de la prochaine ligne ; le nombre de lignes rangées */
@@ -72,7 +75,7 @@ void bk_lire(char *dst, int src, int n);       /* l'inverse */
 void anneau(char *p, int r, int range) {       /* range la ligne p à la place r, ou la relit */
     int b;
     b = bk;
-    bk = banque(1 + r / RB);
+    bk = banque(2 + r / RB);
     r = r % RB * NC;
     if (range) bk_ecrire(p, r, NC); else bk_lire(p, r, NC);
     bk = b;
@@ -168,26 +171,6 @@ void ecrit(char *s) {
     }
 }
 
-/* n en décimal, à droite sur l chiffres (l = 0 : sans espaces) */
-void nombre(char *d, unsigned n, int l) {
-    char t[6];
-    int k, i;
-    k = 0;
-    do { t[k++] = '0' + n % 10; n /= 10; } while (n);
-    for (i = k; i < l; i++) *d++ = ' ';
-    while (k) *d++ = t[--k];
-    *d = 0;
-}
-
-void nombre_s(char *d, int n) {            /* avec son signe */
-    if (n < 0) { *d++ = '-'; n = -n; }
-    nombre(d, n, 0);
-}
-
-void deux(char *d, int n) { d[0] = '0' + n / 10; d[1] = '0' + n % 10; d[2] = 0; }
-
-void majuscules(char *s) { for (; *s; s++) if (*s >= 'a' && *s <= 'z') *s -= 32; }
-
 int div10(unsigned *h, unsigned *l) {      /* (h, l) / 10 sur 32 bits ; rend le reste */
     unsigned a, q;
     q = *h % 10;
@@ -234,30 +217,6 @@ void faute(char *nom, int code) {
 }
 
 void erreur_arg(char *c, int k) { faute_txt(c, argm[k]); }
-
-int interrompu(void) { return tenue(K_ECHAP); }
-
-int option(char **a, int n, char *permises, int *dr) {
-    int i, k;
-    char *s, b[24];
-    *dr = 0;
-    for (i = 1; i < n; i++) {
-        s = a[i];
-        if (s[0] != '-' || !s[1]) break;
-        for (s++; *s; s++) {
-            for (k = 0; permises[k] && permises[k] != *s; k++) ;
-            if (!permises[k]) {
-                strcpy(b, "option inconnue -");
-                b[17] = *s;
-                b[18] = 0;
-                faute_txt(a[0], b);
-                return -1;
-            }
-            *dr |= 1 << k;
-        }
-    }
-    return i;
-}
 
 void maj_images(void) { images(f, prog >= 0 || script_on || rep); }
 
@@ -349,10 +308,9 @@ void repete(void) {
     rep_t = ms() + 40;
 }
 
-#include "term/fichiers.c"
 #include "term/dossiers.c"
 #include "term/shell.c"
-#include "term/tab.c"
+#include "term/charge.c"
 
 /* ---- les touches ---- */
 void entree(void) {
@@ -388,9 +346,10 @@ int main(void) {
     int v;
     f = fenetre("Terminal", L, H);
     if (f < 0) return 1;
-    bk = banque(0);
-    mab = bk - 1;                  /* mes variables sont dans la banque d'avant (irx.h) */
+    mab = banque(0) - 1;           /* mes variables sont dans la banque d'avant (irx.h) */
     fond();
+    if ((v = charge_bk2())) return sans_bk2(v);
+    bk = banque(1);
     invite();
     montrer(f);
     while (evenement(f, &e) != FERMER) {

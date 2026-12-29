@@ -1,0 +1,59 @@
+/* vars.h : les constantes du Terminal et les variables que ses DEUX banques de code voient (rapport 16). terminal.c l'inclut avec « G » vide (la
+   banque 1 les déclare), banque2.c avec « G extern » ; relie.py donne à la banque 2 leurs adresses. Aucune n'a de valeur de départ.
+   Les variables qu'une seule banque cite et qui sont propres à la banque 1 restent dans terminal.c, shell.c. */
+#define TERM_VARS
+
+enum { L = 600, H = 340, NL = 21, NC = 73, X0 = 15, XM = 11, MAXC = 60, NHIST = 8, NSORTIE = 1600, NBANC = 8000, NSTG = 64 };
+enum { K_ECHAP = 0x129, K_ARRIERE = 0x12A };       /* tenue() : 0x100 + code HID (TOUCHE donne T_ARRIERE = 8) */
+enum { NLIG = 120, NMOTS = 16, NMOT = 63, NVAR = 16, NSCRIPT = 2048, NARGS = 63 };
+
+/* ---- la saisie et la sortie ---- */
+G char cmd[MAXC + 1];              /* la commande tapée */
+G int ncmd, maxcmd;                /* maxcmd : 72 moins la longueur de l'invite, 60 au plus */
+G int ap;                          /* caractères de cmd après le curseur (flèches gauche et droite) ; 0 : il est au bout */
+G int col;                         /* la colonne où l'on écrit */
+G char sortie[NSORTIE];            /* ce que écrit un outil (cc, as) : 1 600 caractères au plus */
+G char tmp[2 * MAXC + 48];
+G int script_on;                   /* un script tourne */
+
+/* ---- l'état du shell ---- */
+G char vnom[NVAR][9], vval[NVAR][41];  /* les variables, dans l'ordre de création */
+G int nvar;
+G int code_ret;                    /* $? */
+G int ligne_code;                  /* le code de la dernière ligne (une ligne vide : 0, sans toucher à $?) */
+G int pendant;                     /* la ligne continue (programme attaché, script) */
+G char lex[NLIG + 1];              /* la ligne développée */
+G char wb[NLIG + NMOTS + 4];       /* les mots, sans leurs guillemets, chacun fini par 0 */
+G char *wq;
+G char *lp;                        /* où l'on en est dans la ligne développée */
+G char *mot[NMOTS];
+G int nmot;
+G char *rcible;                    /* la redirection : le nom du fichier (dans wb) */
+G int rmode;                       /* 0 : aucune, 1 : >, 2 : >> */
+G char numv[8];
+/* le script */
+G char script[NSCRIPT + 1];
+G int nscript, spos, nligne, quitte_s;
+G char sbuf[NLIG + 16];
+G char *sp[10];                    /* $0 à $9 : 0 hors d'un script */
+G char snom[14];
+
+/* ---- ls, cat (fichiers.c) ---- */
+G char fx_l[204];                  /* une ligne ; un nom rempli d'espaces ; un message composé */
+G int fx_t[3];                     /* fichier_op(4) : taille haute, taille basse, attributs */
+G unsigned fx_rh, fx_rl;           /* octets du fichier ouvert pas encore lus */
+G int fx_pos, fx_nb;               /* octet courant et octets du bloc dans tlire[] */
+G int fx_err;                      /* 1 : la lecture a échoué */
+G int fx_cont;                     /* fx_ligne : 1 si la ligne continue au prochain appel */
+
+/* ---- les jokers (joker.c) ---- */
+G char jk_p[66];                   /* le chemin du dossier, avec son « / » ; vide : le dossier courant */
+G char *jk_m;                      /* le motif */
+G int jk_k;                        /* n° de la prochaine entrée du dossier (lister) ; après un effacement : jk_k-- */
+G int jk_f;                        /* 1 : pas les dossiers */
+G int jk_t[3];                     /* lister : taille haute, taille basse, attributs */
+G char jk_d[80];                   /* le fichier en cours de pour_tous() */
+
+/* ---- la touche Tab (tab.c) ---- */
+G char tb_c[14];                   /* ce que les réponses ont en commun */
+G int tb_n, tb_max, tb_dos, tb_liste;  /* réponses ; longueur de la plus longue ; la dernière est un dossier ; 1 : on les affiche */

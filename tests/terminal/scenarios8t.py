@@ -82,6 +82,9 @@ class EssaiT(S8.Essai8):
             raise Bloque('TERMINAL.IRX absent de %s (sh os/faire.sh ?)' % CFG['apps'])
         demarre = (['Api=API8.IRX'] if api8 else []) + (['Api6=API6.IRX'] if api6 else []) + ['Terminal=TERMINAL.IRX']
         entrees = [('f', 'TERMINAL.IRX', open(term, 'rb').read())]
+        bk2 = os.path.join(CFG['apps'], 'TERMINAL.BK2')          # sa 2e banque de code (rapport 16) ; absente d'un --apps d'avant
+        if os.path.exists(bk2):
+            entrees.append(('f', 'TERMINAL.BK2', open(bk2, 'rb').read()))
         deja = {'TERMINAL.IRX', 'API8.IRX', 'API6.IRX', 'BONJOUR.IRX', 'FENETR2.IRX'} | {n + '.IRX' for n in (PROGS_T if progs is None else progs)}
         bin_ = os.path.join(CFG['apps'], 'BIN')                 # si les programmes à part sont rangés dans /BIN (décision du 22/12), ils y sont aussi sur la carte du banc
         if os.path.isdir(bin_):

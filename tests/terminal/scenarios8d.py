@@ -118,6 +118,9 @@ class EssaiD(T.EssaiT):
         if not os.path.exists(term) and not MODE['images']:
             raise Bloque('TERMINAL.IRX absent de %s (sh os/faire.sh ?)' % CFG['apps'])
         entrees = [('f', 'TERMINAL.IRX', lire(term) if os.path.exists(term) else b'terminal')]
+        bk2 = os.path.join(CFG['apps'], 'TERMINAL.BK2')          # sa 2e banque de code (rapport 16)
+        if os.path.exists(bk2):
+            entrees.append(('f', 'TERMINAL.BK2', lire(bk2)))
         pb = programmes_bin()
         self.bin_noms = sorted(pb) if bin else []
         if bin:

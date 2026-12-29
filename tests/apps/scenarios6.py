@@ -75,6 +75,10 @@ class Essai6(S5.Essai):
             self.notes.append('SAUTÉ : application(s) absente(s) de %s : %s' % (CFG['apps'], ', '.join(manque)))
             print('   SAUTÉ : %s absente(s)' % ', '.join(manque))
             raise Saute(self)
+        if fich.get('TERMINAL.IRX') == os.path.join(CFG['apps'], 'TERMINAL.IRX'):      # sa 2e banque de code (rapport 16)
+            p = os.path.join(CFG['apps'], 'TERMINAL.BK2')
+            if os.path.exists(p):
+                fich['TERMINAL.BK2'] = p
         self.banc = B6.Banc6(noyau, fich, demarre, nom=nom, extra=extra, supprimes=supprimes, sans_invite=sans_invite, monitor=CFG['monitor'], etape=etape)
         self.bur = M.Bureau()
         self.vu = 0

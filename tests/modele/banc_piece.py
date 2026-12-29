@@ -98,7 +98,7 @@ ok('PIECE.OBJ : %d vues, chaque face visible d\'une seule couleur' % n, not mauv
 
 
 BIN = {n: R + '/build/carte_sd/BIN/' + n for n in ('MKDIR.IRX', 'CP.IRX')}
-b = lancer(['Terminal=TERMINAL.IRX'], dict(BIN, **{'TERMINAL.IRX': R + '/build/carte_sd/TERMINAL.IRX'}))
+b = lancer(['Terminal=TERMINAL.IRX'], dict(BIN, **{'TERMINAL.IRX': R + '/build/carte_sd/TERMINAL.IRX', 'TERMINAL.BK2': R + '/build/carte_sd/TERMINAL.BK2'}))
 
 
 

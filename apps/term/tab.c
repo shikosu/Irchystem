@@ -1,10 +1,7 @@
-/* tab.c : la touche Tab du Terminal (rapport 10 §2) ; inclus par terminal.c, après shell.c.
+/* tab.c : la touche Tab du Terminal (rapport 10 §2) ; en banque de code 2 (rapport 16), inclus par banque2.c.
    Le mot tapé juste avant le curseur est complété : le premier de la ligne par une commande ou un programme (dossier courant, /BIN, racine), les autres
    (et tout mot avec un « / ») par un fichier ou un dossier. On ajoute ce que toutes les réponses ont en commun ; une seule réponse : aussi
    une espace, ou « / » après un dossier. Rien à ajouter et plusieurs réponses : elles s'affichent, et la ligne revient dessous. */
-
-char tb_c[14];                     /* ce que les réponses ont en commun */
-int tb_n, tb_max, tb_dos, tb_liste;    /* réponses ; longueur de la plus longue ; la dernière est un dossier ; 1 : on les affiche */
 
 void tb_reponse(char *n, int dos) {
     int i;
@@ -37,10 +34,10 @@ void tb_dossier(char *s, int progs) {      /* les noms qui répondent au motif s
 }
 
 void tb_cherche(char *w, int prem) {       /* w : le mot, avec « * » au bout */
-    char s[MAXC + 8];
-    struct commande *t;
+    char s[MAXC + 8], m[16];
+    int k;
     if (!prem) { tb_dossier(w, 0); return; }
-    for (t = table; t->nom; t++) if (jk_va(w, t->nom)) tb_reponse(t->nom, 0);
+    for (k = 0; nom_cmd(k, m); k++) if (jk_va(w, m)) tb_reponse(m, 0);
     tb_dossier(w, 1);
     strcpy(cat(s, "/BIN/"), w);
     tb_dossier(s, 1);
