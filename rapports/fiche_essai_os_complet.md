@@ -6,16 +6,22 @@
 
 ## 0. Fabriquer et copier
 
-Sur le Mac. D'abord, vérifie que rien ne traîne dans ton dossier (`git status` doit dire que tout est propre) :
+> **Ton modeleur à 512 faces n'est pas dans cette version.** Il n'est que sur ton Mac, sans commit. Tout se fabrique donc dans un **dossier à part** (`Irchystem-complet`) : ton dossier `Irchystem` n'est pas touché. Et la commande marquée **512**, plus bas, remet ton modeleur sur la microSD.
+
+Sur le Mac. Récupère cette version à part, et donne-lui les outils de l'IM-1 :
 
 ```bash
-cd ~/Documents/Irchystem && git status --short && git fetch origin && git switch claude/friendly-albattani-k2lesl
+git clone -b claude/friendly-albattani-k2lesl https://github.com/shikosu/Irchystem ~/Documents/Irchystem-complet
+```
+
+```bash
+mkdir -p ~/Documents/Irchystem-complet/build && ln -s ~/Documents/IM-1-irchystem ~/Documents/Irchystem-complet/build/im1k
 ```
 
 Puis fabrique tout. La dernière ligne donne la liste des fichiers à enlever de la racine de la microSD.
 
 ```bash
-sh outils/faire.sh vite && sh os/faire.sh && sh os/carte_mac.sh
+cd ~/Documents/Irchystem-complet && sh outils/faire.sh vite && sh os/faire.sh && sh os/carte_mac.sh
 ```
 
 Sur l'IM-1 : `eteindre`, attends l'écran d'arrêt, mets la microSD dans le Mac. **Garde une copie de la carte telle qu'elle est** : c'est ton retour en arrière.
@@ -27,7 +33,7 @@ cp -RX /Volumes/IM1 ~/Documents/IM1-sauvegarde
 Copie les nouveaux fichiers :
 
 ```bash
-cp -RX ~/Documents/Irchystem/build/carte_sd/ /Volumes/IM1/
+cp -RX ~/Documents/Irchystem-complet/build/carte_sd/ /Volumes/IM1/
 ```
 
 Enlève les huit programmes qui ont changé de place, sinon ils paraissent deux fois dans le menu :
@@ -36,10 +42,22 @@ Enlève les huit programmes qui ont changé de place, sinon ils paraissent deux 
 cd /Volumes/IM1 && rm -f BRIQUES.IRX CARRE.IRX COMPTEUR.IRX ECHO.IRX FIL.IRX GRAND.IRX MINES.IRX SERPENT.IRX
 ```
 
-Vérifie, puis éjecte. Chaque ligne doit finir par `OK`.
+Vérifie. Chaque ligne doit finir par `OK`.
 
 ```bash
-dot_clean /Volumes/IM1; cd /Volumes/IM1 && shasum -a 256 -c ~/Documents/Irchystem/build/carte_sd.sha256; cd ~ && diskutil eject /Volumes/IM1
+dot_clean /Volumes/IM1; cd /Volumes/IM1 && shasum -a 256 -c ~/Documents/Irchystem-complet/build/carte_sd.sha256; cd ~
+```
+
+**512** : si ta microSD avait déjà ton modeleur à 512 faces, remets ses quatre fichiers depuis ta sauvegarde, **ensemble** (après la vérification, qui ne les connaît pas). Sinon, saute cette ligne.
+
+```bash
+ls ~/Documents/IM1-sauvegarde/MODELE.BK4 && cp -X ~/Documents/IM1-sauvegarde/MODELE.* /Volumes/IM1/
+```
+
+Puis éjecte :
+
+```bash
+diskutil eject /Volumes/IM1
 ```
 
 > **Les `.BK2` vont toujours avec leur `.IRX`** (`TERMINAL`, `FICHIERS`, `EDIT`, `DESSIN`, `DEBUG`, `MODELE`). S'il en manque un, le programme le dit et ne plante pas.
@@ -101,5 +119,7 @@ afconvert -f WAVE -d LEI16@15750 -c 1 morceau.mp3 MORCEAU.WAV
 - **Retour en arrière** : remets sur la microSD le contenu de `~/Documents/IM1-sauvegarde`.
 
 ## Pas dans cet essai
+
+Ton modeleur à 512 faces avec ce noyau n'a **pas** été essayé dans l'émulateur : je n'ai pas ses sources.
 
 La vidéo en vrai 640 × 360 (`IMV3`, rapport 39) et le modeleur à 1 024 faces (rapport 40), encore en travaux.
