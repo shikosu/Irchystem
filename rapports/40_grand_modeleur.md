@@ -45,3 +45,42 @@ Sur une carte sans `CALL` (cartes 9 et 10) : tout marche, plus lentement, ou les
 - **Tous les bancs de `tests/modele`**, dans les deux modes de traits, avec 0 échec : à chaque étape. Seuls les cas de limite changent de nombres.
 - Suites de 500 opérations au hasard sur des objets de 600 à 1 024 faces, contre un modèle Python : objet, voisines, traits, annuler jusqu'au bout puis refaire si l'outil existe, enregistrer et relire.
 - Images par seconde du §2, avant et après, sur les mêmes objets.
+
+## Résultat (29/12/2026)
+
+**Le grand modeleur n'est pas fait.** Aucune des étapes 1 à 5 n'est écrite : le modeleur, ses limites (384 sommets, 256 faces, 1 280 coins, 35 niveaux) et les bancs sont inchangés. C'est un choix, pas une impossibilité démontrée : le lot demande de reprendre presque tous les fichiers du modeleur, et je n'ai pas jugé pouvoir le mener à 0 échec en une fois. Une version à moitié faite aurait abîmé un modeleur qui marche.
+
+Ce qui est fait : la référence (bancs et vitesses), `tests/modele/mesure.py`, et les points ci-dessous pour le lot suivant.
+
+### Référence
+
+Émulateur, carte `v2lv`. « Tous les traits » : copie du modeleur avec `tous = 1` au lancement.
+
+| Banc | Traits choisis | Tous les traits |
+|---|---|---|
+| banques, modele, editer, creer | 9, 212, 302, 440 | 9, 212, 302, 440 |
+| garder, assembler, placer | 994, 584, 1 811 | 994, 584, 1 811 |
+| traits | 377 | sans objet : il juge les traits choisis |
+| piece, ouvert | 4, 9 | 4, 9 |
+| ECHECS | **0** | **0** (hors traits) |
+
+Un passage complet prend environ 1 h.
+
+| `mesure.py`, images/s | Tourner | Tirer un choix | Tirer tout |
+|---|---|---|---|
+| `PIECE.OBJ`, 50 faces | 60 | 60 | 60 |
+| Personnage de remplacement, 172 faces, 272 sommets | 60 | 60 | 60 |
+| Sphère, 240 faces, 226 sommets | 60 | 60 | 60 |
+
+60 est le plafond de l'écran : ces objets ne disent pas quelle marge il reste.
+
+### Ce que le lot suivant doit savoir
+
+- **Place** : libres en banque 1, 146 mots ; banque 2, 217 ; banque 3, 539. Variables : 7 835 sur 8 192. La quatrième banque de code est nécessaire dès l'étape 1.
+- **L'étape 3 va avec l'étape 2, ou avant.** À 1 024 sommets et 4 096 coins, un état entier fait 3 072 + 4 096 + 1 025 + 3 = 8 196 mots : il ne tient plus dans une banque (calculé).
+- **Annuler** : si tous les sommets bougent, garder seulement les anciennes places coûte 3 072 mots par niveau, soit 61 440 mots ou 7,5 banques pour 20 niveaux (calculé). Des 14 banques du programme, 3 vont au code et environ 3 à l'objet : il en reste 8. C'est juste.
+- **`banc_traits.py` lit l'objet dans la mémoire** (`S`, `FD`, `C`, `FC`, `sel` dans la banque de données, la table des voisines au bout de la banque 3). Dès que l'objet change de banque, ses fonctions de lecture devront suivre : ce n'est pas seulement un nombre de limite.
+- La table des voisines range la voisine sur 8 bits. Pour 1 024 faces, les 2 bits de plus peuvent aller aux bits 12 et 13, sans changer ceux que le banc lit.
+- **`MODELE.BK4`** devra aussi être ajouté aux listes de fichiers de `banc_modele`, `banc_banques`, `banc_garder` et `banc_piece`.
+- **`PERSO_D6.OBJ` manque** (`build/exemples/`, hors git) : `banc_traits.py` s'arrête sans lui. Il a tourné ici avec un objet de remplacement de 172 faces et 272 sommets.
+- `banc_grand.py` (§5) reste à écrire.
