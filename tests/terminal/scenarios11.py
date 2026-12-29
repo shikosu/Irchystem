@@ -735,7 +735,9 @@ def S101d_deux_editeurs(noyau):
 
 def S101e_carte_pleine(noyau):
     """S101 : carte pleine : o échoue, l'éditeur reste, l'arrêt est annulé (arret(0)) ; le fichier est intact."""
-    e = E11('S101e', noyau, fichiers=[('f', 'A.TXT', A)], spc=1, size_mb=8)
+    # Z.TXT : la 33e entrée de la racine. Avec 32 tout juste (TERMINAL.BK2, rapport 16), ses deux clusters de 512 octets sont pleins, et le mcopy de
+    # remplir_jusqu_a() ne peut plus inscrire PLEIN.BIN : il laisse des clusters perdus, que fsck.fat trouve à la fin.
+    e = E11('S101e', noyau, fichiers=[('f', 'A.TXT', A), ('f', 'Z.TXT', b'z')], spc=1, size_mb=8)
     MD.remplir_jusqu_a(e.img, 0)
     e.recharger()
     pret(e)
