@@ -2,46 +2,7 @@
 
 const int grilles[5] = { 1, 5, 10, 50, 100 }, couls[4] = { 0xF800, 0x0560, 0x001F, 0xE600 };
 
-/* ---- à l'écran ---- */
-int ecran(int *v, int l, int f) {  /* v en unités de la vue ; l = 0 : décalage en x, 3 : en y (vers le haut) ; fois f / tz */
-    int p, k;
-    p = prod3(m + l, v);
-    acl = tz >> 1; ach = 0;
-    ajoute(p, f);
-    for (k = tz; k < 16384; k <<= 1) { ach = ach << 1 | acl >> 15; acl <<= 1; }
-    return ach << 2 | acl >> 14;
-}
-void point(int *v, int *x, int *y) { *x = CX + dx + ecran(v, 0, foc); *y = CY + dy - ecran(v, 3, foc); }
-void sommet_ecran(int s, int *x, int *y) {
-    int v[3];
-    v[0] = vue(s, 0); v[1] = vue(s, 1); v[2] = -vue(s, 2);
-    point(v, x, y);
-}
-int le_long, trop;                 /* pour segment() : distance depuis a, le long du segment ; ce qui dépasse son bout (<= 0 : rien) */
-int segment(int x, int y, int ax, int ay, int vx, int vy) {     /* distance de (x, y) à la droite a, a + v ; 99 : avant a */
-    int l, d;
-    x -= ax; y -= ay;
-    acl = ach = 0;
-    ajoute(vx, vx); ajoute(vy, vy);
-    l = racine();
-    if (!l) return 99;
-    acl = ach = 0;
-    ajoute(x, vx); ajoute(y, vy);
-    le_long = divise(l);
-    trop = le_long - l;
-    acl = ach = 0;
-    ajoute(x, vy); ajoute(-y, vx);
-    d = abs(divise(l));
-    return le_long < 0 ? 99 : d;
-}
-
 /* ---- la sélection ---- */
-int face_choisie(int k) {
-    int *c, *fin;
-    if (!nsel) return 0;
-    for (c = C + FD[k], fin = C + FD[k + 1]; c != fin; c++) if (!sel[*c]) return 0;
-    return 1;
-}
 void compte(void) {                /* nsel, smin, smax ; la sélection a changé, ou bougé */
     int i, j, v, *p;
     nsel = 0;
@@ -66,47 +27,6 @@ void change_choix(int *c, int n, int ajoute_) {   /* ces n sommets : seuls, ou a
     nsais = 0;
     compte();
 }
-/* Les faces, de l'avant vers le fond, jusqu'à celle qui est sous le pointeur : ce qui est derrière elle est caché. En transparent et en
-   fil de fer, on continue pour les sommets et les arêtes. */
-void choisit_ici(int x, int y, int maj) {
-    int *px, *py, i, j, k, n, a, b, *c, d, ds, da, s[1], ar[2], touchee, dedans, devant;
-    px = tampon; py = tampon + NSMAX;
-    for (i = 0; i < ns; i++) sommet_ecran(i, px + i, py + i);
-    trier();
-    ds = 7; da = 6;
-    touchee = -1;
-    for (i = nvu - 1; i >= 0; i--) {
-        k = prof[i];
-        devant = !ferme || regard(FN + k * 3) < 0;      /* ouvert : l'intérieur se voit, donc se choisit */
-        if (rendu == OPAQUE && !devant) continue;
-        c = C + FD[k];
-        n = FD[k + 1] - FD[k];
-        dedans = 0;
-        for (j = 0; j < n; j++) {
-            a = c[j];
-            b = c[j + 1 < n ? j + 1 : 0];
-            if (abs(px[a] - x) < 7 && abs(py[a] - y) < 7) {
-                acl = ach = 0;
-                ajoute(px[a] - x, px[a] - x); ajoute(py[a] - y, py[a] - y);
-                d = racine();
-                if (d < ds) { ds = d; s[0] = a; }
-            }
-            if ((py[a] > y) != (py[b] > y)) {      /* l'arête coupe la ligne du pointeur : est-ce à sa droite ? */
-                acl = ach = 0;
-                ajoute(px[b] - px[a], y - py[a]); ajoute(px[a] - x, py[b] - py[a]);
-                if (ach < 0 != py[b] > py[a]) dedans = !dedans;
-            }
-            d = segment(x, y, px[a], py[a], px[b] - px[a], py[b] - py[a]);
-            if (d < da && trop <= 0) { da = d; ar[0] = a; ar[1] = b; }
-        }
-        if (dedans && devant && touchee < 0) { touchee = k; if (rendu == OPAQUE) break; }
-    }
-    if (ds < 7) change_choix(s, 1, maj);
-    else if (da < 6) change_choix(ar, 2, maj);
-    else if (touchee >= 0) change_choix(C + FD[touchee], FD[touchee + 1] - FD[touchee], maj);
-    else if (!maj) change_choix(ar, 0, 0);
-}
-
 /* ---- les flèches ---- */
 void fleches(void) {               /* gx, gy, fx, fy, fl */
     int i, v[3], x, y;
@@ -144,31 +64,54 @@ void marques(void) {               /* les sommets choisis, puis les flèches */
     }
 }
 
-/* ---- annuler : NIVEAUX + 1 états en rond dans banque(2) à banque(13), trois par banque ; avant : les banques 2 et 3 du code ---- */
-void melange(void) { int k; for (k = 0; k < nf; k++) FD[k] = FD[k] << 3 | FC[k]; }   /* la couleur avec le premier coin : 256 mots de moins par etat */
-void separe(void) { int k; for (k = 0; k < nf; k++) { FC[k] = FD[k] & 7; FD[k] >>= 3; } }
-enum { ES = NSMAX * 3, EF = ES + NCMAX, ET = EF + 257 };
-void etat_banque(int n, int ecrit) {
-    int b, a, t[3];
-    n %= NIVEAUX + 1;
-    b = banque(n / 3 + 2);
-    a = n % 3 * ETAT;
-    if (ecrit) {
-        melange();
-        ecrire_banque(b, a, S, ES);
-        ecrire_banque(b, a + ES, C, NCMAX);
-        ecrire_banque(b, a + EF, FD, 257);
-        separe();
-        t[0] = ns; t[1] = nf; t[2] = nc;
-        ecrire_banque(b, a + ET, t, 3);
-    } else {
-        lire_banque(b, a, S, ES);
-        lire_banque(b, a + ES, C, NCMAX);
-        lire_banque(b, a + EF, FD, 257);
-        lire_banque(b, a + ET, t, 3);
-        ns = t[0]; nf = t[1]; nc = t[2];
-        separe();
+/* ---- annuler : 35 niveaux au plus (rapport 28 §4) ----
+   Les états se suivent en rond dans banque(4) à banque(13), chacun de sa vraie taille. Une adresse compte des paires de mots : 40 960 en
+   tout. debut_de(n) : celle de l'état n, dans la banque des traits (ZDEB). Un état : ns, nf, nc, puis S, C, FD avec les couleurs. */
+enum { TOUR = 40960, CASES = NIVEAUX + 2 };       /* 36 états, et le début du suivant */
+unsigned ou;                       /* où lire ou écrire la suite */
+int demi;                          /* le mot dans la paire */
+unsigned debut_de(int n) { return lis(b5, ZDEB + n % CASES); }
+void bloc(int *p, int n, int ecrit) {
+    int a, k;
+    while (n) {
+        a = (ou & 4095) * 2 + demi;
+        k = 8192 - a;
+        if (k > n) k = n;
+        if (ecrit) ecrire_banque(banque(4 + (ou >> 12)), a, p, k);
+        else lire_banque(banque(4 + (ou >> 12)), a, p, k);
+        p += k;
+        n -= k;
+        a += k;
+        ou = (ou & 0xF000) + (a >> 1);
+        demi = a & 1;
+        if (ou >= TOUR) ou -= TOUR;
     }
+}
+void etat_banque(int n, int ecrit) {
+    int k, t[3];
+    unsigned v;
+    ou = debut_de(n);
+    demi = 0;
+    if (ecrit) {
+        t[0] = ns; t[1] = nf; t[2] = nc;
+        for (k = 0; k < nf; k++) FD[k] = FD[k] << 3 | lis(b4, ZFC + k);        /* la couleur avec le premier coin */
+        for (; bas < n; bas++) {   /* la place : les plus vieux états s'en vont */
+            v = debut_de(bas) - ou;
+            if (debut_de(bas) < ou) v += TOUR;
+            if (v >= ns * 3 + nc + nf + 4 >> 1) break;
+        }
+    }
+    bloc(t, 3, ecrit);
+    if (!ecrit) { ns = t[0]; nf = t[1]; nc = t[2]; }
+    bloc(S, ns * 3, ecrit);
+    bloc(C, nc, ecrit);
+    bloc(FD, nf, ecrit);
+    for (k = 0; k < nf; k++) {
+        if (!ecrit) ecris_mot(b4, ZFC + k, FD[k] & 7);
+        FD[k] >>= 3;
+    }
+    FD[nf] = nc;
+    if (ecrit) ecris_mot(b5, ZDEB + (n + 1) % CASES, demi ? ou + 1 < TOUR ? ou + 1 : 0 : ou);
 }
 void empile(void) {                /* avant un changement : garde l'état présent, un niveau de plus */
     haut0 = haut;
@@ -207,19 +150,8 @@ void recadre(void) {
     dy = borne(ady - glisse(v, 3, s), PANMAX);
 }
 void refaire(int tout) {           /* 0 : les sommets choisis ont bougé ; 1 : tout a pu bouger ; 2 : les faces ne sont plus les mêmes */
-    int k, p, *c, *fin;
-    if (tout == 2) {
-        nt = 0;
-        for (k = 0; k < NFMAX; k++) FT[k] = -1;
-        compte_aretes();
-    }
-    for (k = 0; k < nf; k++) {
-        fin = C + FD[k + 1];
-        c = C + FD[k];
-        for (p = sel[*c]; c != fin && sel[*c] == p; c++) ;
-        if (tout || c != fin) prepare(k);      /* tous ses coins ensemble, ou aucun : même direction, mêmes triangles */
-    }
-    traits(tout);                  /* avant boite() : fond y sert encore */
+    if (tout == 2) compte_aretes();
+    prepare_faces(tout);           /* avant boite() : fond et tampon y servent encore aux traits */
     boite();
     recadre();
     compte();
@@ -323,8 +255,8 @@ int touche_edition(int t, int mods) {   /* 1 : la touche est pour l'édition */
                 for (i = 0; i < NSMAX; i++) sel[i] = 0;
                 axe = -1;
                 nsais = 0;
-                refaire(2);
-            } else refaire(1);
+            }
+            refaire(2);            /* mêmes nombres ne veut pas dire mêmes faces : une demi-boîte au miroir */
         }
         return 1;
     }
@@ -407,7 +339,7 @@ void supprime(void) {
         d = FD[k + 1];
         if (tampon[NSMAX + k]) { i = d; continue; }
         for (; i < d; i++) C[j++] = C[i];
-        FC[n++] = FC[k];
+        ecris_mot(b4, ZFC + n++, lis(b4, ZFC + k));
         FD[n] = j;                 /* n <= k : FD[k + 1] est déjà lu */
     }
     nf = n;

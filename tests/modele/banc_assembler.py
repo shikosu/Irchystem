@@ -456,14 +456,14 @@ def g_interne():
     ok('refus : tout dans le miroir', miroir(*lu_dix(COUTURES['DEUX.OBJ'][0]), set(range(4)), 2) == DANS)
     ok('refus : pas de face', miroir(v, f, ['gris'] * 6, {0}, 0) == UNE_FACE)
     # limites : le compte avant la disparition des sommets
-    for n, att in ((382, None), (383, 'trop de sommets')):
+    for n, att in ((510, None), (511, 'trop de sommets')):
         v, f, c = lu_dix(rempli(n, [QUAD]))
         r = miroir(v, f, c, set(range(n)), 0)
-        ok('%d sommets puis M : %s' % (n, att or '382 à la fin'), r == att if att else (not isinstance(r, str) and len(r[0]) == 382), r if isinstance(r, str) else len(r[0]))
-    for n, att in ((380, None), (381, 'trop de sommets')):
+        ok('%d sommets puis M : %s' % (n, att or '510 à la fin'), r == att if att else (not isinstance(r, str) and len(r[0]) == 510), r if isinstance(r, str) else len(r[0]))
+    for n, att in ((508, None), (509, 'trop de sommets')):
         v, f, c = lu_dix(rempli(n, [QUAD]))
         r = copier(v, f, c, set(range(n)))
-        ok('copie avec %d sommets : %s' % (n, att or '384'), r == att if att else len(r[0]) == 384)
+        ok('copie avec %d sommets : %s' % (n, att or '512'), r == att if att else len(r[0]) == 512)
     # couleurs et morceaux
     v, f = forme_boite(200, 200, 200)
     ok('L : deux boîtes collées restent deux morceaux', morceau(ajouter(v, f, (v, f))[1], {0}) == set(range(8)))
@@ -796,15 +796,15 @@ def g_coutures():
 
 
 def g_limites():
-    fichiers = {'C380.OBJ': rempli(380, [QUAD]), 'C381.OBJ': rempli(381, [QUAD]), 'F128.OBJ': rempli(4, [QUAD] * 128), 'F129.OBJ': rempli(4, [QUAD] * 129),
-                'K640.OBJ': texte_de(ROND, [list(range(64))] * 10), 'K643.OBJ': texte_de(ROND, [list(range(64))] * 10 + [[0, 1, 2]]),
-                'M382.OBJ': rempli(382, [QUAD]), 'M383.OBJ': rempli(383, [QUAD]),
-                'G128.OBJ': rempli(4, [QUAD] * 128, [[50, 0, 0], [100, 0, 0], [100, 100, 0], [50, 100, 0]]),
-                'G129.OBJ': rempli(4, [QUAD] * 129, [[50, 0, 0], [100, 0, 0], [100, 100, 0], [50, 100, 0]])}
+    fichiers = {'C508.OBJ': rempli(508, [QUAD]), 'C509.OBJ': rempli(509, [QUAD]), 'F256.OBJ': rempli(4, [QUAD] * 256), 'F257.OBJ': rempli(4, [QUAD] * 257),
+                'K1024.OBJ': texte_de(ROND, [list(range(64))] * 16), 'K1027.OBJ': texte_de(ROND, [list(range(64))] * 16 + [[0, 1, 2]]),
+                'M510.OBJ': rempli(510, [QUAD]), 'M511.OBJ': rempli(511, [QUAD]),
+                'G256.OBJ': rempli(4, [QUAD] * 256, [[50, 0, 0], [100, 0, 0], [100, 100, 0], [50, 100, 0]]),
+                'G257.OBJ': rempli(4, [QUAD] * 257, [[50, 0, 0], [100, 0, 0], [100, 100, 0], [50, 100, 0]])}
     e = Assembleur('as_limites', fichiers)
-    for nom, outil, att in (('C380', 'd', None), ('C381', 'd', 'trop de sommets'), ('F128', 'd', None), ('F129', 'd', 'trop de faces'),
-                            ('K640', 'd', None), ('K643', 'd', 'trop de coins'), ('M382', 'm', None), ('M383', 'm', 'trop de sommets'),
-                            ('G128', 'm', None), ('G129', 'm', 'trop de faces')):
+    for nom, outil, att in (('C508', 'd', None), ('C509', 'd', 'trop de sommets'), ('F256', 'd', None), ('F257', 'd', 'trop de faces'),
+                            ('K1024', 'd', None), ('K1027', 'd', 'trop de coins'), ('M510', 'm', None), ('M511', 'm', 'trop de sommets'),
+                            ('G256', 'm', None), ('G257', 'm', 'trop de faces')):
         nom += '.OBJ'
         e.fichier_ouvert(nom)
         e.tout_choisir()

@@ -2,12 +2,6 @@
    Un changement : tient() d'abord, puis commence(), les faces nouvelles, et finit(). */
 
 /* ---- écrire des sommets et des faces ---- */
-int tient(int s, int k, int c) {   /* s sommets, k faces et c coins de plus */
-    char *m;
-    m = ns + s > NSMAX ? "trop de sommets" : nf + k > NFMAX ? "trop de faces" : nc + c > NCMAX ? "trop de coins" : 0;
-    if (m) dit(m);
-    return !m;
-}
 int vide;                          /* l'objet était vide */
 void commence(void) {
     int i;
@@ -16,14 +10,6 @@ void commence(void) {
     vide = !nc;
     for (i = 0; i < NSMAX; i++) sel[i] = 0;
 }
-void sommet_neuf(int x, int y, int z) {        /* il est choisi */
-    int *p;
-    p = S + ns * 3;
-    p[0] = x; p[1] = y; p[2] = z;
-    sel[ns++] = 1;
-}
-void coin(int s) { C[nc++] = s; }
-void clot(int couleur) { FC[nf++] = couleur; FD[nf] = nc; }        /* la face des derniers coins */
 void finit(void) {
     mode = 0;
     axe = -1;
@@ -107,12 +93,15 @@ void ecart(int *d, int a, int b) { /* du sommet a au sommet b */
 }
 
 /* ---- extruder ---- */
-int interne(int a, int b, int n) { /* l'arête a -> b est-elle dans une des faces choisies, parmi les n premières ? */
-    int k, i, fin;
-    for (k = 0; k < n; k++) {
+int interne(int i, int a, int b, int n) {      /* l'arête a -> b, qui part du coin i, est-elle dans une autre face choisie, parmi les n premières, en sens inverse ? */
+    int k, fin;
+    k = lis(b5, i);                /* sa marque, d'avant le changement (traits.c) */
+    if (!(k & BORD)) return tampon[NSMAX * 2 + (k & VOISINE)];
+    if (k & SEULE) return 0;
+    for (k = 0; k < n; k++) {      /* plusieurs voisines : rare */
         if (!tampon[NSMAX * 2 + k]) continue;
         fin = FD[k + 1];
-        for (i = FD[k]; i < fin; i++) if (C[i] == a && C[i + 1 < fin ? i + 1 : FD[k]] == b) return 1;
+        for (i = FD[k]; i < fin; i++) if (C[i] == b && C[i + 1 < fin ? i + 1 : FD[k]] == a) return 1;
     }
     return 0;
 }
@@ -134,7 +123,7 @@ int construit(int neg) {
         for (i = FD[k]; i < FD[k + 1]; i++) {
             a = C[i];
             b = C[i + 1 < FD[k + 1] ? i + 1 : FD[k]];
-            if (!interne(b, a, nf)) { nb++; mar[a] |= 6; mar[b] |= 6; }
+            if (!interne(i, a, b, nf)) { nb++; mar[a] |= 6; mar[b] |= 6; }
         }
     }
     do {
@@ -164,10 +153,10 @@ int construit(int neg) {
         for (i = FD[k]; i < FD[k + 1]; i++) {
             a = C[i];
             b = C[i + 1 < FD[k + 1] ? i + 1 : FD[k]];
-            if (interne(b, a, nf0)) continue;
+            if (interne(i, a, b, nf0)) continue;
             if (iso) { coin(a); coin(b); coin(dup[b]); coin(dup[a]); }
             else { coin(dup[a]); coin(dup[b]); coin(b); coin(a); }
-            clot(FC[k]);
+            clot(lis(b4, ZFC + k));
         }
     }
     for (k = 0; k < nf0; k++) {    /* les copies */
@@ -175,7 +164,7 @@ int construit(int neg) {
         if (!reg[k] || (mar[C[a]] & 3) != 2) continue;
         if (neg) for (i = a; i <= b; i++) coin(dup[C[i]]);
         else for (i = b; i >= a; i--) coin(dup[C[i]]);
-        clot(FC[k]);
+        clot(lis(b4, ZFC + k));
         if (neg) for (; a < b; a++, b--) { i = C[a]; C[a] = C[b]; C[b] = i; }
     }
     refaire(2);
@@ -211,13 +200,15 @@ int limite(int m, int d) {         /* le plus grand t tel que t · d / 16 384 <=
 void extrude_debut(void) {
     int i, j, k, d, a, b, h[3];
     unsigned l[3];
+    int v[3];
     for (i = 0; i < ns; i++) tampon[i] = 0;
     for (i = 0; i < 3; i++) h[i] = l[i] = 0;
     for (j = k = 0; k < nf; k++) {
         if (!face_choisie(k)) continue;
         j++;
         for (i = FD[k]; i < FD[k + 1]; i++) tampon[C[i]] = 1;
-        for (i = 0; i < 3; i++) { acl = l[i]; ach = h[i]; ajoute(FN[k * 3 + i], 1); l[i] = acl; h[i] = ach; }
+        lire_banque(b4, ZFN + k * 3, v, 3);
+        for (i = 0; i < 3; i++) { acl = l[i]; ach = h[i]; ajoute(v[i], 1); l[i] = acl; h[i] = ach; }
     }
     if (!j) { dit("choisis d'abord une face"); return; }
     if (j == nf && ferme) { dit("tout l'objet est choisi"); return; }
@@ -281,7 +272,7 @@ void chanfrein(int d) {
     c = C + FD[face_k];
     n = FD[face_k + 1] - FD[face_k];
     if (!tient(n, n, n * 4)) return;
-    for (i = 0; i < 3; i++) w[i] = FN[face_k * 3 + i];
+    lire_banque(b4, ZFN + face_k * 3, w, 3);
     w[2] = -w[2];
     unite(w);
     for (i = 0; i < n; i++) {
@@ -332,7 +323,7 @@ void chanfrein(int d) {
     for (i = 0; i < n; i++) {
         k = i + 1 < n ? i + 1 : 0;
         coin(c[i]); coin(c[k]); coin(a + k); coin(a + i);
-        clot(FC[face_k]);
+        clot(lis(b4, ZFC + face_k));
     }
     for (i = 0; i < n; i++) c[i] = a + i;
     finit();
@@ -346,7 +337,6 @@ void forme(int m, int a, int b) {  /* ouvre la saisie d'une forme : a et b, ses 
     champ = 0;
     nchamps = 3;
 }
-#include "assembler.c"
 int ouvre_outil(int t) {
     if (t >= 'a' && t <= 'z') t -= 32;
     if (t != 'N' && t != 'B' && t != 'C' && t != 'P' && (liste || t != 'E' && t != 'K' && t != 'X' && t != 'L' && t != 'T' && t != 'M' && t != T_SUPPR)) return 0;
@@ -487,8 +477,8 @@ void dessine_outil(void) {
         cat(valeur_de(d, "Chanfrein   largeur ", 0, val[0]), " mm");
         aide = "Entr\xE9e : chanfreiner   \xC9chap : abandonner";
     } else if (mode == COULEUR) {
-        cat(d, palette);
-        aide = "1 \xE0 7, ou clic sur un nom     \xC9chap : abandonner";
+        dessine_couleurs();
+        return;
     } else if (mode == MIROIR) {
         cat(d, "Sym\xE9trie   miroir en X = 0, Y = 0 ou Z = 0");
         aide = "X, Y ou Z : l'axe     \xC9chap : abandonner";
@@ -508,5 +498,4 @@ void dessine_outil(void) {
         aide = "clic : un point   premier point : fermer   x Tab y Entr\xE9e   Retour : enlever";
     }
     bandeau(lig, refus ? erreur : aide);
-    if (mode == COULEUR) dessine_couleurs();
 }

@@ -32,8 +32,10 @@ int ecrit(char *n) {               /* 1 : fait. L'ancien fichier n'est remplacé
         }
         ecrire(10);
     }
+    r = -1;                        /* la couleur de la face d'avant */
     for (i = 0; i < nf; i++) {
-        if (!i || FC[i] != FC[i - 1]) { ecris("usemtl "); ecris(couleurs[FC[i]]); ecrire(10); }
+        k = lis(b4, ZFC + i);
+        if (k != r) { ecris("usemtl "); ecris(couleurs[k]); ecrire(10); r = k; }
         ecrire('f');
         for (k = FD[i]; k < FD[i + 1]; k++) ecris_nombre(" ", C[k] + 1);
         ecrire(10);

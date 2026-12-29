@@ -6,8 +6,6 @@
 int res[8], f, tours, faux, tampon[256];
 int g(int a, int b, int c);        /* dans la banque 2 */
 int boucle(int n);                 /* dans la banque 2 */
-asm(".func _g\n ADDI R6,R6,-3\n SW R7,0(R6)\n LI R7,tab\n B va\n");
-asm(".func _boucle\n ADDI R6,R6,-3\n SW R7,0(R6)\n LI R7,tab+1\n B va\n");
 
 int fa(int x) { return 3 * x + 1; }
 int fb(int n) { return n <= 0 ? 7 : g(n - 1, 0, 0) + 1; }      /* banque 1 -> 2 -> 1 -> 2... */

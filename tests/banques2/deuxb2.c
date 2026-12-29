@@ -4,8 +4,6 @@
 extern int f, tours;
 int fa(int x);                     /* dans la banque 1 */
 int fb(int n);                     /* dans la banque 1 */
-asm(".func _fa\n ADDI R6,R6,-3\n SW R7,0(R6)\n LI R7,tab\n B rev\n");
-asm(".func _fb\n ADDI R6,R6,-3\n SW R7,0(R6)\n LI R7,tab+1\n B rev\n");
 asm(".include \"vars.s\"");
 
 int g(int a, int b, int c) { if (!b && !c) return fb(a); return fa(a) + b + c; }

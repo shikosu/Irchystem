@@ -3,11 +3,12 @@
 les traits envoyés à la carte graphique (relus dans le journal des commandes) à ceux que le contrat demande.
 
     python banc_traits.py [groupe ...]       groupes : conditions contour touche selection outils hasard
-« table » : la table des voisines (MARQ, banque 3) est comparée aussi ; elle se lit dans la mémoire de l'émulateur."""
+« table » : la table des voisines (les marques, banque(3)) est comparée aussi ; elle se lit dans la mémoire de l'émulateur."""
 import collections
 import math
 import os
 import random
+import re
 import sys
 import traceback
 
@@ -18,7 +19,8 @@ import banc_modele as B                  # noqa: E402
 from banc_modele import ECHAP, ENTREE, obj, prisme, ok, lire      # noqa: E402
 
 SYM = {p[1]: int(p[0], 16) for p in (l.split() for l in open(B.PROG[:-10] + 'modele.sym')) if len(p) == 2 and len(p[0]) == 4}
-BORD, LIMITE, PLI = 0x100, 0x200, 0x400
+VOISINE, BORD, LIMITE, PLI = 0x3FF, 0x400, 0x800, 0x1000
+NFMAX = int(re.search(r'NFMAX = (\d+)', open(B.R + '/apps/modele/vars.h').read()).group(1))
 ORANGE = 0xFA00
 CTRL = 0xE0
 S16 = lambda x: x - 65536 if x > 32767 else x
@@ -71,7 +73,7 @@ class E(B.Session):
         ns, nf, nc = self.var('ns'), self.var('nf'), self.var('nc')
         s = [S16(x) for x in self.suite('S', ns * 3)]
         fd, c = self.suite('FD', nf + 1), self.suite('C', nc)
-        return [tuple(s[i:i + 3]) for i in range(0, ns * 3, 3)], [c[fd[k]:fd[k + 1]] for k in range(nf)], self.suite('FC', nf), self.suite('sel', ns)
+        return [tuple(s[i:i + 3]) for i in range(0, ns * 3, 3)], [c[fd[k]:fd[k + 1]] for k in range(nf)], [int(x) for x in self.b.cpu.sdram[69 * 8192 - 4 * NFMAX:][:nf]], self.suite('sel', ns)
 
     def image(self):
         """redessine (G, la grille, cinq fois : elle revient) et rend la matrice et les traits : [((x, y, z), (x, y, z), couleur)]"""
@@ -107,11 +109,11 @@ class E(B.Session):
         v, f, c, sel = self.objet()
         R, N = raisons(v, f, c)
         i, faute = 0, []
-        bas = 67 * 8192 + 8192 - 1280
+        bas = 69 * 8192
         for k, l in enumerate(R):
             for w, t, pq in l:
                 x = self.b.cpu.sdram[bas + i]
-                if (w is None) != bool(x & BORD) or w is not None and (x & 255 != w or bool(x & LIMITE) != (c[k] != c[w]) or t is not None and pq[0] == 'p' and t != bool(x & PLI)):
+                if (w is None) != bool(x & BORD) or w is not None and (x & VOISINE != w or bool(x & LIMITE) != (c[k] != c[w]) or t is not None and pq[0] == 'p' and t != bool(x & PLI)):
                     faute.append((k, w, pq, hex(x)))
                 i += 1
         m, traits = self.image()

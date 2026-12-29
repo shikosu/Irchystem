@@ -1,14 +1,16 @@
-/* banque3.c : la troisième banque de code du modeleur (rapport 19) : les fichiers. Lire un objet, la liste, le départ, enregistrer.
+/* banque3.c : la troisième banque de code du modeleur (rapport 19) : les fichiers (lire un objet, la liste, le départ, enregistrer), placer, assembler.
    Ses variables propres (celles de libc aussi) sont au bout de cette banque (ZONE3) ; aucune n'a de valeur de départ : const, ou rien. */
 #include "irx.h"
 #include "arret.h"
 #include "im1.h"
+#include "banques.h"
 #define G extern
 #include "vars.h"
 #include "appels.h"
 #include "commun.c"
 #include "calcul.c"
-#include "traits.c"
+#include "ajouts.c"
+#include "assembler.c"
 #include "lecture.c"
 void ouvre(void);                  /* liste.c */
 #include "garder.c"

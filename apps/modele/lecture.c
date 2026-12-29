@@ -1,4 +1,4 @@
-/* lecture.c : lire un fichier .OBJ (rapport 14 §2), dans la banque 2. prepare() et boite() sont dans la banque 1. */
+/* lecture.c : lire un fichier .OBJ (rapport 14 §2), dans la banque 3. boite() est dans la banque 1, face_neuve() dans la banque 4. */
 
 /* ---- le texte ---- */
 int car, nolig;                    /* le caractère en cours, sa ligne */
@@ -100,7 +100,7 @@ int lit_objet(char *nom, int suite_) {         /* suite_ : à la suite de l'obje
                 ns++;
             }
         } else if (!strcmp(mot, "f")) {
-            if (face_lue()) { FC[nf] = c; FD[nf + 1] = nc; FT[nf] = -1; prepare(nf); nf++; }
+            if (face_lue()) { FD[nf + 1] = nc; face_neuve(nf, c); nf++; }
         } else if (!strcmp(mot, "usemtl")) c = couleur();
         else if (mot[0] && mot[0] != '#') perte = 1;
         if (erreur[0]) { nf = 0; return 0; }

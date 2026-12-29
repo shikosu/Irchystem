@@ -1,7 +1,12 @@
-/* assembler.c : morceau, copie, couleur, symétrie (rapport 20), dans la banque 2.
-   prof, fond et ordre servent de brouillon : l'affichage les refait. */
+/* assembler.c : morceau, copie, couleur, symétrie (rapport 20), dans la banque 3.
+   fond, et prof et ordre de la banque 4 (prof_de, ordre_de), servent de brouillon : l'affichage les refait. */
 
 int nds, ndf, ndc;                 /* ce que les faces choisies utilisent : sommets, faces, coins */
+
+int prof_de(int k) { return lis(b4, ZPROF + k); }
+int ordre_de(int s) { return lis(b4, ZORDRE + s); }
+int couleur_de(int k) { return lis(b4, ZFC + k); }
+void prof_(int k, int v) { ecris_mot(b4, ZPROF + k, v); }
 
 /* ---- les faces choisies : prof[k] = 1 ; leurs sommets : fond[s] = 1 ---- */
 int choisies(void) {
@@ -9,7 +14,8 @@ int choisies(void) {
     nds = ndf = ndc = 0;
     for (i = 0; i < NSMAX; i++) fond[i] = 0;
     for (k = 0; k < nf; k++) {
-        if (!(prof[k] = face_choisie(k))) continue;
+        prof_(k, i = face_choisie(k));
+        if (!i) continue;
         ndf++;
         for (i = FD[k]; i < FD[k + 1]; i++) { ndc++; if (!fond[C[i]]) { fond[C[i]] = 1; nds++; } }
     }
@@ -47,9 +53,9 @@ void duplique(void) {                 /* Ctrl+D : à + 10 mm sur X */
     }
     n = nf;
     for (k = 0; k < n; k++) {
-        if (!prof[k]) continue;
+        if (!prof_de(k)) continue;
         for (i = FD[k]; i < FD[k + 1]; i++) coin(fond[C[i]]);
-        clot(FC[k]);
+        clot(couleur_de(k));
     }
     finit();
 }
@@ -59,10 +65,13 @@ const char palette[76] = "Couleur   1 vert   2 gris   3 rouge   4 bleu   5 jaune
 void colore(int c) {               /* puis plus rien n'est choisi : une face choisie est orange, on ne verrait pas sa couleur */
     int i, k, ch;
     ch = 0;
-    for (k = 0; k < nf; k++) if (prof[k] = face_choisie(k)) ch |= FC[k] != c;
+    for (k = 0; k < nf; k++) {
+        prof_(k, i = face_choisie(k));
+        if (i) ch |= couleur_de(k) != c;
+    }
     if (ch) {
         empile();
-        for (k = 0; k < nf; k++) if (prof[k]) FC[k] = c;
+        for (k = 0; k < nf; k++) if (prof_de(k)) ecris_mot(b4, ZFC + k, c);
         traits(1);
     }
     for (i = 0; i < NSMAX; i++) sel[i] = 0;
@@ -76,8 +85,10 @@ void clic_couleur(int x) {         /* sur un nom, ou sur le carré qui le préc�
     for (i = c = 0; i <= x + 2 && palette[i]; i++) if (palette[i] >= '1' && palette[i] <= '7') c = palette[i] - '0';
     if (c) colore(c - 1);
 }
-void dessine_couleurs(void) {
+void dessine_couleurs(void) {       /* le bandeau de T */
     int i;
+    cat(lig, palette);
+    bandeau(lig, refus ? erreur : "1 \xE0 7, ou clic sur un nom     \xC9chap : abandonner");
     for (i = 0; palette[i]; i++)
         if (palette[i] >= '1' && palette[i] <= '7') rect(f, i * 8 - 8, YB + 4, 12, 12, ramp[(palette[i] - '1') * 32 + 24]);
 }
@@ -87,7 +98,7 @@ int prolonge(int k, int a) {       /* la face et son reflet n'en font qu'une : l
     int i, n, m, r, *c;
     c = C + FD[k];
     n = FD[k + 1] - FD[k];
-    if (n > 33 || FN[k * 3 + a]) return -1;
+    if (n > 33 || lis(b4, ZFN + k * 3 + a)) return -1;
     r = -1;
     for (i = m = 0; i < n; i++) {
         if (S[c[i] * 3 + a]) continue;
@@ -107,10 +118,10 @@ void symetrie(int a) {
     if (m == 3) { dit("la s\xE9lection traverse le miroir"); return; }
     if (!m) { dit("tout est dans le miroir"); return; }
     for (k = 0; k < nf; k++) {     /* prof : 1, à refléter ; 2, une cloison, à enlever ; 3 + r, à prolonger */
-        if (!prof[k]) continue;
+        if (!prof_de(k)) continue;
         for (i = FD[k]; i < FD[k + 1] && !S[C[i] * 3 + a]; i++) ;
-        if (i == FD[k + 1]) { prof[k] = 2; ndf--; ndc -= FD[k + 1] - FD[k]; }
-        else prof[k] = (i = prolonge(k, a)) < 0 ? 1 : 3 + i;
+        if (i == FD[k + 1]) { prof_(k, 2); ndf--; ndc -= FD[k + 1] - FD[k]; }
+        else { i = prolonge(k, a); prof_(k, i < 0 ? 1 : 3 + i); }
     }
     if (!tient(nds, ndf, ndc)) return;
     commence();
@@ -129,28 +140,28 @@ void symetrie(int a) {
     c = C;
     for (j = n = k = 0; k < nf; k++) {
         i = FD[k + 1] - (c - C);   /* ses coins */
-        d = prof[k];
+        d = prof_de(k);
         if (d != 2) {
             if (d < 3) for (m = 0; m < i; m++) tampon[j++] = c[m];
             else {                 /* de la fin de l'arête du miroir à son début, puis le reflet du reste, à l'envers */
                 for (m = 0; m < i; m++) { v = d - 2 + m; tampon[j++] = c[v < i ? v : v - i]; }
                 for (m = i - 2; m > 0; m--) { v = d - 2 + m; tampon[j++] = fond[c[v < i ? v : v - i]]; }
             }
-            prof[n] = d;
-            FC[n++] = FC[k];
+            prof_(n, d);
+            ecris_mot(b4, ZFC + n++, couleur_de(k));
             FD[n] = j;
         }
         c += i;
     }
     for (k = 0, m = n; k < m; k++) {
-        if (prof[k] != 1) continue;
+        if (prof_de(k) != 1) continue;
         for (i = FD[k + 1] - 1; i >= FD[k]; i--) tampon[j++] = fond[tampon[i]];
-        FC[n++] = FC[k];
+        ecris_mot(b4, ZFC + n++, couleur_de(k));
         FD[n] = j;
     }
     nf = n;
     /* Les sommets du miroir au milieu d'une ligne droite, partout où ils servent : ordre = 1 ; 2 : ils restent */
-    for (i = 0; i < NSMAX; i++) ordre[i] = 0;
+    for (i = 0; i < NSMAX; i++) ecris_mot(b4, ZORDRE + i, 0);
     for (k = 0; k < nf; k++)
         for (i = FD[k]; i < FD[k + 1]; i++) {
             v = tampon[i];
@@ -160,10 +171,10 @@ void symetrie(int a) {
             q = S + u * 3;
             c = S + tampon[i + 1 < FD[k + 1] ? i + 1 : FD[k]] * 3;
             for (d = m = 0; m < 3; m++) if (m == a ? !q[a] || q[a] != -c[a] : q[m] != p[m] || c[m] != p[m]) d = 1;
-            ordre[v] |= 1 + d;
+            ecris_mot(b4, ZORDRE + v, ordre_de(v) | 1 + d);
         }
     for (i = j = k = 0; k < nf; k++) {
-        for (d = FD[k + 1]; i < d; i++) if (ordre[tampon[i]] != 1) C[j++] = tampon[i];
+        for (d = FD[k + 1]; i < d; i++) if (ordre_de(tampon[i]) != 1) C[j++] = tampon[i];
         FD[k + 1] = j;
     }
     nc = j;

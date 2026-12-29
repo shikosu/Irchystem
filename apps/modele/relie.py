@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""relie.py : assemble les trois banques de code du modeleur (rapports 16 et 19). Lancé par faire.sh :
-     relie.py tetes B        appels.h -> B/banque1.s à banque3.s : passages, table des fonctions, relais
+"""relie.py : assemble les quatre banques de code du modeleur (rapports 16, 19 et 28). Lancé par faire.sh :
+     relie.py tetes B        appels.h -> B/banque1.s à banque4.s : passages, table des fonctions, relais
      relie.py adresses B n   vars.h, B/modele.sym, B/modele<n>.s -> B/adresses.s ; écrit aussi l'adresse des variables propres à la banque n
-     relie.py verifie B      contrôle les banques et signe MODELE.BK2 et .BK3 : leur premier mot = la somme du code de MODELE.IRX"""
+     relie.py verifie B      contrôle les banques et signe MODELE.BK2 à .BK4 : leur premier mot = la somme du code de MODELE.IRX"""
 import glob
 import re
 import sys
@@ -25,8 +25,16 @@ def communes():
 
 
 t = open(A + 'appels.h').read().split('/* vers la banque ')
+TOUTES = (1, 2, 3, 4)
 vers = {int(x[0]): re.findall(r'(\w+)\([^)]*\);', x) for x in t[1:]}
 
+
+def a_relais(b, n):
+    """pas pour la sienne : la table de la banque 1 donne alors son relais ; la banque 4, serrée, n'a que ceux qu'elle appelle"""
+    return b == 1 or n not in vers[b] and (b != 4 or n in RELAIS4)
+
+
+RELAIS4 = ('change_choix',)
 if quoi == 'tetes':
     place = int(re.search(r'erreur\[(\d+)\]', open(A + 'vars.h').read()).group(1))
     for n in glob.glob(A + '*.c'):       # refuse() ne vérifie pas la longueur
@@ -34,14 +42,14 @@ if quoi == 'tetes':
             for m in re.findall(r'"([^"]*)"', x):
                 if len(re.sub(r'\\x..', '.', m)) >= place:
                     sys.exit('%s : message trop long pour erreur : %s' % (n, m))
-    lu = re.sub(r'/\*.*?\*/|"[^"\n]*"', '', ''.join(open(A + n + '.c').read() for n in ('modele', 'edition', 'objet', 'calcul', 'commun')), flags=re.S)
+    lu = re.sub(r'/\*.*?\*/|"[^"\n]*"', '', ''.join(open(A + n + '.c').read() for n in ('modele', 'edition', 'objet', 'calcul', 'commun', 'vue')), flags=re.S)
     seules = [n for n in communes() if not re.search(r'\b%s\b' % n, lu)]         # as les enlèverait de la banque 1
-    for b in (1, 2, 3):
+    for b in TOUTES:
         s = '; fait par relie.py\n' + ('        B    izdep\n' if b == 1 else '        HALT\n') + '        .include "passage.s"\n'
         s += ''.join('        .word _%s\n' % n for n in vers[b])
-        for a, saut in ((2, 'va'), (3, 'va3')) if b == 1 else ((1, 'rev' if b == 2 else 'rev3'),):
+        for a, saut in ((2, 'va'), (3, 'va3'), (4, 'va4')) if b == 1 else ((1, {2: 'rev', 3: 'rev3', 4: 'rev4'}[b]),):
             for i, n in enumerate(vers[a]):
-                if b > 1 and n in vers[b]:         # la sienne ; la table de la banque 1 donne alors son relais vers la banque 2
+                if not a_relais(b, n):
                     continue
                 s += '_%s:\n        ADDI R6,R6,-3\n        SW   R7,0(R6)\n        LI   R7,tab+%d\n        B    %s\n' % (n, i, saut)
         s += 'fintete:\n'
@@ -61,19 +69,18 @@ elif quoi == 'adresses':
     open(B + 'adresses.s', 'w').write(s)
     print('0x%04X' % (0xE000 - int(re.search(r'ZONE%s = (\d+)' % b, open(A + 'vars.h').read()).group(1))))
 else:
-    syms = {1: symboles('modele.sym'), 2: symboles('modele2.sym'), 3: symboles('modele3.sym')}
-    m = {1: mots('MODELE.IRX'), 2: mots('MODELE.BK2'), 3: mots('MODELE.BK3')}
+    syms = {b: symboles('modele%s.sym' % (b if b > 1 else '')) for b in TOUTES}
+    m = {b: mots('MODELE.BK%d' % b if b > 1 else 'MODELE.IRX') for b in TOUTES}
     s1 = syms[1]
     n = s1['tab'] - 0xC000
-    relais = {b: sum(b == 1 or n not in vers[b] for a in ((2, 3) if b == 1 else (1,)) for n in vers[a]) for b in (1, 2, 3)}
+    relais = {b: sum(a_relais(b, n) for a in ((2, 3, 4) if b == 1 else (1,)) for n in vers[a]) for b in TOUTES}
     somme = sum(m[1][:s1['__ldata'] - 0xC000]) & 0xFFFF
+    k = {n: int(re.search(r'\b%s = (\d+)' % n, open(A + 'vars.h').read()).group(1)) for n in ('NFMAX', 'NSMAX', 'NTMAX')}
+    TABLES4 = 6 * k['NFMAX'] + k['NSMAX'] + 2 * k['NTMAX']      # FN, FC, FT, prof ; ordre ; T
     dit = 'banque 1 : %d mots de code, %d de variables' % (len(m[1]), s1['__end'] - 0xA000)
     for b, s in syms.items():
         zone = 0 if b == 1 else int(re.search(r'ZONE%d = (\d+)' % b, open(A + 'vars.h').read()).group(1))
-        if b == 3:                          # le bout de la zone est à la table des traits
-            zone_libre = zone - int(re.search(r'TRAITS = (\d+)', open(A + 'vars.h').read()).group(1))
-        else:
-            zone_libre = zone
+        zone_libre = zone - (TABLES4 if b == 4 else 0)     # le bout de la zone 4 est aux tableaux de vars.h
         propres = s['__end'] - s['__bss']
         for nom, bon in [
                 ('passages différents', s['tab'] == s1['tab'] and m[b][1:n] == m[1][1:n]),
