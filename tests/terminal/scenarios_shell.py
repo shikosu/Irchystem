@@ -862,7 +862,7 @@ def H21_tubes_programmes(noyau):
         ('P4', 'le code est celui de la dernière commande', s('echo a | code 5 || echo c=$?', 'echo a | grep z || echo c=$?', 'cat NEANT | wc', 'echo $?',
                                                             'false | echo b', 'echo $?', 'echo a | zzz || echo c=$?'),
          ['c=5', 'c=1', 'NEANT : fichier introuvable', wc0(b''), '0', 'b', '0', 'zzz : commande inconnue', 'c=127'], 0),
-        ('P5', 'un programme au milieu : sa sortie passe dans le tube', s('cat F.TXT | getc8 | grep car', 'echo abc | lit | cat', 'compte 30 | tail -n 2', 'printf8 | head -n 2'),
+        ('P5', 'un programme au milieu : sa sortie passe dans le tube', s('cat F.TXT | getc8 | grep car', 'echo abc | lit | cat', 'compte 30 | tail -n 2', 'echo | printf8 | head -n 2'),
          [getc(d), 'ABC', '29', '30', 'n=42 ok', 'abc'], 0),
         ('P6', 'a finit avant que b commence', s('compte 200 > C.O ; cat C.O | tail -n 1', 'echo un > U.O ; cat U.O | cat', 'compte 500 | tail -n 1'), ['200', 'un', '500'], 0),
     ]
@@ -893,7 +893,8 @@ def H22_tubes_refus(noyau):
     e.ok('rien n\'est fait : ni T.O, ni X.IRX, ni X.S changé', e.fichier('T.O') is None and e.fichier('X.IRX') is None and e.fichier('X.S') == b'\n', e.noms())
     for k, (cmd, texte) in enumerate(blocs):
         o = e.run('sh K%d' % k)
-        nom = r'(?i:x|x=1)' if cmd == 'X' else cmd
+        nom = r'(?i:x|x=1)' if cmd == 'X' else {'if': 'if|fi', 'for': 'for|done', 'while': 'while|done'}.get(cmd, cmd)      # le mot qui ouvre ou celui qui ferme
+        nom = '(?:%s)' % nom
         e.ok('« %s » : « %s : pas dans un tube », puis l\'arrêt (code 2)%s' % (texte.strip().replace('\n', ' / '), cmd, ' [ambigu : X ou X=1]' if cmd == 'X' else ''),
              len(o) == 2 and re.fullmatch(nom + ' : pas dans un tube', o[0]) and re.fullmatch(r'sh : K%d ligne \d : arrêt \(code 2\)' % k, o[1]) and e.etat() == 2, o)
     ligne_h(e, 'echo "($X)"', ['()'], 0, titre='l\'affectation dans un tube n\'a pas été faite')
