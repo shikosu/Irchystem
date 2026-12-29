@@ -2452,7 +2452,7 @@ def G23b_retenu_change():
     e.verifier('coller dans un dossier disparu : B2 reste')
 
 
-def poser_terminal(e, f, demarre_apps=('TERMINAL.IRX', 'TERMINAL.BK2', 'EDIT.IRX', 'BIN')):
+def poser_terminal(e, f, demarre_apps=('TERMINAL.IRX', 'TERMINAL.BK2', 'EDIT.IRX', 'EDIT.BK2', 'BIN')):
     """Le Terminal (2e fenêtre, en cascade) est poussé à droite."""
     e.tirer(64 + 200, 64 + 10, 536, -4)
     e.garer()
@@ -2491,7 +2491,7 @@ def ouvrir_editeur(e, f, nom, texte):
 def G24_terminal_editeur():
     """§6 : le Terminal et l'éditeur changent les fichiers pendant que la fenêtre les montre."""
     e = Essai('G24_terminal')
-    f = e.demarrer(demarre=['FICHIERS.IRX', 'TERMINAL.IRX'], apps=['TERMINAL.IRX', 'TERMINAL.BK2', 'EDIT.IRX', 'BIN'],
+    f = e.demarrer(demarre=['FICHIERS.IRX', 'TERMINAL.IRX'], apps=['TERMINAL.IRX', 'TERMINAL.BK2', 'EDIT.IRX', 'EDIT.BK2', 'BIN'],
                    fichiers_t={'A.TXT': b'aaa\n', 'B.TXT': b'bbb\n', 'C.TXT': b'ccc\n', 'E': {}}, attente=200)
     terminal = poser_terminal(e, f)
     e.activer(f)
@@ -2554,7 +2554,7 @@ def G24b_occupe():
     """§4 : l'éditeur puis le Terminal écrivent PENDANT une copie : le noyau répond « occupé », l'éditeur garde son texte, la copie finit juste."""
     e = Essai('G24b_occupe')
     src = {'G%d.BIN' % i: gros(700000, 50 + i) for i in range(3)}
-    f = e.demarrer(demarre=['FICHIERS.IRX', 'TERMINAL.IRX'], apps=['TERMINAL.IRX', 'TERMINAL.BK2', 'EDIT.IRX', 'BIN'],
+    f = e.demarrer(demarre=['FICHIERS.IRX', 'TERMINAL.IRX'], apps=['TERMINAL.IRX', 'TERMINAL.BK2', 'EDIT.IRX', 'EDIT.BK2', 'BIN'],
                    arbre={'SRC': src, 'D1': {}, 'D2': {}, 'C.TXT': b'ccc\n'}, attente=200)
     terminal = poser_terminal(e, f)
     e.activer(f)
