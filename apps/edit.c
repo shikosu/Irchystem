@@ -1,147 +1,145 @@
-/* edit.c : EDIT.IRX, l'éditeur de texte d'Irchystem (rapport 08 §5). Lancé par « edit FICHIER ».
+/* edit.c : EDIT.IRX et EDIT.BK2, l'éditeur de texte d'Irchystem (rapports 08 §5 et 35). Lancé par « edit FICHIER ».
 
-   Zone utile de 648 x 500, fond BLANC, texte NOIR en caractères de 8 x 16 : 80 colonnes x 30 lignes (le caractère (c, l) est en
-   x = 4 + 8 c, y = 2 + 16 l), puis la ligne d'état (bande GRIS de y = 484 à 500). Curseur : pavé noir de 8 x 15, le caractère
-   dessous en blanc. Une ligne de plus de 80 colonnes : tout le texte se décale de 40 colonnes quand le curseur sort à droite
-   (ou revient quand il sort à gauche). Une tabulation du fichier occupe une case ; la touche Tab tape 4 espaces.
+   ---- Ce qu'on voit ----
+   La fenêtre : zone utile de 648 x 500 à l'ouverture ; elle s'étire, jamais sous 328 x 132. Fond BLANC, caractères de 8 x 16.
+   Le caractère (c, l) est en x = 4 + 8 c, y = 2 + 16 l. Colonnes : (large - 8) / 8, 160 au plus (80 à l'ouverture). Rangées :
+   (haut - 18) / 16 (30 à l'ouverture). En bas, la ligne d'état : bande GRIS de y = haut - 16 à haut, texte NOIR en x = 4.
+   Curseur : pavé NOIR de 8 x 15, le caractère dessous en BLANC. Ligne plus longue que la fenêtre : tout le texte se décale de
+   40 colonnes quand le curseur sort à droite, et revient quand il sort à gauche. Une tabulation du fichier occupe une case.
+   Sélection : BLANC sur BLEU (0x29FB), la case entière (8 x 16) ; une fin de ligne prise : une case de plus au bout de la ligne.
 
-   Où est le texte (§5.4) : pas dans la banque de données (8 192 mots), mais dans les banques en plus du programme, banque(0) à
-   banque(12) : une ligne par case de 256 mots (mot 0 = longueur, mots 1 à 255 = caractères), 32 cases par banque, donc 416 lignes.
-   La banque(13) est le presse-papiers (32 lignes). num[] donne la case de chaque ligne, dans l'ordre : insérer une ligne décale
-   num[], aucune ligne n'est recopiée. Les mots passent d'une banque à l'autre par lire_banque() et ecrire_banque() (banques.s).
-   La ligne en cours d'édition est dans lg[] (le cache de la ligne lgy) ; elle est réécrite dans sa case à chaque changement.
+   Couleurs (RGB565), F8 les enlève ou les remet (« couleurs : non », « couleurs : oui ») :
+     NOIR    0x0000   le reste, et tout dans les autres fichiers
+     0x0014  bleu foncé    les 32 mots du C (auto break case char const continue default do double else enum extern float for
+                           goto if int long register return short signed sizeof static struct switch typedef union unsigned void
+                           volatile while)
+     0xA000  rouge sombre  "chaînes" et 'caractères', guillemets compris ; \x y est sauté ; non fermée : jusqu'au bout de la ligne
+     0x0320  vert sombre   commentaires : de la barre-étoile à l'étoile-barre (sur plusieurs lignes), et // jusqu'au bout
+     0x8010  violet        « # » premier signe de sa ligne, les blancs qui suivent et le mot (la directive)
+     0x8A20  brun          un nombre : un chiffre puis lettres, chiffres, _ et points
+   Pour .C et .H tout cela ; pour .S et .ASM : commentaires depuis « ; » et chaînes ; hors d'eux, noir.
+
+   La ligne d'état : « NOM  ligne L/N  col C », puis, avec une sélection, deux espaces et « K choisis » (fins de ligne comptées ;
+   60000 au plus). Le message est calé à droite (colonne colonnes - longueur), au moins deux espaces après ; s'il n'y tient pas
+   dans une fenêtre de moins de 80 colonnes, il est seul. Questions, à la place de tout, suivies de « _ » :
+   « Chercher : », « Aller à la ligne : », « remplacer : », « par : » (chacune avec une espace après les deux points).
+
+   Les messages : « nouveau fichier », « il manque le nom du fichier », « trop grand : ligne N », « c'est un dossier »,
+   « nom invalide », « erreur de la carte SD », « pas assez de banques », « il faut Irchystem 0x0F01 ou plus »,
+   « enregistré : N lignes », « erreur : carte pleine », « erreur : nom invalide », « erreur : occupé », « erreur : carte SD »,
+   « Enregistrer ? o / n / Échap », « rien à annuler », « rien à refaire », « trop gros pour être annulé », « copié »,
+   « ligne copiée », « trop long pour le presse-papiers », « presse-papiers vide », « ligne trop longue »,
+   « ligne pleine (255 caractères) », « plein (832 lignes) », « rien à chercher », « pas trouvé », « remplacer ? o / n / t / Échap »,
+   « N remplacés » (suivi de « ; ligne trop longue » ou « ; trop gros pour être annulé »), « F5 : seulement un fichier .C »,
+   « NOM.IRX fait », « CC.IMX introuvable », « AS.IMX introuvable », « NOM.IRX lancé », « NOM.IRX : impossible », « pas d'erreur ».
+
+   ---- Les choix (là où le rapport 35 ne tranche pas) ----
+   Actions : la frappe d'affilée (40 caractères au plus, les 4 espaces de Tab comptés, « } » compris) ; Entrée est une action à
+   elle seule ; les Retour arrière et Suppr d'affilée ; chaque Ctrl+K, coupe, collage, Tab sur des lignes choisies ; chaque « o »
+   d'un remplacement, et tout le « t ». Toute autre touche, un clic, finit la suite ; la molette non. Refaire : le curseur va à la
+   fin du dernier texte remis. Après Entrée : le retrait (limité à la colonne du curseur), plus 4 si le dernier signe avant le
+   curseur est « { ». « } » quand il n'y a que des blancs avant lui : une tabulation ou jusqu'à 4 espaces de moins.
+   Ctrl+K coupe la ligne du curseur même avec une sélection, et abandonne celle-ci. Ctrl+X et Ctrl+C sans sélection prennent la
+   ligne et sa fin ; Ctrl+V la remet au-dessus de la ligne du curseur (sans sélection, et si le presse-papiers n'a pas changé).
+   Tab sur des lignes choisies : la ligne où la sélection finit en colonne 0 n'est pas prise ; les lignes vides le sont.
+   Double clic (400 ms, même case) : le mot (lettres, chiffres, _, lettres accentuées).
+   Chercher : la sélection d'une ligne (40 au plus) est déjà écrite dans la question, on la corrige au Retour arrière ; Maj+F3 :
+   vers le haut ; les deux font le tour. Ctrl+R remplace depuis le curseur (ou le début de la sélection), va au bout du fichier
+   puis reprend au début jusqu'au point de départ ; l'occurrence proposée est choisie (en BLEU), le curseur à son début ;
+   « par : » vide efface. F4 reprend à la première erreur après la dernière. F1 : la liste des touches, une touche la referme.
+
+   ---- Où est le texte (rapport 35 §1) ----
+   Dans les banques en plus du programme, banque(0) à banque(12) : une ligne par case de 128 mots, 64 cases par banque, donc 832
+   lignes. Une case est la suite d'octets « longueur, caractères 1 à 255 », deux par mot, le premier dans l'octet bas.
+   num[0 .. nl - 1] donne la case de chaque ligne, dans l'ordre, num[nl .. 831] les cases libres : insérer une ligne décale num[],
+   aucune ligne n'est recopiée. La ligne en cours d'édition est dans lg[] (le cache de la ligne lgy), dépliée.
+   banque(13) : le code de la banque 2 (rapport 16 : questions, fichier, compiler, couleurs), puis, à partir du mot JDEB, le
+   journal des actions annulables (4 352 mots).
 
    Règle d'irx.h : pas d'evenement() avec un fichier ouvert. Le fichier est lu en entier avant la boucle et écrit en entier d'un coup. */
 #include "irx.h"
 #include "banques.h"
 #include "arret.h"
+#include "plus.h"
 
-enum {
-    LC = 80, HL = 30,              /* colonnes et lignes visibles */
-    LARGE = 648, HAUT = 500, XT = 4, YT = 2, YETAT = 484, DEC = 40,
-    NLMAX = 416, LMAX = 255, NPP = 32, NMES = 76,
-    M_NORM = 0, M_QUIT, M_CHERCHE, M_LIGNE, M_FIN,      /* ce que fait le clavier */
-    K_F2 = 0x13B, K_F3 = 0x13C, K_F5 = 0x13E, K_F6 = 0x13F, K_F10 = 0x143     /* 0x100 + code HID */
-};
+#define G
+#include "edit/vars.h"
+#include "edit/appels.h"
+#include "edit/commun.c"
 
-int f;                             /* la fenêtre */
-int bk[14];                        /* mes banques en plus : banque(0) à banque(13) */
-int num[NLMAX];                    /* num[y] : la case de la ligne y */
-int libre[NLMAX], nlibre;          /* les cases qui ne sont à aucune ligne */
-int nl;                            /* nombre de lignes (1 au moins) */
-int lg[256], lgy = -1;             /* la ligne lgy, en cours d'édition : lg[0] = longueur, lg[1...] = caractères */
-int tp[256];                       /* tampon de travail */
-int tmp[LC];                       /* un morceau de ligne, pour dessiner */
-char rb[LC + 1];                   /* les colonnes visibles d'une ligne */
-int cy, cx;                        /* le curseur : ligne, colonne (0 à la longueur de la ligne) */
-int y0, x0;                        /* la première ligne et la première colonne visibles */
-int libre_vue;                     /* 1 : la molette a bougé la vue, elle ne suit plus le curseur (jusqu'à une touche ou un clic) */
-int ancien;                        /* la rangée du curseur avant la touche */
-int tout;                          /* 1 : redessiner toute la zone de texte */
-int modif, mode, suite, npp, tmod;
-char nom[64];                      /* le fichier, en majuscules */
-char mes[100];                /* le message de la ligne d'état */
-char sais[44], chaine[44];         /* ce qu'on tape ; le dernier texte cherché */
-char sortie[800];                  /* ce qu'écrit un outil (cc, as) */
+/* propres à la banque 1 */
+int emb[128];                      /* une case, à deux caractères par mot */
+char rb[LCMAX + 1];                /* les colonnes visibles d'une ligne */
+int queue[256];                    /* la fin de la ligne coupée par une modification */
+int fy, fx;                        /* où finit le texte mesuré par fin_source() */
+/* le journal (rapport 35 §2), de jbas (la plus ancienne action) à jpos (la fin de ce qui est fait) puis jfin (la fin de ce qu'on peut
+   refaire) : des places dans un anneau de JN mots, au mot JDEB de banque(13) (la place = le compteur modulo JN). Un enregistrement :
+   genre (1 : premier de son action, 2 : ancien texte à l'envers), numéro d'action, ligne, colonne, caractères d'avant, d'après,
+   curseur d'avant (ligne, colonne), l'ancien texte, le nouveau (deux caractères par mot), sa longueur totale. */
+unsigned jact, dr, ja;
+int dh[JH];                        /* l'en-tête du dernier enregistrement écrit (en dr) */
+int jw[64], jwk, jwn;              /* écriture d'un texte dans le journal */
+int nfr, perdu;
+int vsel;                          /* 1 : l'écran montre une sélection */
+/* « commence dans un commentaire » est le bit 15 de num[y]. Il est juste pour les lignes 0 à sale ; de sale_fin à la fin, les lignes
+   n'ont pas changé et leurs bits se suivent encore : dès qu'un bit recalculé à partir de là est le même, tout le reste l'est aussi. */
+int sale, sale_fin;
+int recolore;                      /* 1 : une ligne visible a changé de couleur sans avoir changé de texte */
+int differe;                       /* 1 : les autres rangées restent à redessiner (on attend l'IMAGE demandée) */
+int coul[6] = { NOIR, 0x0014, 0xA000, 0x0320, 0x8010, 0x8A20 };   /* noir, bleu foncé, rouge sombre, vert sombre, violet, brun */
+int glisse, gmx, gmy, gtic;        /* 1 : on sélectionne à la souris ; la dernière place du pointeur */
+int dms, dly, dlx;                 /* le dernier clic, pour le double clic */
+int pp_ligne;                      /* 1 : j'ai copié des lignes entières sans sélection ; pp_n, pp_somme : le presse-papiers d'alors */
+int pp_n, pp_somme;
 
-/* ---- petites fonctions de texte ---- */
-char *cat(char *d, char *s) {
-    while (*s) *d++ = *s++;
-    *d = 0;
-    return d;
-}
+int bornes(void);
+void changees(int y1, int y2);
+void fin_glisse(void);
 
-char *catn(char *d, int n) {
-    char t[6];
-    int k;
-    k = 0;
-    do { t[k++] = '0' + n % 10; n /= 10; } while (n);
-    while (k) *d++ = t[--k];
-    *d = 0;
-    return d;
-}
-
-void msg(char *s) {
-    int i;
-    for (i = 0; s[i] && i < NMES; i++) mes[i] = s[i];
-    mes[i] = 0;
-}
-
-/* ---- les cases ---- */
-void lis(int c, int *d) {          /* la case c (longueur et caractères) dans d */
-    int b, o;
-    b = bk[c >> 5];
-    o = (c & 31) << 8;
-    lire_banque(b, o, d, 1);
-    if (d[0] > 0) lire_banque(b, o + 1, d + 1, d[0]);
-}
-
-void ecris(int c, int *d) { ecrire_banque(bk[c >> 5], (c & 31) << 8, d, d[0] + 1); }
-
-void charge(int y) {               /* lg = la ligne y */
-    if (lgy != y) { lis(num[y], lg); lgy = y; }
-}
-
-void range(void) { ecris(num[lgy], lg); modif = 1; }
-
-int longueur(int y) {
-    int t[1], c;
-    if (y == lgy) return lg[0];
-    c = num[y];
-    lire_banque(bk[c >> 5], (c & 31) << 8, t, 1);
-    return t[0];
-}
-
-int ajoute_ligne(int y) {          /* une ligne vide en y ; 0 s'il n'y a plus de place */
-    int i;
-    int z[1];
-    if (nl >= NLMAX || !nlibre) return 0;
-    for (i = nl; i > y; i--) num[i] = num[i - 1];
-    num[y] = libre[--nlibre];
-    nl++;
-    lgy = -1;
-    z[0] = 0;
-    ecris(num[y], z);
-    return 1;
-}
-
-void retire_ligne(int y) {
-    int i;
-    libre[nlibre++] = num[y];
-    for (i = y; i < nl - 1; i++) num[i] = num[i + 1];
-    nl--;
-    lgy = -1;
-}
+#include "edit/texte.c"
 
 /* ---- le dessin ---- */
-void trame(int y) {                /* rb = les 80 colonnes visibles de la ligne y */
-    int i, n, c, b, o, t[1];
-    for (i = 0; i < LC; i++) rb[i] = ' ';
+void rangee(int r) {               /* dessine la rangée r ; le curseur si c'est la sienne */
+    int x, y, i, j, n, c, e, p, a, b, k, *s, l;
+    char t[2];
+    l = y0 + r;
+    n = 0;
+    s = lg;
+    if (l < nl) {
+        if (l != lgy) { lis(num[l] & CASE, tp); s = tp; }
+        n = s[0];
+    }
+    k = typ && couleurs && n;
+    if (k) colorie(s, num[l] >> 15 & 1, 1);
+    for (i = 0; i < LC; i++) {
+        c = x0 + i < n ? s[x0 + i + 1] : ' ';
+        rb[i] = c < 32 ? ' ' : c;
+    }
     rb[LC] = 0;
-    if (y >= nl) return;
-    c = num[y];
-    b = bk[c >> 5];
-    o = (c & 31) << 8;
-    lire_banque(b, o, t, 1);
-    n = t[0] - x0;
-    if (n > LC) n = LC;
-    if (n <= 0) return;
-    lire_banque(b, o + 1 + x0, tmp, n);
-    for (i = 0; i < n; i++) rb[i] = tmp[i] < 32 ? ' ' : tmp[i];
-}
-
-void rangee(int r) {               /* dessine la rangée r (0 à 29) ; le curseur si c'est la sienne */
-    int x, y;
-    char s[2];
-    trame(y0 + r);
+    a = b = 0;                     /* les colonnes choisies, en blanc sur BLEU ; une fin de ligne prise : une case de plus */
+    if (vsel && l >= sy1 && l <= sy2) {
+        a = (l == sy1 ? sx1 : 0) - x0;
+        b = (l == sy2 ? sx2 : n + 1) - x0;
+    }
     y = YT + 16 * r;
-    texte(f, XT, y, rb, NOIR, BLANC);
-    if (y0 + r == cy) {
+    for (i = 0; i < LC; i = j) {   /* un texte() par suite de même encre et de même papier (l'encre d'un blanc ne compte pas) */
+        p = i >= a && i < b;
+        e = p ? BLANC : k && x0 + i < n ? coul[teinte[x0 + i]] : NOIR;
+        for (j = i + 1; j < LC; j++) {
+            if ((j >= a && j < b) != p) break;
+            if (!p && k && rb[j] != ' ' && (x0 + j < n ? coul[teinte[x0 + j]] : NOIR) != e) break;
+        }
+        c = rb[j];
+        rb[j] = 0;
+        texte(f, XT + 8 * i, y, rb + i, e, p ? BLEU : BLANC);
+        rb[j] = c;
+    }
+    if (l == cy) {
         x = XT + 8 * (cx - x0);
-        s[0] = rb[cx - x0];
-        s[1] = 0;
+        t[0] = rb[cx - x0];
+        t[1] = 0;
         rect(f, x, y, 8, 15, NOIR);
-        texte(f, x, y, s, BLANC, TRANSPARENT);
+        texte(f, x, y, t, BLANC, TRANSPARENT);
     }
 }
 
@@ -150,12 +148,12 @@ void pose(char *b, int c, char *s) {
 }
 
 void barre(void) {                 /* la ligne d'état */
-    char b[LC + 1], ti[100], *p;
+    char b[LCMAX + 1], ti[120], *p;
     int i, n, c;
     for (i = 0; i < LC; i++) b[i] = ' ';
     b[LC] = 0;
-    if (mode == M_CHERCHE || mode == M_LIGNE) {
-        p = cat(ti, mode == M_CHERCHE ? "Chercher : " : "Aller \xE0 la ligne : ");
+    if (mode >= M_CHERCHE && mode <= M_PAR) {
+        p = cat(ti, mode == M_CHERCHE ? "Chercher : " : mode == M_LIGNE ? "Aller \xE0 la ligne : " : mode == M_REMPL ? "remplacer : " : "par : ");
         cat(p, sais);
         pose(b, 0, ti);
         b[strlen(ti)] = '_';
@@ -166,15 +164,23 @@ void barre(void) {                 /* la ligne d'état */
         p = cat(p, "/");
         p = catn(p, nl);
         p = cat(p, "  col ");
-        catn(p, cx + 1);
+        p = catn(p, cx + 1);
+        if (bornes()) {
+            p = cat(p, "  ");
+            p = catn(p, compte(sy1, sx1, sy2, sx2));
+            cat(p, " choisis");
+        }
         pose(b, 0, ti);
         n = strlen(mes);
         c = LC - n;
-        if (c < strlen(ti) + 2) c = strlen(ti) + 2;
+        if (c < strlen(ti) + 2) {
+            c = strlen(ti) + 2;
+            if (c + n > LC && LC < 80) { for (i = 0; i < LC; i++) b[i] = ' '; c = 0; }   /* fenêtre étroite : le message seul */
+        }
         pose(b, c, mes);
     }
-    rect(f, 0, YETAT, LARGE, 16, GRIS);
-    texte(f, XT, YETAT, b, NOIR, GRIS);
+    rect(f, 0, yetat, large, 16, GRIS);
+    texte(f, XT, yetat, b, NOIR, GRIS);
 }
 
 int defile(void) {                 /* la vue suit le curseur ; 1 si elle a bougé */
@@ -190,6 +196,43 @@ int defile(void) {                 /* la vue suit le curseur ; 1 si elle a boug�
 
 /* L'arrêt d'Irchystem attend un texte modifié (rapport 11 §5) : la marque suit modif, au même moment que l'étoile du titre, donc
    avant de rendre la main. Un noyau d'avant 0x0B01 n'a pas la fonction 59. */
+/* ---- F1 : la liste des touches ---- */
+void dit(int r, char *s) { if (r < HL) texte(f, XT, YT + 16 * r, s, NOIR, BLANC); }
+
+void aide(void) {
+    effacer(f, BLANC);
+    dit(0, "Touches de l'\xE9" "diteur (une touche referme cette liste)");
+    dit(2, "fl\xE8" "ches, D\xE9" "but, Fin, Page   se d\xE9placer ; Ctrl+D\xE9" "but, Ctrl+Fin : tout le texte");
+    dit(3, "Maj + d\xE9placement, Ctrl+A    choisir (souris : glisser, double clic, Maj+clic)");
+    dit(4, "Ctrl+C, Ctrl+X, Ctrl+V       copier, couper, coller (sans choix : la ligne)");
+    dit(5, "Ctrl+K                       couper la ligne (plusieurs de suite s'ajoutent)");
+    dit(6, "Ctrl+Z, Ctrl+Y               annuler, refaire (refaire : aussi Ctrl+Maj+Z)");
+    dit(7, "Tab, Maj+Tab                 d\xE9" "caler les lignes choisies de 4 espaces");
+    dit(8, "Ctrl+F, F3, Maj+F3           chercher, le suivant, le pr\xE9" "c\xE9" "dent");
+    dit(9, "Ctrl+R                       remplacer (o oui, n non, t tout, \xC9" "chap)");
+    dit(10, "Ctrl+G                       aller \xE0 la ligne");
+    dit(11, "Ctrl+S ou F2                 enregistrer");
+    dit(12, "Ctrl+Q ou F10                quitter");
+    dit(13, "F5, F4, F6                   compiler un .C, erreur suivante, lancer");
+    dit(14, "F8                           couleurs, oui ou non");
+}
+
+void etire(int l, int h) {         /* l'événement TAILLE (rapport 30 §2) : la fenêtre change si le noyau le peut */
+    int m;
+    if (!redimensionner(f, l, h)) return;
+    large = l;
+    haut = h;
+    LC = (l - 2 * XT) / 8;
+    if (LC > LCMAX) LC = LCMAX;
+    HL = (h - 16 - YT) / 16;
+    yetat = h - 16;
+    m = nl > HL ? nl - HL : 0;
+    if (y0 > m) y0 = m;
+    x0 = 0;
+    libre_vue = 0;
+    tout = 1;
+}
+
 void marque(int quoi) { if (version() >= 0x0B01) arret(quoi); }
 
 void titre_fenetre(void) {
@@ -201,12 +244,43 @@ void titre_fenetre(void) {
 }
 
 void affiche(void) {
-    int r;
+    int r, a, b, choix;
+    if (mode == M_AIDE) {
+        aide();
+        barre();
+        montrer(f);
+        tout = 1;
+        return;
+    }
+    if (differe) {
+        differe = 0;
+        tout = 1;
+        if (!glisse) images(f, 0);
+    }
     if (!libre_vue && defile()) tout = 1;
+    if (typ == 1 && couleurs) assure(y0 + HL - 1);
+    if (recolore && !tout && cy >= y0 && cy < y0 + HL) {   /* la touche d'abord : sa rangée paraît, le reste à l'image d'après */
+        recolore = 0;
+        differe = 1;
+        images(f, 1);
+        rangee(cy - y0);
+        barre();
+        if (modif != tmod) titre_fenetre();
+        montrer(f);
+        return;
+    }
+    if (recolore) tout = 1;
+    recolore = 0;
+    choix = bornes();
+    if (!choix && vsel) tout = 1;
+    vsel = choix;
     if (tout) for (r = 0; r < HL; r++) rangee(r);
     else {
-        if (ancien >= 0 && ancien < HL && ancien != cy - y0) rangee(ancien);
-        if (cy >= y0 && cy < y0 + HL) rangee(cy - y0);   /* hors de la vue (molette) : pas dessiné */
+        a = ancien;
+        b = cy - y0;
+        if (a > b) { a = b; b = ancien; }
+        for (r = 0; r < HL; r++)   /* avec une sélection, tout ce que le curseur a traversé */
+            if (r == a || r == b || (choix && r > a && r < b)) rangee(r);
     }
     barre();
     if (modif != tmod) titre_fenetre();
@@ -265,327 +339,127 @@ void va_ligne(int n) {             /* le début de la ligne n (à partir de 1) *
     cx = 0;
 }
 
-/* ---- modifier le texte ---- */
-void insere(int c) {
-    int i;
-    charge(cy);
-    if (lg[0] >= LMAX) { msg("ligne pleine (255 caract\xE8res)"); return; }
-    for (i = lg[0]; i > cx; i--) lg[i + 1] = lg[i];
-    lg[cx + 1] = c;
-    lg[0]++;
-    cx++;
-    range();
-}
-
-void efface(int k) {               /* le caractère k de la ligne cy */
-    int i;
-    charge(cy);
-    for (i = k + 1; i < lg[0]; i++) lg[i] = lg[i + 1];
-    lg[0]--;
-    range();
-}
-
-int colle(int y) {                 /* la ligne y + 1 au bout de la ligne y ; 0 si la ligne serait trop longue */
-    int a, b, i;
-    charge(y);
-    a = lg[0];
-    b = longueur(y + 1);
-    if (a + b > LMAX) { msg("ligne trop longue"); return 0; }
-    lis(num[y + 1], tp);
-    for (i = 0; i < b; i++) lg[a + 1 + i] = tp[1 + i];
-    lg[0] = a + b;
-    range();
-    retire_ligne(y + 1);
-    tout = 1;
+/* ---- la sélection ---- */
+int bornes(void) {                 /* 1 s'il y a des caractères choisis : de (sy1, sx1) à (sy2, sx2) */
+    if (!sel || (ay == cy && ax == cx)) return 0;
+    if (ay < cy || (ay == cy && ax < cx)) { sy1 = ay; sx1 = ax; sy2 = cy; sx2 = cx; }
+    else { sy1 = cy; sx1 = cx; sy2 = ay; sx2 = ax; }
     return 1;
+}
+
+void passage(int y1, int x1, int y2, int x2) { py1 = y1; px1 = x1; py2 = y2; px2 = x2; }
+
+void passage_choisi(void) {        /* la sélection, sinon le curseur */
+    if (bornes()) passage(sy1, sx1, sy2, sx2);
+    else passage(cy, cx, cy, cx);
+}
+
+int efface_choix(void) {           /* la sélection effacée ; 0 s'il n'y en a pas */
+    if (!bornes()) return 0;
+    ferme();
+    passage_choisi();
+    src_mem(ajout, 0);
+    modifie(G_AUTRE);
+    return 1;
+}
+
+void etend(int maj) {              /* avant un déplacement : Maj étend la sélection, sinon elle est abandonnée */
+    if (!maj) sel = 0;
+    else if (!sel) { sel = 1; ay = cy; ax = cx; }
+}
+
+void tout_choisir(void) {
+    sel = 1;
+    ay = ax = 0;
+    cy = nl - 1;
+    cx = longueur(cy);
+}
+
+/* ---- les touches qui modifient ---- */
+void retire_retrait(void) {        /* « } » premier sur sa ligne : le passage commence 4 espaces (ou une tabulation) plus tôt */
+    int i, k;
+    charge(py1);
+    for (i = 1; i <= px1; i++) if (lg[i] != ' ' && lg[i] != 9) return;
+    if (px1 && lg[px1] == 9) px1--;
+    else for (k = 0; k < 4 && px1 && lg[px1] == ' '; k++) px1--;
+}
+
+void frappe(int *t, int n) {       /* des caractères tapés (à la place de la sélection) */
+    passage_choisi();
+    if (t[0] == '}') retire_retrait();
+    src_mem(t, n);
+    modifie(G_FRAPPE);
+}
+
+void insere(int c) { ajout[0] = c; frappe(ajout, 1); }
+
+void efface_un(int y1, int x1, int y2, int x2, int genre) {
+    passage(y1, x1, y2, x2);
+    src_mem(ajout, 0);
+    modifie(genre);
 }
 
 void arriere(void) {
-    int a;
-    if (cx) { efface(cx - 1); cx--; }
-    else if (cy) {
-        a = longueur(cy - 1);
-        if (colle(cy - 1)) { cy--; cx = a; }
-    }
+    if (efface_choix()) return;
+    if (cx) efface_un(cy, cx - 1, cy, cx, G_ARRIERE);
+    else if (cy) efface_un(cy - 1, longueur(cy - 1), cy, 0, G_ARRIERE);
 }
 
 void suppr(void) {
-    if (cx < longueur(cy)) efface(cx);
-    else if (cy < nl - 1) colle(cy);
+    if (efface_choix()) return;
+    if (cx < longueur(cy)) efface_un(cy, cx, cy, cx + 1, G_SUPPR);
+    else if (cy < nl - 1) efface_un(cy, cx, cy + 1, 0, G_SUPPR);
 }
 
 void entree(void) {                /* coupe la ligne au curseur, avec le retrait de la ligne */
-    int i, n, a;
-    charge(cy);
-    if (!ajoute_ligne(cy + 1)) { msg("plein (416 lignes)"); return; }
-    a = lg[0];
-    for (n = 0; n < cx && (lg[n + 1] == ' ' || lg[n + 1] == 9); n++) ;
-    tp[0] = n + a - cx;
-    for (i = 0; i < n; i++) tp[1 + i] = lg[1 + i];
-    for (i = cx; i < a; i++) tp[1 + n + i - cx] = lg[1 + i];
-    ecris(num[cy + 1], tp);
-    lg[0] = cx;
-    ecris(num[cy], lg);
-    modif = 1;
-    cy++;
-    cx = n;
-    tout = 1;
+    int n, k;
+    passage_choisi();
+    charge(py1);
+    ajout[0] = 10;
+    for (n = 0; n < px1 && (lg[n + 1] == ' ' || lg[n + 1] == 9); n++) ajout[n + 1] = lg[n + 1];
+    for (k = px1; k > 0 && (lg[k] == ' ' || lg[k] == 9); k--) ;
+    if (k && lg[k] == '{') for (k = 0; k < 4; k++) ajout[++n] = ' ';    /* après « { » : 4 de plus */
+    src_mem(ajout, n + 1);
+    modifie(G_AUTRE);
 }
 
-/* ---- le presse-papiers : banque(13), une case de 256 mots par ligne ---- */
-void coupe(int encore) {           /* Ctrl+K ; encore : la touche d'avant était Ctrl+K aussi */
-    if (!encore) npp = 0;
-    if (npp >= NPP) { msg("presse-papiers plein (32 lignes)"); return; }
-    charge(cy);
-    ecrire_banque(bk[13], npp << 8, lg, lg[0] + 1);
-    npp++;
-    if (nl == 1) { lg[0] = 0; range(); }
-    else {
-        retire_ligne(cy);
-        if (cy >= nl) cy = nl - 1;
-        modif = 1;
-    }
-    cx = 0;
-}
-
-void copie_ligne(void) {                 /* Ctrl+C */
-    charge(cy);
-    ecrire_banque(bk[13], 0, lg, lg[0] + 1);
-    npp = 1;
-    msg("ligne copi\xE9e");
-}
-
-void colle_pp(void) {              /* Ctrl+V : avant la ligne du curseur */
-    int i;
-    if (!npp) { msg("presse-papiers vide"); return; }
-    if (nl + npp > NLMAX) { msg("plein (416 lignes)"); return; }
-    for (i = 0; i < npp; i++) {
-        ajoute_ligne(cy + i);
-        lire_banque(bk[13], i << 8, tp, 1);
-        if (tp[0] > 0) lire_banque(bk[13], (i << 8) + 1, tp + 1, tp[0]);
-        ecris(num[cy + i], tp);
-    }
-    cy += npp;
-    modif = 1;
-    vertical(0);
-}
-
-/* ---- chercher ---- */
-int dans(int d, int fin) {         /* la place de chaine dans lg, de d à fin ; -1 si elle n'y est pas */
-    int p, j, n;
-    n = strlen(chaine);
-    for (p = d; p <= fin && p + n <= lg[0]; p++) {
-        for (j = 0; j < n && lg[p + 1 + j] == chaine[j]; j++) ;
-        if (j == n) return p;
-    }
-    return -1;
-}
-
-void trouve(void) {                /* chaine après le curseur, puis depuis le début du fichier */
-    int k, y, p;
-    if (!chaine[0]) { msg("rien \xE0 chercher"); return; }
-    for (k = 0; k <= nl; k++) {
-        y = (cy + k) % nl;
-        charge(y);
-        p = k == 0 ? dans(cx + 1, LMAX) : k == nl ? dans(0, cx) : dans(0, LMAX);
-        if (p >= 0) {
-            cy = y;
-            cx = p;
-            return;
-        }
-    }
-    msg("pas trouv\xE9");
-}
-
-void ouvre_invite(int m) {
-    mode = m;
-    sais[0] = 0;
-}
-
-void suivant(void) {               /* F3 */
-    if (chaine[0]) trouve(); else ouvre_invite(M_CHERCHE);
-}
-
-void saisie(int t) {               /* une touche pendant « Chercher » ou « Aller à la ligne » */
-    int n, m;
-    n = strlen(sais);
-    if (t == T_ECHAP) mode = M_NORM;
-    else if (t == T_ENTREE) {
-        m = mode;
-        mode = M_NORM;
-        if (m == M_LIGNE) { if (sais[0]) va_ligne(atoi(sais)); }
-        else {
-            if (sais[0]) strcpy(chaine, sais);
-            trouve();
-        }
-    } else if (t == T_ARRIERE) { if (n) sais[n - 1] = 0; }
-    else if (t >= 32 && t < 256 && n < (mode == M_LIGNE ? 6 : 40) && (mode == M_CHERCHE || (t >= '0' && t <= '9'))) {
-        sais[n] = t;
-        sais[n + 1] = 0;
-    }
-}
-
-/* ---- le fichier ---- */
-int trop(int y) {                  /* le fichier ne tient pas : -1 */
-    char *p;
-    p = cat(mes, "trop grand : ligne ");
-    catn(p, y);
-    return -1;
-}
-
-int lit_fichier(void) {            /* 0 lu ; 1 nouveau fichier ; -1 refusé (message écrit) */
-    int r, c, n, i;
-    plire = flire = 0;
-    r = fichier_op(1, nom, 0);
-    if (r == -1) return 1;
-    if (r == -2) { msg("c'est un dossier"); return -1; }
-    if (r) { msg(r == -6 ? "nom invalide" : "erreur de la carte SD"); return -1; }
-    n = nl = 0;
-    for (;;) {
-        c = lire();
-        if (c == 10 || (c < 0 && n)) {
-            if (nl >= NLMAX) return trop(nl + 1);
-            tp[0] = n;
-            num[nl] = nl;
-            ecris(nl, tp);
-            nl++;
-            n = 0;
-            if (c < 0) break;
-        } else if (c < 0) break;
-        else {
-            if (n >= LMAX) return trop(nl + 1);
-            tp[1 + n++] = c;
-        }
-    }
-    if (!nl) return 1;
-    nlibre = 0;
-    for (i = NLMAX - 1; i >= nl; i--) libre[nlibre++] = i;
-    return 0;
-}
-
-int enregistre(void) {             /* 1 si c'est fait */
-    int y, k, r;
-    char *p;
-    necrire = erfic = 0;
-    r = fichier_op(2, nom, 0);
-    if (r) {
-        msg(r == -7 ? "erreur : carte pleine" : r == -6 ? "erreur : nom invalide" : r == -9 ? "erreur : occup\xE9" : "erreur : carte SD");
-        return 0;
-    }
-    for (y = 0; y < nl; y++) {
-        lis(num[y], tp);
-        for (k = 0; k < tp[0]; k++) ecrire(tp[1 + k]);
-        ecrire(10);
-    }
-    if (!fermer()) { msg("erreur : carte pleine"); return 0; }
-    modif = 0;
-    p = cat(mes, "enregistr\xE9 : ");
-    p = catn(p, nl);
-    cat(p, " lignes");
-    return 1;
-}
-
-/* ---- compiler (F5), lancer (F6) ---- */
-char *base(char *d) {              /* le nom sans son extension, dans d ; rend la fin de d */
-    int n, i;
-    n = strlen(nom);
-    for (i = n; i > 0 && nom[i] != '.' && nom[i] != '/'; i--) ;
-    if (nom[i] != '.') i = n;
-    for (n = 0; n < i; n++) d[n] = nom[n];
-    d[n] = 0;
-    return d + n;
-}
-
-void premiere_ligne(char *s) {     /* mes = la première ligne qui n'est pas vide de ce qu'a écrit un outil */
-    int i;
-    while (*s == '\n' || *s == ' ') s++;
-    for (i = 0; s[i] && s[i] != '\n' && i < NMES; i++) mes[i] = s[i];
-    mes[i] = 0;
-}
-
-int ligne_erreur(void) {           /* mes commence par NOM: puis un nombre : ce nombre ; sinon 0 */
-    int n, i;
-    n = strlen(nom);
-    for (i = 0; i < n; i++) if (mes[i] != nom[i]) return 0;
-    if (mes[n] != ':' || mes[n + 1] < '0' || mes[n + 1] > '9') return 0;
-    return atoi(mes + n + 1);
-}
-
-int lance_outil(char *l, char *qui) {   /* le code de l'outil ; sa première ligne dans mes s'il y a une erreur */
-    int r;
-    r = outil(l, sortie, 800);
-    sortie[799] = 0;
-    if (r == -1 && !sortie[0]) { cat(cat(mes, qui), " introuvable"); return -1; }
-    if (r) {
-        premiere_ligne(sortie);
-        if (!mes[0]) { cat(mes, qui); cat(mes + strlen(mes), " : erreur"); }
-    }
-    return r;
-}
-
-void compile(void) {
-    char l[140], b[70], *p;
-    int r, n;
-    n = strlen(nom);
-    if (n < 2 || nom[n - 2] != '.' || nom[n - 1] != 'C') { msg("F5 : seulement un fichier .C"); return; }
-    if (!enregistre()) return;
-    base(b);
-    p = cat(l, "cc.imx -t 0xC000 -d 0xA000 -s IRX0.S ");
-    cat(p, nom);
-    tout = 1;
-    if ((r = lance_outil(l, "CC.IMX"))) {
-        n = ligne_erreur();
-        if (n) va_ligne(n);
-        return;
-    }
-    p = cat(l, "as.imx ");
-    p = cat(p, b);
-    p = cat(p, ".S ");
-    p = cat(p, b);
-    cat(p, ".IRX");
-    if (lance_outil(l, "AS.IMX")) return;
-    cat(cat(mes, b), ".IRX fait");
-}
-
-void lance(void) {                 /* F6 */
-    char b[70];
-    int r;
-    cat(base(b), ".IRX");
-    r = lancer(b);
-    if (r < 0) cat(cat(mes, b), " : impossible"); else cat(cat(mes, b), " lanc\xE9");
-}
-
-/* ---- quitter ---- */
-void quitte(void) {                /* Ctrl+Q, F10, FERMER */
-    if (modif) { mode = M_QUIT; msg("Enregistrer ? o / n / \xC9chap"); }
-    else quitter(0);
-}
-
-void reponse(int t) {              /* la réponse à « Enregistrer ? » */
-    if (t == 'o' || t == 'O') {
-        if (enregistre()) quitter(0);
-        mode = M_NORM;             /* pas enregistré (carte pleine...) : il reste ouvert, l'arrêt demandé est annulé */
-        marque(ARRET_ANNULE);
-    } else if (t == 'n' || t == 'N') quitter(0);
-    else if (t == T_ECHAP) { mode = M_NORM; mes[0] = 0; marque(ARRET_ANNULE); }
-}
+#include "edit/copier.c"
 
 /* ---- le clavier ---- */
-void ctrl(int t, int encore) {     /* Ctrl + t */
+void ctrl(int t, int encore, int maj) {   /* Ctrl + t */
     if (t >= 'A' && t <= 'Z') t += 32;
     tout = 1;
+    if (t == T_DEBUT || t == T_FIN) etend(maj);
+    else if (t == 'z' || t == 'y') sel = 0;
     if (t == 's') enregistre();
     else if (t == 'q') quitte();
     else if (t == 'f') ouvre_invite(M_CHERCHE);
+    else if (t == 'r') ouvre_invite(M_REMPL);
     else if (t == 'g') ouvre_invite(M_LIGNE);
+    else if (t == 'a') tout_choisir();
     else if (t == 'k') { coupe(encore); suite = 1; }
-    else if (t == 'c') copie_ligne();
+    else if (t == 'x') coupe_choix();
+    else if (t == 'c') copier();
     else if (t == 'v') colle_pp();
+    else if (t == 'z') { if (maj) refait(); else annule(); }
+    else if (t == 'y') refait();
     else if (t == T_DEBUT) cy = cx = 0;
     else if (t == T_FIN) { cy = nl - 1; cx = longueur(cy); }
 }
 
-void simple(int t) {               /* une touche sans Ctrl */
+void simple(int t, int maj) {      /* une touche sans Ctrl */
+    if (t == 0x12B) t = T_TAB;     /* Maj+Tab, Maj+Entrée, Maj+Retour arrière : le moniteur n'a pas de caractère pour eux */
+    if (t == 0x128) t = T_ENTREE;
+    if (t == 0x12A) t = T_ARRIERE;
+    if (t >= T_DEBUT && t <= T_HAUT && t != T_SUPPR) {
+        if (!maj && (t == T_GAUCHE || t == T_DROITE) && bornes()) {   /* la sélection : au début, ou à la fin */
+            cy = t == T_GAUCHE ? sy1 : sy2;
+            cx = t == T_GAUCHE ? sx1 : sx2;
+            sel = 0;
+            return;
+        }
+        etend(maj);
+    }
     if (t == T_GAUCHE) gauche();
     else if (t == T_DROITE) droite();
     else if (t == T_HAUT) vertical(-1);
@@ -597,18 +471,23 @@ void simple(int t) {               /* une touche sans Ctrl */
     else if (t == T_ENTREE) entree();
     else if (t == T_ARRIERE) arriere();
     else if (t == T_SUPPR) suppr();
-    else if (t == T_TAB) { insere(' '); insere(' '); insere(' '); insere(' '); }
+    else if (t == T_TAB && bornes()) decale(maj);
+    else if (t == T_TAB) { ajout[0] = ajout[1] = ajout[2] = ajout[3] = ' '; frappe(ajout, 4); }
+    else if (t == K_F1) mode = M_AIDE;
     else if (t == K_F2) enregistre();
     else if (t == K_F10) quitte();
-    else if (t == K_F3) { suivant(); tout = 1; }
+    else if (t == K_F3) { suivant(maj ? -1 : 1); tout = 1; }
+    else if (t == K_F4) { erreur_suivante(); tout = 1; }
     else if (t == K_F5) compile();
     else if (t == K_F6) lance();
+    else if (t == K_F8) { couleurs = !couleurs; msg(couleurs ? "couleurs : oui" : "couleurs : non"); tout = 1; }
     else if (t >= 32 && t < 256 && t != 127) insere(t);
 }
 
 void clavier(int t, int mods) {
     int k;
     if (mode == M_FIN) quitter(1);
+    if (glisse) fin_glisse();      /* une touche pendant qu'on glisse : la sélection en reste là */
     if (libre_vue) {               /* après la molette : la vue revient d'abord sur le curseur */
         libre_vue = 0;
         if (defile()) tout = 1;
@@ -616,57 +495,166 @@ void clavier(int t, int mods) {
     k = suite;
     suite = 0;
     if (mode == M_QUIT) { reponse(t); return; }
-    if (mode) { saisie(t); return; }
+    if (mode == M_AIDE) { mode = M_NORM; effacer(f, BLANC); tout = 1; return; }   /* la liste déborde des colonnes du texte */
+    if (mode) { mes[0] = 0; saisie(t); tout = 1; return; }
     mes[0] = 0;
-    if (mods & 0x11) ctrl(t, k);
-    else if (!(mods & 0x88)) simple(t);
+    if (mods & 0x99 || !(t >= 32 && t < 256 && t != 127 || t == T_TAB || t == T_ARRIERE || t == T_SUPPR || t == 0x12A || t == 0x12B)) ferme();   /* d'affilée : seuls la frappe et l'effacement */
+    if (mods & 0x11) ctrl(t, k, mods & 0x22);
+    else if (!(mods & 0x88)) simple(t, mods & 0x22);
 }
 
-void clic(int x, int y) {
-    int c;
-    if (mode || y >= YETAT) return;
+int lettre(int c) {                /* un caractère de mot, pour le double clic */
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || (c >= 192 && c != 215 && c != 247);
+}
+
+int choisit_mot(void) {            /* le mot sous le curseur ; 0 s'il n'y en a pas */
+    int a, b;
+    charge(cy);
+    for (a = cx; a > 0 && lettre(lg[a]); a--) ;
+    for (b = cx; b < lg[0] && lettre(lg[b + 1]); b++) ;
+    if (a == b) return 0;
+    sel = 1;
+    ay = cy;
+    ax = a;
+    cx = b;
+    return 1;
+}
+
+void vise(int x, int y) {          /* le curseur sous le point (x, y) de la fenêtre, dans la vue */
+    int c, n;
+    cy = y < YT ? y0 : y0 + (y - YT) / 16;
+    if (cy >= y0 + HL) cy = y0 + HL - 1;
+    if (cy >= nl) cy = nl - 1;
+    if (cy < 0) cy = 0;
+    c = x < XT ? x0 : x0 + (x - XT) / 8;
+    n = longueur(cy);
+    cx = c < n ? c : n;
+}
+
+void clic(int x, int y) {          /* bouton gauche enfoncé : place le curseur ; Maj : étend ; deux fois : le mot */
+    int maj, t, l, c;
+    if (mode || y >= yetat) return;
     libre_vue = 0;                 /* le curseur vient dans la vue affichée : pas de saut */
     suite = 0;
     mes[0] = 0;
-    cy = y0 + (y - YT) / 16;
-    if (cy >= nl) cy = nl - 1;
-    if (cy < y0) cy = y0;
-    c = x0 + (x - XT) / 8;
-    if (x < XT) c = x0;
-    cx = longueur(cy);
-    if (c < cx) cx = c;
+    ferme();
+    tout = 1;
+    maj = tenue(MAJ_G) || tenue(MAJ_D);
+    t = ms();
+    l = (y - YT) / 16;             /* la case de l'écran : le premier clic a pu faire défiler la vue */
+    c = (x - XT) / 8;
+    if (!maj && dly == l && dlx == c && (unsigned)(t - dms) < DOUBLE) {
+        dly = -1;
+        choisit_mot();             /* le curseur est celui du premier clic ; hors d'un mot : rien de plus */
+        return;
+    }
+    dly = l;
+    dlx = c;
+    dms = t;
+    if (maj && !sel) { sel = 1; ay = cy; ax = cx; }
+    vise(x, y);
+    if (!maj) { sel = 1; ay = cy; ax = cx; }
+    glisse = 1;
+    gmx = x;
+    gmy = y;
+}
+
+void fin_glisse(void) {
+    glisse = 0;
+    images(f, 0);
+}
+
+void tire(int x, int y) {          /* le pointeur bouge, bouton tenu ; au-dessus ou au-dessous du texte, IMAGE fait défiler */
+    gmx = x;
+    gmy = y;
+    images(f, y < YT || y >= yetat);
+    vise(x, y);
+}
+
+int defile_glisse(void) {          /* une image sur deux ; 1 si la vue a bougé */
+    int n;
+    if (++gtic & 1) return 0;
+    if (gmy < YT) { if (!y0) return 0; y0--; }
+    else if (gmy >= yetat) { if (y0 + HL >= nl) return 0; y0++; }
+    else return 0;
+    vise(gmx, gmy);
+    tout = 1;
+    return 1;
 }
 
 void init_vide(void) {             /* un texte d'une ligne vide */
-    int i;
     nl = 1;
-    num[0] = 0;
-    nlibre = 0;
-    for (i = NLMAX - 1; i > 0; i--) libre[nlibre++] = i;
-    tp[0] = 0;
-    ecris(0, tp);
+    tp[0] = tp[1] = 0;
+    ecris(num[0], tp);
     lgy = -1;
 }
+
+extern int _ldata[];               /* __ldata : la fin de mon code et de mes constantes */
+
+/* EDIT.BK2, la deuxième banque de code (rapport 16 §2), au début de banque(13). 0 : bonne ; 1 : absente ; 2 : fabriquée pour un
+   autre EDIT.IRX (son premier mot n'est pas la somme de mon code). À la racine, sinon dans le dossier courant. */
+int charge_bk2(void) {
+    int k, n, *p;
+    if (fichier_op(1, "/EDIT.BK2", 0) && fichier_op(1, "EDIT.BK2", 0)) return 1;
+    if (apific(7, &n, 0, 1) || !nbfic) return 1;                   /* son mot d'adresse */
+    for (k = 0; !apific(7, sortie, 0, 800) && nbfic; k += n) {     /* sortie[] ne sert pas encore */
+        n = nbfic;
+        if (n > JDEB - k) return 2;
+        ecrire_banque(bk[13], k, sortie, n);
+    }
+    lire_banque(bk[13], 0, &n, 1);
+    for (p = (int *)0xC000; p != _ldata; p++) n -= *p;
+    return k && !n ? 0 : 2;
+}
+
+int sans_bk2(int i) {              /* rien ne peut marcher : le dire, et attendre « Fermer » ou une touche */
+    struct evt e;
+    int t;
+    effacer(f, BLANC);
+    texte(f, XT, YT, i == 1 ? "EDIT.BK2 absent de la carte." : "EDIT.BK2 est fait pour un autre EDIT.IRX.", NOIR, BLANC);
+    texte(f, XT, YT + 16, "Copie EDIT.IRX et EDIT.BK2 ensemble \xE0 la racine de la carte.", NOIR, BLANC);
+    montrer(f);
+    do t = evenement(f, &e); while (t != FERMER && t != TOUCHE);
+    return 1;
+}
+
+void raz_fichier(void) { necrire = erfic = 0; }
 
 int main(void) {
     struct evt e;
     char a[64], *p;
     int i, t, r;
+    large = LARGE;
+    haut = HAUT;
+    LC = 80;
+    HL = 30;
+    yetat = HAUT - 16;
+    lgy = errpos = -1;
+    couleurs = 1;
+    sale = 0;
     for (i = 0; i < 14; i++) bk[i] = banque(i);
+    for (i = 0; i < NLMAX; i++) num[i] = i;
     a[0] = 0;
     lire_arguments(a, 64);
     for (p = a; *p == ' '; p++) ;
     for (i = 0; *p && *p != ' ' && i < 63; i++, p++) nom[i] = *p >= 'a' && *p <= 'z' ? *p - 32 : *p;
     nom[i] = 0;
+    for (r = i; r > 0 && nom[r] != '.' && nom[r] != '/'; r--) ;
+    if (!strcmp(nom + r, ".C") || !strcmp(nom + r, ".H")) typ = 1;
+    else if (!strcmp(nom + r, ".S") || !strcmp(nom + r, ".ASM")) typ = 2;
     f = fenetre(nom[0] ? nom : "EDIT", LARGE, HAUT);
     if (f < 0) return 1;
     titre_fenetre();
     effacer(f, BLANC);
-    if (bk[13] < 0) { msg("pas assez de banques"); mode = M_FIN; }
+    if (version() >= 0x0F01) etirable(f, LMIN, HMIN);
+    if (version() < 0x0F01) { msg("il faut Irchystem 0x0F01 ou plus"); mode = M_FIN; }
+    else if (bk[13] < 0) { msg("pas assez de banques"); mode = M_FIN; }
+    else if ((r = charge_bk2())) return sans_bk2(r);
     else if (!nom[0]) { msg("il manque le nom du fichier"); mode = M_FIN; }
     else {
         init_vide();
         r = lit_fichier();
+        sale_fin = nl;
         if (r < 0) mode = M_FIN;
         else if (r > 0) msg("nouveau fichier");
         if (r || !nl) init_vide();
@@ -680,6 +668,12 @@ int main(void) {
         if (t == FERMER) quitte();
         else if (t == TOUCHE) clavier(e.touche, e.mods);
         else if (t == APPUI && e.boutons == B_GAUCHE) clic(e.x, e.y);
+        else if (t == BOUGE && glisse) {
+            if (e.boutons & B_GAUCHE) tire(e.x, e.y); else { fin_glisse(); continue; }
+        } else if (t == LACHE && glisse && e.boutons == B_GAUCHE) { fin_glisse(); continue; }
+        else if (t == IMAGE && glisse) { if (!defile_glisse()) continue; }
+        else if (t == TAILLE) etire(e.x, e.y);
+        else if (t == IMAGE && differe) ;   /* le reste du dessin */
         else if (t != MOLETTE || !molette(e.touche)) continue;
         affiche();
     }
