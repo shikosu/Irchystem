@@ -125,7 +125,8 @@ Pas de `outil()` ni de `plein()`, pas de deuxième banque de code (Terminal, éd
 - Le noyau travaille dans la pile du programme : un appel avec moins de 64 mots libres donne `pile pleine`. Une adresse fausse donnée au noyau (là où il écrirait, et les textes qu'il lirait) donne `accès à`.
 - `NOM.BK2` sur la carte : le programme est refusé dès le départ.
 - Le noyau n'a pas de fonction pour mettre une fenêtre devant : à un arrêt, si la fenêtre du débogueur n'est pas active, elle est refaite au même endroit (dans la même image, cela ne se voit pas). La place « en cascade » de la fenêtre suivante avance d'un cran.
-- Une fonction de plus de 512 registres ou 1 024 instructions est refusée par `ccg`, comme par `cc` (« fonction trop grande »).
+- Une fonction de plus de 1 024 instructions est refusée par `ccg` (« fonction trop longue ») ; la limite de `cc` est 832, mais il en fait moins pour le même C.
+- Bureaux tourne sous le débogueur, mais son image n'est pas comparée : il dessine les fenêtres de l'écran, qui ne sont plus les mêmes.
 - Seize points d'arrêt, douze variables suivies, 128 appels gardés (les plus récents), 32 768 caractères de source en tout.
 
 **Essais** : `outils/test_ccg.py` ; `tests/debug/test_interp.py` (l'interpréteur contre `build/emu` : 76 passages de `tests/c` et 293 programmes au hasard, d'une traite, pas à pas et avec un point d'arrêt toutes les sept instructions ; 987 594 instructions suivies une par une) ; `tests/debug/essai_debug.py` (723 vérifications : `epreuve.c` et ses appels au noyau, Calculatrice et Démineur image par image, pas et points d'arrêt au hasard contre la suite des instructions, les vingt fautes dans une fonction, une boucle et un appel imbriqué, la fenêtre lue à l'écran, `ccd` et `Maj+F6` avec les outils de l'IM-1).
