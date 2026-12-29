@@ -36,13 +36,17 @@ int dh[JH];                        /* l'en-tête du dernier enregistrement écri
 int jw[64], jwk, jwn;              /* écriture d'un texte dans le journal */
 int nfr, perdu;
 int vsel;                          /* 1 : l'écran montre une sélection */
+/* « commence dans un commentaire » est le bit 15 de num[y]. Il est juste pour les lignes 0 à sale ; de sale_fin à la fin, les lignes
+   n'ont pas changé et leurs bits se suivent encore : dès qu'un bit recalculé à partir de là est le même, tout le reste l'est aussi. */
+int sale, sale_fin;
+int coul[6] = { NOIR, 0x0014, 0xA000, 0x0320, 0x8010, 0x8A20 };   /* noir, bleu foncé, rouge sombre, vert sombre, violet, brun */
 int glisse, gmx, gmy, gtic;        /* 1 : on sélectionne à la souris ; la dernière place du pointeur */
 int dms, dly, dlx;                 /* le dernier clic, pour le double clic */
 int pp_ligne;                      /* 1 : j'ai copié des lignes entières sans sélection ; pp_n, pp_somme : le presse-papiers d'alors */
 int pp_n, pp_somme;
 
 int bornes(void);
-void surligne(int r);
+void changees(int y1, int y2);
 
 /* ---- les cases ---- */
 void lis(int c, int *d) {          /* la case c (longueur et caractères, un par mot) dans d[0 .. 255] */
@@ -128,6 +132,31 @@ void fin_source(int y, int x) {    /* (fy, fx) : où finit le texte à insérer 
     fx = x;
 }
 
+/* ---- les commentaires sur plusieurs lignes ---- */
+void changees(int y1, int y2) {    /* les lignes y1 à y2 vont changer */
+    if (sale > y1) sale = y1;
+    if (sale_fin <= y2) sale_fin = y2 + 1;
+}
+
+void assure(int y) {               /* les bits justes jusqu'à la ligne y ; rien n'est relu au-delà de ce qui a changé */
+    int i, e, *s;
+    while (sale < y && sale < nl - 1) {
+        i = sale;
+        if (i == lgy) s = lg;
+        else { lis(num[i] & CASE, tp); s = tp; }
+        e = colorie(s, num[i] >> 15 & 1, 0);
+        if (e == (num[i + 1] >> 15 & 1)) {
+            if (i + 1 >= sale_fin) { sale = PROPRE; return; }
+        } else {
+            num[i + 1] ^= 0x8000;
+            if (i + 1 >= y0 && i + 1 < y0 + HL) tout = 1;
+        }
+        sale = i + 1;
+    }
+    if (sale >= nl - 1) sale = PROPRE;
+    else if (sale_fin <= sale) sale_fin = sale + 1;
+}
+
 /* ---- remplacer un passage : de (y1, x1) à (y2, x2), par le texte à insérer ---- */
 int tient(void) {                  /* 0 ; 1 : une ligne de plus de 255 caractères ; 2 : plus de 832 lignes */
     int i, l, k;
@@ -144,6 +173,7 @@ int tient(void) {                  /* 0 ; 1 : une ligne de plus de 255 caractèr
 void brut(int y1, int x1, int y2, int x2) {   /* le fait, sans le journal ; le curseur va à la fin du texte inséré */
     int i, k, t, y, c, n;
     n = nl;
+    changees(y1, y2);
     charge(y2);
     t = lg[0] - x2;
     for (i = 0; i < t; i++) queue[i] = lg[x2 + 1 + i];
@@ -162,6 +192,8 @@ void brut(int y1, int x1, int y2, int x2) {   /* le fait, sans le journal ; le c
     cy = y;
     cx = lg[0];
     sel = 0;
+    if (sale_fin > y2 + 1) sale_fin += y - y2;    /* les lignes d'après se sont déplacées */
+    else sale_fin = y + 1;
     for (i = 0; i < t; i++) lg[cx + 1 + i] = queue[i];
     lg[0] = cx + t;
     ecris(num[y] & CASE, lg);
@@ -363,48 +395,47 @@ void refait(void) {                /* Ctrl+Y */
 }
 
 /* ---- le dessin ---- */
-void trame(int y) {                /* rb = les 80 colonnes visibles de la ligne y */
-    int i, n, c;
-    for (i = 0; i < LC; i++) rb[i] = ' ';
-    rb[LC] = 0;
-    if (y >= nl) return;
-    if (y != lgy) lis(num[y] & CASE, tp);
-    n = (y == lgy ? lg[0] : tp[0]) - x0;
-    if (n > LC) n = LC;
-    for (i = 0; i < n; i++) {
-        c = y == lgy ? lg[x0 + 1 + i] : tp[x0 + 1 + i];
+void rangee(int r) {               /* dessine la rangée r ; le curseur si c'est la sienne */
+    int x, y, i, j, n, c, e, p, a, b, k, *s, l;
+    char t[2];
+    l = y0 + r;
+    n = 0;
+    s = lg;
+    if (l < nl) {
+        if (l != lgy) { lis(num[l] & CASE, tp); s = tp; }
+        n = s[0];
+    }
+    k = typ && couleurs && n;
+    if (k) colorie(s, num[l] >> 15 & 1, 1);
+    for (i = 0; i < LC; i++) {
+        c = x0 + i < n ? s[x0 + i + 1] : ' ';
         rb[i] = c < 32 ? ' ' : c;
     }
-}
-
-void surligne(int r) {             /* les colonnes choisies de la rangée r, en blanc sur BLEU ; une fin de ligne prise : une case de plus */
-    int a, b, c;
-    a = y0 + r == sy1 ? sx1 : 0;
-    b = y0 + r == sy2 ? sx2 : longueur(y0 + r) + 1;
-    a -= x0;
-    b -= x0;
-    if (a < 0) a = 0;
-    if (b > LC) b = LC;
-    if (a >= b) return;
-    c = rb[b];
-    rb[b] = 0;
-    texte(f, XT + 8 * a, YT + 16 * r, rb + a, BLANC, BLEU);
-    rb[b] = c;
-}
-
-void rangee(int r) {               /* dessine la rangée r (0 à 29) ; le curseur si c'est la sienne */
-    int x, y;
-    char s[2];
-    trame(y0 + r);
+    rb[LC] = 0;
+    a = b = 0;                     /* les colonnes choisies, en blanc sur BLEU ; une fin de ligne prise : une case de plus */
+    if (vsel && l >= sy1 && l <= sy2) {
+        a = (l == sy1 ? sx1 : 0) - x0;
+        b = (l == sy2 ? sx2 : n + 1) - x0;
+    }
     y = YT + 16 * r;
-    texte(f, XT, y, rb, NOIR, BLANC);
-    if (vsel && y0 + r >= sy1 && y0 + r <= sy2) surligne(r);
-    if (y0 + r == cy) {
+    for (i = 0; i < LC; i = j) {   /* un texte() par suite de même encre et de même papier (l'encre d'un blanc ne compte pas) */
+        p = i >= a && i < b;
+        e = p ? BLANC : k && x0 + i < n ? coul[teinte[x0 + i]] : NOIR;
+        for (j = i + 1; j < LC; j++) {
+            if ((j >= a && j < b) != p) break;
+            if (!p && k && rb[j] != ' ' && (x0 + j < n ? coul[teinte[x0 + j]] : NOIR) != e) break;
+        }
+        c = rb[j];
+        rb[j] = 0;
+        texte(f, XT + 8 * i, y, rb + i, e, p ? BLEU : BLANC);
+        rb[j] = c;
+    }
+    if (l == cy) {
         x = XT + 8 * (cx - x0);
-        s[0] = rb[cx - x0];
-        s[1] = 0;
+        t[0] = rb[cx - x0];
+        t[1] = 0;
         rect(f, x, y, 8, 15, NOIR);
-        texte(f, x, y, s, BLANC, TRANSPARENT);
+        texte(f, x, y, t, BLANC, TRANSPARENT);
     }
 }
 
@@ -471,6 +502,7 @@ void titre_fenetre(void) {
 void affiche(void) {
     int r, a, b, choix;
     if (!libre_vue && defile()) tout = 1;
+    if (typ == 1 && couleurs) assure(y0 + HL - 1);
     choix = bornes();
     if (!choix && vsel) tout = 1;
     vsel = choix;
@@ -751,6 +783,7 @@ void simple(int t, int maj) {      /* une touche sans Ctrl */
     else if (t == K_F4) { erreur_suivante(); tout = 1; }
     else if (t == K_F5) compile();
     else if (t == K_F6) lance();
+    else if (t == K_F8) { couleurs = !couleurs; msg(couleurs ? "couleurs : oui" : "couleurs : non"); tout = 1; }
     else if (t >= 32 && t < 256 && t != 127) insere(t);
 }
 
@@ -898,6 +931,8 @@ int main(void) {
     HL = 30;
     yetat = HAUT - 16;
     lgy = errpos = -1;
+    couleurs = 1;
+    sale = 0;
     for (i = 0; i < 14; i++) bk[i] = banque(i);
     for (i = 0; i < NLMAX; i++) num[i] = i;
     a[0] = 0;
@@ -905,6 +940,9 @@ int main(void) {
     for (p = a; *p == ' '; p++) ;
     for (i = 0; *p && *p != ' ' && i < 63; i++, p++) nom[i] = *p >= 'a' && *p <= 'z' ? *p - 32 : *p;
     nom[i] = 0;
+    for (r = i; r > 0 && nom[r] != '.' && nom[r] != '/'; r--) ;
+    if (!strcmp(nom + r, ".C") || !strcmp(nom + r, ".H")) typ = 1;
+    else if (!strcmp(nom + r, ".S") || !strcmp(nom + r, ".ASM")) typ = 2;
     f = fenetre(nom[0] ? nom : "EDIT", LARGE, HAUT);
     if (f < 0) return 1;
     titre_fenetre();
@@ -916,6 +954,7 @@ int main(void) {
     else {
         init_vide();
         r = lit_fichier();
+        sale_fin = nl;
         if (r < 0) mode = M_FIN;
         else if (r > 0) msg("nouveau fichier");
         if (r || !nl) init_vide();

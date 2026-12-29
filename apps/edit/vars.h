@@ -10,6 +10,8 @@ enum {
     G_AUTRE = 0, G_FRAPPE, G_SUPPR, G_ARRIERE,     /* le genre d'une modification */
     O_RIEN = 0, O_FRAPPE, O_EFFACE,                /* l'action encore ouverte : la modification suivante peut s'y ajouter */
     S_MEM = 0, S_PRESSE, S_JOURNAL,                /* d'où vient le texte à insérer */
+    C_NOIR = 0, C_MOT, C_CHAINE, C_COM, C_DIRECTIVE, C_NOMBRE,   /* les couleurs, dans coul[] */
+    PROPRE = 0x7FFF,                               /* sale : tous les bits « dans un commentaire » sont justes */
     M_NORM = 0, M_QUIT, M_CHERCHE, M_LIGNE, M_REMPL, M_PAR, M_OUI, M_AIDE, M_FIN,   /* ce que fait le clavier */
     DOUBLE = 400,                                  /* ms entre les deux clics d'un double clic */
     MAJ_G = 0x171, MAJ_D = 0x175,                  /* tenue() : les touches Maj (TOUCHES[7], rapport 01) */
@@ -47,6 +49,10 @@ G unsigned sdeb;                     /* S_JOURNAL : l'adresse du premier mot */
 G int tamp[128];                     /* un morceau du presse-papiers ou du journal */
 G int ajout[264];                    /* le texte d'une touche : un caractère, Entrée et son retrait, 4 espaces */
 G int py1, px1, py2, px2;            /* le passage que modifie() remplace */
+
+/* ---- les couleurs (rapport 35 §6) ---- */
+G int typ, couleurs;                 /* 0 : tout en noir ; 1 : C (.C, .H) ; 2 : assembleur (.S, .ASM) ; F8 : couleurs, oui ou non */
+G int teinte[256];                   /* la couleur (T_...) du caractère i de la ligne que colorie() vient de lire */
 
 /* ---- annuler (le journal est décrit dans edit.c) ---- */
 G unsigned jbas, jpos, jfin;

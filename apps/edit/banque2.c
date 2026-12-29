@@ -18,6 +18,65 @@ extern int nbfic, tlire[TLIRE];
 #include "edit/appels.h"
 #include "edit/commun.c"
 
+/* ---- les couleurs ---- */
+int lettre_c(int c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; }
+
+int chiffre(int c) { return c >= '0' && c <= '9'; }
+
+int mot_du_c(int *s, int n) {      /* les n caractères de s forment-ils un mot du langage ? */
+    char *m;
+    int i;
+    if (n < 2 || n > 8 || s[0] < 'a' || s[0] > 'w') return 0;
+    m = " auto break case char const continue default do double else enum extern float for goto if int long register return short"
+        " signed sizeof static struct switch typedef union unsigned void volatile while ";
+    for (; *m; m++) {
+        if (*m != ' ' || m[1] != s[0]) continue;
+        for (i = 1; i < n && m[i + 1] == s[i]; i++) ;
+        if (i == n && m[n + 1] == ' ') return 1;
+    }
+    return 0;
+}
+
+/* La ligne s (s[0] = longueur) lue depuis un commentaire (com = 1) ou non : teinte[] reçoit la couleur de chaque caractère ; rend 1 si
+   la ligne finit dans un commentaire. voir = 0 : seule la fin compte, les mots du langage ne sont pas cherchés. */
+int colorie(int *s, int com, int voir) {
+    int i, j, n, c, k, debut;
+    n = s[0];
+    s++;                           /* s[0 .. n - 1] : les caractères */
+    debut = 1;                     /* rien que des blancs avant : un « # » ouvre une directive */
+    for (i = 0; i < n; i = j) {
+        c = s[i];
+        j = i + 1;
+        k = C_NOIR;
+        if (com) {
+            k = C_COM;
+            if (c == '*' && j < n && s[j] == '/') { j++; com = 0; }
+        } else if (typ == 2 && c == ';') { k = C_COM; j = n; }
+        else if (c == '"' || c == '\'') {
+            k = C_CHAINE;
+            while (j < n && s[j] != c) j += s[j] == '\\' ? 2 : 1;
+            if (j < n) j++;
+            if (j > n) j = n;
+        } else if (typ == 2) ;
+        else if (c == '/' && j < n && s[j] == '*') { k = C_COM; j++; com = 1; }
+        else if (c == '/' && j < n && s[j] == '/') { k = C_COM; j = n; }
+        else if (c == '#' && debut) {
+            k = C_DIRECTIVE;
+            while (j < n && (s[j] == ' ' || s[j] == 9)) j++;
+            while (j < n && lettre_c(s[j])) j++;
+        } else if (chiffre(c)) {
+            k = C_NOMBRE;
+            while (j < n && (lettre_c(s[j]) || chiffre(s[j]) || s[j] == '.')) j++;
+        } else if (lettre_c(c)) {
+            while (j < n && (lettre_c(s[j]) || chiffre(s[j]))) j++;
+            if (voir && mot_du_c(s + i, j - i)) k = C_MOT;
+        }
+        if (c != ' ' && c != 9) debut = 0;
+        for (c = i; c < j; c++) teinte[c] = k;
+    }
+    return com;
+}
+
 /* ---- chercher ---- */
 int dans(int d, int fin) {         /* la place de chaine dans lg, de d à fin ; -1 si elle n'y est pas */
     int p, j, n;

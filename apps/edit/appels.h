@@ -12,6 +12,7 @@ void saisie(int t);
 void ouvre_invite(int m);
 void suivant(int d);
 void decale(int maj);
+int colorie(int *s, int com, int voir);
 /* vers la banque 1 */
 int lire(void);
 int ecrire(int c);
