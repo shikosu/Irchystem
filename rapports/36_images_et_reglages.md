@@ -63,3 +63,12 @@ Code commun aux deux programmes dans `apps/images/bmp.c`.
 - `.BMP` : aller-retour avec la bibliothèque Pillow dans tous les formats, tailles impaires, largeurs de 1 à 9 ; 500 fichiers abîmés au hasard sans plantage ni lecture hors des tableaux.
 - Dessin : chaque outil contre un modèle Python au pixel près ; annuler et refaire au hasard ; remplir un labyrinthe de 400 × 300 ; carte pleine à l'enregistrement.
 - Réglages : `REGLAGES.TXT` relu par le noyau au démarrage suivant. Système : comparé à `ps` et `mem`.
+
+## 7. Écarts et mesures (29/12/2026)
+
+- **Dessin** : 799 232 mots de mémoire graphique au plus. Annuler : 4 niveaux plein cadre en 400 × 300, 14 pour un quart de feuille, 1 en 640 × 480. Fenêtre fixe de 592 × 450 : l'étirer perdrait la feuille, gardée dans la mémoire de la carte.
+- **Remplacer un fichier** fige le bureau à la fermeture, le temps que le noyau rende l'ancienne chaîne de clusters : 0,16 s en 400 × 300, 0,6 s en 640 × 480. Supprimer un fichier de 614 Ko coûte autant. Accepté ici ; à découper dans le noyau si un autre programme en souffre.
+- Lire une image de 640 × 480 en 24 bits : 2,5 s, bureau vivant.
+- « Fermer » pendant un enregistrement attend la fin. Une réduction prend le pixel le plus proche, sans moyenne.
+- Dans Dessin, Copier se fait par Ctrl au lâcher du rectangle choisi. La gomme peint avec la deuxième couleur.
+- Réglages laisse intact un `REGLAGES.TXT` de plus de 2 500 octets, et le dit.
