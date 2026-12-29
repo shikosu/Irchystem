@@ -929,15 +929,8 @@ void programme(void) {
     section('o');
     sors(".func\n.equ __start,");
     sors(s->t->n > 0 ? "__argmain\n" : "_main\n");
-    section('s');
-    if (varp) sors(".func __v\n");
-    for (s = varp; s; s = s->x) { sornom(s->n); sors(": "); place(s); }
-    /* variables que le C n'utilise pas : l'assembleur, peut-être */
-    for (st = NZONE; st < nsym; st++) {
-        s = syms + st;
-        if (s->k == S_VAR && s->c && !s->a) { morceau(s); place(s); }
-    }
 #ifdef DEBOG
+    /* ici, dans un morceau que as garde toujours : plus bas, celui des variables part si le programme n'en cite aucune */
     for (s = syms + NZONE; s < syms + nsym; s++) if (s->k == S_VAR && s->n) {
         sors(";!#"); sornom(s->n);
         sors(" %"); sornom(s->n);
@@ -949,4 +942,12 @@ void programme(void) {
         ecrire(' '); stype(s->t); nl();
     }
 #endif
+    section('s');
+    if (varp) sors(".func __v\n");
+    for (s = varp; s; s = s->x) { sornom(s->n); sors(": "); place(s); }
+    /* variables que le C n'utilise pas : l'assembleur, peut-être */
+    for (st = NZONE; st < nsym; st++) {
+        s = syms + st;
+        if (s->k == S_VAR && s->c && !s->a) { morceau(s); place(s); }
+    }
 }

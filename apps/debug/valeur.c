@@ -276,6 +276,7 @@ int change(void) {                 /* l'expression ex reçoit la valeur écrite 
     if ((r = nombre(&p, &v))) return r;
     while (*p == ' ') p++;
     if (*p) return V_ECRIT;
+    if ((unsigned)a >> 13 != 5) return V_HORS;     /* une constante */
     met_mem(a, v);
     return 0;
 }

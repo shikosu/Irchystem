@@ -106,6 +106,7 @@ class Modele:
             elif t == ':': self.lig[a] = int(r)
             elif t == '!': self.fin = a
         self.fon.append((self.fin, '?'))
+        self.lig.pop(self.fin, None)                               # l'accolade d'une dernière fonction qui finit par return : aucun code
         p = subprocess.Popen([f'{RACINE}/build/emu', '-t', '-n', '3000000', f'{T}/{nom}.IRX'], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         self.t, pile, main = [], [], dict((n, a) for a, n in self.fon)['main']
         prec, self.div0 = None, False
@@ -142,7 +143,7 @@ class Modele:
         for j in range(i + 1, len(self.t)):
             q, dj, _, _ = self.t[j]
             if ret and q == ret and dj < d: return j
-            if quoi == 3 or q not in self.lig or self.lig[q] == c: continue
+            if quoi == 3 or q not in self.lig or (self.lig[q] == c and self.fonction(q) == f): continue
             if quoi == 2 or (dj <= d and self.fonction(q) == f): return j
         return None
 
@@ -426,7 +427,7 @@ def essai_fenetre():
     # sans .SYM ; à deux banques ; introuvable
     c = compile('SANS', src, False); del c['SANS.C']
     e = Essai('SANS', c)
-    verif('sans .SYM', e.messages_d() == ['SANS.SYM : absent ; ccd NOM.C le fabrique'] and e.var('etat') == 1, e.messages_d())
+    verif('sans .SYM', e.messages_d() == ['SANS.SYM : absent ; ccd SANS.C le fabrique'] and e.var('etat') == 1, e.messages_d())
     e.touche(F10); e.images(3)
     verif('sans .SYM : une instruction', e.var('etat') == 1 and e.var('napp') == 1, e.var('napp'))
     e.touche(F5); e.images(20)
@@ -434,7 +435,71 @@ def essai_fenetre():
     e = Essai('DEUX', {**c, 'DEUX.IRX': OS + '/EDIT.IRX', 'DEUX.BK2': OS + '/EDIT.BK2'})
     verif('deux banques', e.messages_d() == ['DEUX a une deuxième banque de code : pas sous le débogueur'], e.messages_d())
     e = Essai('RIEN', c)
-    verif('introuvable', e.messages_d() == ['RIEN : introuvable (NOM.IRX)'], e.messages_d())
+    verif('introuvable', e.messages_d() == ['RIEN : introuvable (RIEN.IRX)'], e.messages_d())
+
+
+I = '#include "irx.h"\n'
+PETITS = [       # source ; expressions à suivre dès le départ, et leurs valeurs à la dernière ligne montrée
+    (I + 'int g = 3;\nint v(int x){return x;}\nint main(){int a; a=v(1); return a+g;}\n', {'g': '3'}),
+    ('int g = 3;\nint v(int x) {\n return x;\n}\nint main() {\n int a;\n a = v(1);\n return a + g;\n}\n', {'g': '3', 'a': '1'}),
+    ('int g;\nint main() {\n g = 3;\n g++;\n return g;\n}\n', {'g': '4'}),
+    (I + 'int main(){ return 3; }\n', {}),
+    ('int main(){return 3;}', {}),
+    ('int main(void) {}\n', {}),
+    ('int main(void) {\n}\n', {}),
+    ('int main() {\n return 0;\n}\n', {}),
+    ('int f(int x) { return x + 1; } int main() { return f(f(2)); }\n', {}),
+    ('int f(int x);\nint main() {\n return f(4);\n}\nint f(int x) {\n return x ? f(x - 1) : 9;\n}\n', {}),
+    ('int f(int n) { return n ? f(n - 1) + 1 : 0; }\nint main() {\n return f(3);\n}\n', {}),
+    ('char *m = "abc";\nint main() {\n m++;\n return m[0];\n}\n', {'m': '0xC0.. "bc"', '*m': "98 'b'"}),
+    ('int t[3] = { 1, 2, 3 };\nstruct { int a; char b; } s;\nint main() {\n s.b = 65;\n t[1] = 7;\n return 0;\n}\n', {'t': '{1, 7, 3}', 's': "{0, 65 'A'}", 's.b': "65 'A'"}),
+    ('const int k[2] = { 5, 6 };\nint x;\nint main() {\n x = k[1];\n return x;\n}\n', {'k': '{5, 6}', 'x': '6'}),
+    ('int main() {\n static int s = 4;\n s++;\n return s;\n}\n', {'s': '5'}),
+    ('unsigned u = 65535;\nvoid rien(void) {}\nint main() {\n rien();\n u = u - 1;\n return 0;\n}\n', {'u': '65534'}),
+    ('int main(int argc, char **argv) {\n int n;\n n = argc;\n return 0;\n}\n', None),
+    ('int g;\nint main() {\n for (g = 0; g < 3; g++) ;\n while (g) g--;\n return g;\n}\n', {'g': '0'}),
+    ('int big[300];\nint main() {\n big[299] = 1;\n return big[299];\n}\n', {'big[299]': '1'}),
+    ('int a, b;\nvoid x(void) { a = 1; } void y(void) { b = 2; }\nint main() {\n x(); y();\n return 0;\n}\n', {'a': '1', 'b': '2'}),
+]
+
+
+def essai_petits():
+    """De très petits sources : arrêt sur la première ligne, F11 comme la suite des instructions, puis F10, les variables, la fin."""
+    for i, (src, vus) in enumerate(PETITS):
+        nom = 'T%d' % i
+        try: c = compile(nom, src)
+        except RuntimeError as x:                                  # argc : sans libc.h, pas de __argmain
+            if vus is not None: raise
+            c = compile(nom, '#include "libc.h"\n' + src)
+        m = Modele(nom)
+        e = Essai(nom, c); u = Ui(e)
+        for q in (2, 1):
+            j = next(k for k, x in enumerate(m.t) if x[0] in m.lig)
+            ok = verif(f'{nom} : premier arrêt', e.var('etat') == 1 and e.var('pc') == m.t[j][0], (src, e.var('etat'), hex(e.var('pc')), hex(m.t[j][0]), e.messages_d()))
+            for k in vus or {} if q == 2 else (): e.taper(k + '\n')
+            for _ in range(40):
+                if not ok: break
+                j2 = m.pas(j, q)
+                if j2 is None and vus and q == 1:
+                    v = dict(x.split(' = ', 1) for x in u.variables() if ' = ' in x)
+                    verif(f'{nom} : variables', all(re.fullmatch(re.escape(b).replace(r'\.\.', '..'), v.get(a, '?')) for a, b in vus.items()), (src, v, vus))
+                e.touche({2: F11, 1: F10}[q]); e.images(3)
+                if j2 is None: break
+                ok = verif(f'{nom} : pas ({q})', e.var('etat') == 1 and e.var('pc') == m.t[j2][0], (src, e.var('etat'), hex(e.var('pc')), hex(m.t[j2][0])))
+                j = j2
+            if ok: verif(f'{nom} : fini', e.var('etat') == 3 and e.messages_d()[-1].startswith('programme fini, code '), (src, e.var('etat'), e.messages_d()))
+            e.touche(F5, (0xE1,)); e.images(12)
+    # un .SYM abîmé : refusé, et le programme reste arrêté au départ
+    c = compile('ABIME', PETITS[1][0])
+    bon = open(T + '/ABIME.SYM').read()
+    for k, (mauvais, msg) in enumerate(((bon.replace(':', ';'), 'est illisible'), (bon.replace('@', '?'), 'est illisible'), (re.sub('(?m)^....:.*\n', '', bon), 'est illisible'),
+                                        ('', 'est illisible'), (bon[:-3], 'est illisible'), ('\x01\xff' * 300, 'est illisible'), ('bonjour\n', 'est illisible'),
+                                        (bon.replace(' _main', ' _maim').replace(bon[bon.index(' _main') - 4:][:4] + ' ', 'DFF0 '), "n'est pas celui"))):
+        open(T + '/ABIME.SYM', 'w', encoding='latin-1').write(mauvais)
+        e = Essai('ABIME', c); u = Ui(e)
+        t = ' '.join(e.messages_d())
+        verif(f'.SYM abîmé {k}', msg in t and t.startswith('ABIME.SYM ') and t.endswith('ccd ABIME.C le refait') and e.var('etat') == 1 and e.var('avecsym') == 0 and u.etat().startswith('arrêté dans 0x'),
+              (t, e.var('etat'), u.etat()))
 
 
 def essai_fichiers():

@@ -54,8 +54,10 @@
    « outil() ou plein() : pas sous le débogueur » OU ; « banque(N) : sous le débogueur, banque(0) à banque(3) seulement » OU ;
    « condition impossible à calculer » OU.
    Au départ : « NOM : introuvable (NOM.IRX) », « NOM : ce n'est pas un programme .IRX ordinaire », « NOM a une deuxième banque de code : pas sous
-   le débogueur », « NOM.SYM : absent ; ccd NOM.C le fabrique », « NOM.SYM n'est pas celui de ce programme : ccd NOM.C le refait », « FIC.C :
-   introuvable », « trop de symboles ou de lignes : la suite manque ».
+   le débogueur », « NOM.SYM : absent ; ccd NOM.C le fabrique », « NOM.SYM n'est pas celui de ce programme : ccd NOM.C le refait »,
+   « NOM.SYM est illisible ou sans lignes : ccd NOM.C le refait » (dans ces trois cas, on débogue sans symboles), « FIC.C :
+   introuvable », « trop de symboles ou de lignes : la suite manque ». NOM est chaque fois
+   le nom donné. Un noyau trop ancien : « Il faut Irchystem 0x0F03 ou plus. », sur fond blanc, et une touche ferme.
 
    Le code est dans deux banques (rapport 16). Ici, la banque 1 : la fenêtre, les touches, les appels au noyau à la place du programme. */
 #include "irx.h"
@@ -215,22 +217,31 @@ int charge_bk2(void) {             /* DEBUG.BK2 : 0, 1 absent, 2 fait pour un au
     return k && !n ? 0 : 2;
 }
 
-char *refus[] = { "", " : introuvable (NOM.IRX)", " : ce n'est pas un programme .IRX ordinaire",
+char *refus[] = { "", " : introuvable (", " : ce n'est pas un programme .IRX ordinaire",
                   " a une deuxi\xE8me banque de code : pas sous le d\xE9" "bogueur" };
 
 void prepare(void) {               /* charge tout ce qui porte ce nom */
-    char t[120], *p;
+    char t[200], *p;
     int r;
     if (!nom[0]) { demande(S_PROG, "programme \xE0 d\xE9" "boguer (NOM arguments)", ""); return; }
     dossier_courant(dos, 64);
     avance_c = 0;
     cat(chemin, nom);
     affiche(1);
-    if ((r = charge_prog())) { avance_c = -1; cat(cat(t, nom), refus[r]); dit(t, ROUGE); return; }
+    if ((r = charge_prog())) {
+        avance_c = -1;
+        p = cat(cat(t, nom), refus[r]);
+        if (r == 1) cat(cat(p, nom), ".IRX)");
+        dit(t, ROUGE);
+        return;
+    }
     r = charge_sym();
     p = cat(t, nom);
-    if (r == 1) { cat(p, ".SYM : absent ; ccd NOM.C le fabrique"); dit(t, BLEU); }
-    if (r == 2) { cat(p, ".SYM n'est pas celui de ce programme : ccd NOM.C le refait"); dit(t, ROUGE); }
+    if (r) {
+        p = cat(p, r == 1 ? ".SYM : absent ; ccd " : r == 2 ? ".SYM n'est pas celui de ce programme : ccd " : ".SYM est illisible ou sans lignes : ccd ");
+        cat(cat(p, nom), r == 1 ? ".C le fabrique" : ".C le refait");
+        dit(t, r == 1 ? BLEU : ROUGE);
+    }
     if (!r && (r = charge_src()) >= 0) { cat(cat(t, fnom[r]), " : introuvable"); dit(t, ROUGE); }
     if (trop) dit("trop de symboles ou de lignes : la suite manque", ROUGE);
     tsouffle = ms() - 60;          /* la suite dans un nouveau tour */
