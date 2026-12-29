@@ -177,7 +177,7 @@ void fin_prog(int code) {
     ligne_finie();
     fini(code);
     maj_images();
-    apres(code);
+    apres(code, 1);
 }
 
 /* À chaque IMAGE : la sortie du programme à l'écran, Échap, sa fin, ou sa fenêtre (qui le détache) */
@@ -241,6 +241,7 @@ struct commande table[] = {
     { "cc", c_cc, MEMOIRE }, { "as", c_as, MEMOIRE },
     { "gif", c_gif, MEMOIRE }, { "play", c_play, MEMOIRE }, { "run", c_run, MEMOIRE },
     { "test", c_test, FLUX }, { "[", c_test, FLUX }, { "true", c_true, FLUX }, { "false", c_false, FLUX },
+    { "break", c_break, FLUX }, { "continue", c_continue, FLUX },
     { "ls", c_ls, FLUX }, { "cat", c_cat, FLUX }, { "cd", c_cd, MEMOIRE }, { "pwd", c_pwd, FLUX },
     { 0, 0, 0 }
 };

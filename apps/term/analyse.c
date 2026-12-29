@@ -94,24 +94,36 @@ int decoupe(void) {                    /* lex -> mot[], nmot, rcible, rmode ; re
     }
 }
 
-/* NOM=valeur (§3.3) : mot[0] contient « = » ; le nom est coupé sur place (le mot est dans wb) */
-int assigne(void) {
-    char *s, *v;
-    int k, i, mal;
-    s = mot[0];
-    for (k = 0; s[k] != '='; k++) ;
-    v = s + k + 1;
-    s[k] = 0;
-    mal = nmot > 1 || k < 1 || k > 8 || s[0] >= '0' && s[0] <= '9';
-    for (i = 0; i < k; i++) if (!est_nom(s[i])) mal = 1;
-    if (mal) { faute_txt(k ? s : "=", "variable invalide"); return 2; }
+/* Un nom de variable : 8 caractères au plus, lettres, chiffres et « _ », sans chiffre en tête */
+int nom_valide(char *s) {
+    int k;
+    for (k = 0; s[k]; k++) if (!est_nom(s[k])) return 0;
+    return k && k < 9 && !(s[0] >= '0' && s[0] <= '9');
+}
+
+/* La variable s prend la valeur v ; rend 0, ou le code de l'erreur (message écrit) */
+int met_var(char *s, char *v) {
+    int k, i;
+    if (!nom_valide(s)) { faute_txt(*s ? s : "=", "variable invalide"); return 2; }
     if (strlen(v) > 40) { faute_txt(s, "valeur trop longue (40 au plus)"); return 2; }
+    k = strlen(s);
     if ((i = cherche_var(s, k)) < 0) {
         if (nvar == NVAR) { texte_seul("trop de variables (16 au plus)"); return 1; }
         strcpy(vnom[i = nvar++], s);
     }
     strcpy(vval[i], v);
     return 0;
+}
+
+/* NOM=valeur (§3.3) : mot[0] contient « = » ; le nom est coupé sur place (le mot est dans wb) */
+int assigne(void) {
+    char *s;
+    int k;
+    s = mot[0];
+    for (k = 0; s[k] != '='; k++) ;
+    s[k] = 0;
+    if (nmot > 1) { faute_txt(k ? s : "=", "variable invalide"); return 2; }
+    return met_var(s, s + k + 1);
 }
 
 int c_set(int n, char **a) {
@@ -166,5 +178,6 @@ int c_sh(int n, char **a) {
     strcpy(snom, u);
     x_pos[1] = x_fin[1] = x_code[1] = quitte_s = 0;
     x_lig[1] = script_on = pendant = 1;
+    x_base[1] = nbl;
     return 0;
 }

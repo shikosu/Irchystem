@@ -52,7 +52,7 @@ int rep, rep_t;                    /* la touche qui se répète (0 : aucune), et
 int nhist, hpos;                   /* hpos : 0 = la ligne en cours, k = hist[k - 1] */
 int nsortie, coupe;                /* la sortie d'une commande redirigée en mémoire (§3.4) : dans la 2e banque en plus, 8 000 caractères ; */
 char stg[NSTG];                    /* par paquets de NSTG, passés par stg[] (bk_ecrire, bk_lire : shell.c) */
-int nstg, bk;                      /* bk : le numéro de cette banque, banque(1) ; banque(0) : le code de la banque 2 */
+int nstg;                          /* banque(0) : le code de la banque 2 ; banque(1) : la sortie gardée */
 int mode_ecr;                      /* ECRAN, FICHIER (le flux d'écriture de libc) ou TAMPON (sortie) */
 int prog = -1;                     /* la place du programme attaché, -1 s'il n'y en a pas (shell.c) */
 /* Le texte passé (rapport 10 §1) : un anneau de NR lignes de NC caractères, RB par banque, dans les banques en plus 2 à 5. */

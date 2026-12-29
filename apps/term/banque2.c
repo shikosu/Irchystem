@@ -33,8 +33,8 @@ void faute_txt(char *nom, char *msg) { char b[NVU], c[NVU]; faute_txt_1(vu(nom, 
 void erreur_arg(char *c, int k) { char b[NVU]; erreur_arg_1(vu(c, b), k); }
 
 #include "term/analyse.c"
-#include "term/moteur.c"
 #include "term/fichiers.c"
+#include "term/moteur.c"
 #include "term/tab.c"
 #include "term/outils.c"
 asm(".include \"libc.s\"");

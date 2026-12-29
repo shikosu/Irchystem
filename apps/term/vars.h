@@ -24,6 +24,19 @@ G int x_fin[2];                    /* la fin de la commande complète déjà con
 G int x_op[2], x_code[2];          /* ce qui suit la commande en cours ; le code de la dernière */
 G int t_a, t_b, t_op, t_suite;     /* lit_tok() */
 G int ech_arret;                   /* Échap a arrêté le programme attaché */
+G int t_n;                         /* mot_cle() : la longueur du mot */
+/* les blocs ouverts, ceux de la ligne puis ceux du script */
+enum { NPROF = 8, NBL = 2 * NPROF, B_FOR = 10, NFOR = 8000 };
+enum { B_SI = 1, B_TQ, B_POUR };
+G int nbl, x_base[2];              /* les blocs ouverts ; le premier de chaque contexte */
+G int bl_type[NBL], bl_cond[NBL];  /* bl_cond : 1 dans la condition d'un if ou d'un while */
+G int bl_deb[NBL], bl_lig[NBL];    /* où reprend un tour de boucle */
+G int bl_code[NBL];                /* le code de la boucle : celui du dernier tour */
+G int bl_exempt[NBL];              /* suivi d'un « && » ou d'un « || » : rien de ce qu'il fait n'arrête le script (comme sh -e) */
+G int bl_mot[NBL], bl_ffin[NBL];   /* for : le mot suivant et la fin de sa liste, dans banque(B_FOR) */
+G char bl_var[NBL][9];
+G int saut;                        /* 1 : break ; 2 : continue */
+G int bk;                          /* la banque de bk_ecrire() et bk_lire() (shell.c) */
 
 /* ---- l'état du shell ---- */
 G char vnom[NVAR][9], vval[NVAR][41];  /* les variables, dans l'ordre de création */
