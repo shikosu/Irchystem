@@ -1,6 +1,6 @@
 # 38. Le débogueur : `DEBUG.IRX` (lot P3)
 
-**v1.0, 29/12/2026.** Contrat. Logiciel seulement : le processeur n'a ni point d'arrêt, ni pas à pas.
+**v1.1, 29/12/2026** (étude du §2.1, réalisé au §7). Contrat. Logiciel seulement : le processeur n'a ni point d'arrêt, ni pas à pas.
 
 **Fini quand**, sur l'IM-1, on trouve sans `printf` pourquoi un programme écrit dans l'éditeur se trompe : on l'arrête sur une ligne, on lit ses variables, on avance ligne par ligne.
 
@@ -83,3 +83,53 @@ Pas de `outil()` ni de `plein()`, pas de deuxième banque de code (Terminal, éd
 - Chaque faute du §4, dans une fonction, une boucle, un appel imbriqué. Pas à pas sur chaque forme d'instruction du C. 200 points d'arrêt au hasard.
 - Calculatrice, Démineur et Bureaux essayés sous le débogueur : même écran que sans lui.
 - `CC.IMX` se recompile toujours à l'identique.
+
+## 7. Réalisé (29/12/2026)
+
+| Fichier | Rôle |
+|---|---|
+| `apps/debug.c`, `apps/debug/ecran.c`, `servir.c` | banque 1 : touches, fenêtre, appels au noyau faits à la place du programme. **La disposition exacte, les couleurs et tous les messages sont en tête de `debug.c`** |
+| `apps/debug/interp.s`, `noyau.s`, `pont.s` | l'interpréteur ; ce qu'il doit savoir de chaque fonction du noyau ; le pont vers le noyau |
+| `apps/debug/banque2.c`, `charge.c`, `marche.c`, `valeur.c` | banque 2 : lire `.IRX`, `.SYM` et sources ; points d'arrêt et pas ; calculer et écrire les variables |
+| `cc/ccg.c`, `cc/asg.c` | `CCG.IMX` et `ASG.IMX` (§2.1) |
+| `apps/bin/ccd.c` | `ccd NOM.C` |
+
+**L'interpréteur.** Quatre banques vues tour à tour par `BANK0` : une copie du code où les points d'arrêt sont écrits à la place des instructions (un point d'arrêt ne coûte donc rien tant qu'on ne passe pas dessus), le code d'origine (constantes), les données. Un pas pose des arrêts au début des lignes qui l'intéressent, laisse le programme aller à toute vitesse, puis les enlève.
+
+**Les appels au noyau.** Le principe du §1 tient. Le pont est écrit à la même adresse dans la banque de l'interpréteur et dans celle du programme, là où était son départ `irx0.s`, que le débogueur fait lui-même. Pendant l'appel, `BANK0`, `BANK1` et R6 sont ceux du programme : si la fonction rend la main, le noyau garde et rend ces banques-là, et rien du débogueur n'est en jeu. Exceptions, faites par le débogueur :
+
+| Fonction | Pourquoi |
+|---|---|
+| `evenement()` | un seul `evenement()` attend pour deux : sinon la fenêtre du débogueur ne répondrait plus, et `F6` non plus. Les événements d'une fenêtre que le programme n'attend pas sont gardés (24) |
+| `quitter()`, `fenetre()`, `fermer_fenetre()` | le débogueur survit au programme et connaît ses fenêtres |
+| `banque()` | il ne reste que **quatre** banques au programme, `banque(0)` à `banque(3)` |
+| `lire_arguments()`, `vers_parent()` | ses arguments à lui ; ce qu'il écrit va aussi dans les messages |
+| `outil()`, `plein()` | refusées |
+
+**Mesures** (émulateur, nouveau cœur, caches compris)
+
+| | |
+|---|---|
+| Vitesse de l'interpréteur | **636 000 instructions par seconde** en moyenne sur `tests/c/perf` (565 000 à 872 000 ; 40 cycles par instruction), quatre fois l'objectif |
+| Part du temps donnée au programme quand il calcule | 28 ms sur deux images : le bureau reste à 30 images par seconde |
+| Dans Irchystem, une boucle simple | 750 000 instructions par seconde, débogueur seul |
+| Un pas, écran redessiné | environ 45 ms |
+| Tailles | `DEBUG.IRX` 7 262 mots (930 libres), `DEBUG.BK2` 5 444 mots (2 236 libres), 6 029 de variables ; `CCD.IRX` 761 |
+| Éditeur (`Maj+F6`) | 1 mot dans la banque 1, 20 pour la ligne d'aide (218 libres) ; 146 dans la banque 2 |
+
+**Précisions et écarts**
+- Au départ, le programme est arrêté sur la première ligne de `main`.
+- `lire_parent()` (`getchar()`) attend dans le noyau : tant que rien n'arrive, la fenêtre du débogueur ne répond pas.
+- Une écriture dans le code ou les constantes (`"abc"[0] = 'x'`) est une faute, alors que la machine la fait.
+- Registres permis en lecture : touches, temps, LED, UART, son, carte graphique ; en écriture : LED, UART, son, `GFX_CMD`, `GWIN_BANK`. La carte SD, la souris et l'affichage sont au noyau.
+- Le noyau travaille dans la pile du programme : un appel avec moins de 64 mots libres donne `pile pleine`. Une adresse fausse donnée au noyau (là où il écrirait, et les textes qu'il lirait) donne `accès à`.
+- `NOM.BK2` sur la carte : le programme est refusé dès le départ.
+- Le noyau n'a pas de fonction pour mettre une fenêtre devant : à un arrêt, si la fenêtre du débogueur n'est pas active, elle est refaite au même endroit (dans la même image, cela ne se voit pas). La place « en cascade » de la fenêtre suivante avance d'un cran.
+- Une fonction de plus de 512 registres ou 1 024 instructions est refusée par `ccg`, comme par `cc` (« fonction trop grande »).
+- Seize points d'arrêt, douze variables suivies, 128 appels gardés (les plus récents), 32 768 caractères de source en tout.
+
+**Essais** : `outils/test_ccg.py` ; `tests/debug/test_interp.py` (l'interpréteur contre `build/emu` : 76 passages de `tests/c` et 293 programmes au hasard, d'une traite, pas à pas et avec un point d'arrêt toutes les sept instructions ; 987 594 instructions suivies une par une) ; `tests/debug/essai_debug.py` (723 vérifications : `epreuve.c` et ses appels au noyau, Calculatrice et Démineur image par image, pas et points d'arrêt au hasard contre la suite des instructions, les vingt fautes dans une fonction, une boucle et un appel imbriqué, la fenêtre lue à l'écran, `ccd` et `Maj+F6` avec les outils de l'IM-1).
+
+De `tests/c`, quatre programmes ne sont pas comparés : `fichiers`, `nu` et `volatils` touchent la mémoire du moniteur ou l'écran texte (des fautes, ici), `ligne` lit le nom du programme. Rien n'est encore essayé sur les vraies cartes.
+
+**Ce qui manque** : une fonction du noyau pour mettre une fenêtre devant, et une façon d'attendre l'entrée d'un programme texte sans bloquer la fenêtre du débogueur.

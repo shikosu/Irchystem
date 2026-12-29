@@ -73,6 +73,7 @@ int img;                           /* 1 : images(f, 1) est demandé */
 int change_msg;                    /* le programme a écrit : les messages sont à redessiner */
 struct evt gar[NGARDE];            /* les événements de ses fenêtres qu'il n'attendait pas */
 int ngar;
+char dos[64];                      /* le dossier courant du départ : le programme a pu en changer */
 extern int _ldata[];               /* __ldata : la fin de mon code et de mes constantes */
 
 void arrete(int r, int d);
@@ -159,6 +160,7 @@ void repart(int quoi) {            /* F5 : 0 ; un pas : 1 ligne, 2 entrer, 3 sor
 void recommence(void) {
     if (etat == RIEN) return;
     if (etat != FINI) { etat = ARRETE; fin_prog(); }
+    changer_dossier(dos);
     depart();
     etat = ARRETE;
     if (avecsym) repart(4); else arrete(X_LIGNE, 0);
@@ -216,6 +218,7 @@ void prepare(void) {               /* charge tout ce qui porte ce nom */
     char t[120], *p;
     int r;
     if (!nom[0]) { demande(S_PROG, "programme \xE0 d\xE9" "boguer (NOM arguments)", ""); return; }
+    dossier_courant(dos, 64);
     if ((r = charge_prog())) { cat(cat(t, nom), refus[r]); dit(t, ROUGE); return; }
     r = charge_sym();
     p = cat(t, nom);

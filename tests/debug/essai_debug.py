@@ -150,6 +150,20 @@ class Modele:
         return next((j for j in range(i + 1, len(self.t)) if self.t[j][0] in adresses), None)
 
 
+def essai_formes():
+    """formes.c, ligne par ligne (F11) : la suite des lignes écrite à la main d'après le C."""
+    compile('FORMES', open(ICI + '/formes.c', encoding='utf-8').read())
+    m = Modele('FORMES')
+    i = next(j for j, x in enumerate(m.t) if x[0] in m.lig)
+    l = [m.ligne(m.t[i][0])]
+    while (i := m.pas(i, 2)) is not None: l.append(m.ligne(m.t[i][0]))
+    boucles = [12, 13, 14, 13, 14, 13, 15, 16, 15, 16, 15, 18, 19, 18, 19, 20, 21, 22, 23, 20, 21, 22, 23, 24, 20, 21, 26]
+    choix1 = [30, 32, 33, 39, 40, 46, 47, 49]
+    choix2 = [30, 35, 37, 39, 41, 42, 46, 4, 46, 47, 49]
+    att = [55, 57, *boucles, 57, 58, *choix1, 58, *choix2, 58, 60, 52, 53, 61, 7, 61, 4, 61, 4, 61, 62]
+    verif('formes : la suite des lignes', l == att, (l, att))
+
+
 def alea_c(g):
     sys.path.insert(0, RACINE + '/outils')
     import alea
@@ -421,6 +435,32 @@ def essai_fenetre():
     verif('deux banques', e.messages_d() == ['DEUX a une deuxième banque de code : pas sous le débogueur'], e.messages_d())
     e = Essai('RIEN', c)
     verif('introuvable', e.messages_d() == ['RIEN : introuvable (NOM.IRX)'], e.messages_d())
+
+
+def essai_fichiers():
+    """Un programme en deux .C, l'un venu du Mac en UTF-8 ; ses arguments ; un nom tapé dans la fenêtre."""
+    os.makedirs(T, exist_ok=True)
+    b = 'int plus(int a) {\n    int été;\n'.replace('été', 'e') + '    /* déjà vu */\n    e = a + 1;\n    return e;\n}\n'
+    open(T + '/B.C', 'w', encoding='utf-8').write(b)
+    IRX.extend(['-I', T])
+    c = compile('A', '#include "irx.h"\n#include "B.C"\nchar q[30];\nint main(void) {\n    lire_arguments(q, 30);\n    puts(q);\n    return plus(41);\n}\n')
+    e = Essai('a.irx  un  deux', {**c, 'B.C': T + '/B.C'})
+    u = Ui(e)
+    verif('deux fichiers : au départ', u.etat() == 'arrêté ligne 5 de A.C', (u.etat(), e.messages_d()))
+    for _ in range(3): e.touche(F11); e.images(3)
+    verif('deux fichiers : dans B.C', u.etat() == 'arrêté ligne 4 de B.C' and u.appels() == ['plus, ligne 4', 'main, ligne 7'], (u.etat(), u.appels()))
+    verif('arguments, sans le nom', e.messages_d() == ['un  deux'], e.messages_d())
+    verif('un source en UTF-8', u.source(2) == '   3     /* déjà vu */', u.source(2))
+    e.touche(F7); e.images(2)
+    verif('F7 : l\'autre fichier', u.source(0) == '   1 #include "irx.h"', u.source(0))
+    e.touche(F5); e.images(10)
+    verif('code de fin', e.messages_d()[-1] == 'programme fini, code 42', e.messages_d())
+    e = Essai('', {**c, 'B.C': T + '/B.C'})
+    u = Ui(e)
+    verif('sans nom : il le demande', u.etat() == 'programme à déboguer (NOM arguments) : _', u.etat())
+    e.taper('a x y\n'); e.images(20)
+    e.touche(F5); e.images(10)
+    verif('le nom tapé, avec ses arguments', e.messages_d() == ['x y', 'programme fini, code 42'], e.messages_d())
 
 
 # ---- étape 6 : ccd, le Terminal, l'éditeur, sur la carte entière ----
