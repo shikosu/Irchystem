@@ -42,6 +42,7 @@ Pour `.C` et `.H` : mots du langage en bleu foncé, chaînes et caractères en r
 - Un commentaire sur plusieurs lignes est juste partout, même après un saut : l'éditeur garde un bit par ligne (« commence dans un commentaire ») et ne relit que ce qui change.
 - **La frappe ne ralentit pas** : un caractère tapé se voit à l'image suivante ou à celle d'après, sur un texte de 800 lignes, avec Lune ouverte ; Entrée, qui fait descendre tout le bas de l'écran, en 4 images au plus.
 - F8 : couleurs, oui ou non.
+- Maj+F6 (depuis le [rapport 38](38_debogueur.md)) : enregistre, compile avec `CCG.IMX` et `ASG.IMX`, puis ouvre le débogueur. Une erreur se montre comme avec F5.
 
 ## 7. Fenêtre et confort
 

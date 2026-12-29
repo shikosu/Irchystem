@@ -15,6 +15,7 @@
 - Sur l'IM-1 : `run cc.imx hello.c`, puis `run as.imx hello.s`. Sur le Mac : `cc hello.c`, `as hello.s`.
 - `cc [-c] [-a] [-t code] [-d variables] [-s depart.s] [-I dossier] [-o prog.s] prog.c` (`-a` : ancien cœur, ISA v1.1, sans `LWX SWX SLLI SRLI SRAI` ; un seul `.c` ; la sortie est `prog.s`, ou celle de `-o` ; cc refuse d'écrire sur un de ses fichiers d'entrée) ; `as [-s] [-I dossier] prog.s [prog.imx]` (`-s` : table des étiquettes ; `-I` sur le Mac seulement). Noms de fichiers 8.3 sur l'IM-1.
 - **Écart** : `cc.c` est coupé en plusieurs fichiers inclus (`cclex.c ccexp.c ccgen.c ccopt.c ccreg.c ccsor.c ccdecl.c`) ; `commun.c` (lecture, noms, erreurs, fichiers) sert à `cc` et à `as`.
+- **Débogueur** : `cc/ccg.c` et `cc/asg.c` sont le même source avec `#define DEBOG 1` (`CCG.IMX`, `ASG.IMX`, [rapport 38](38_debogueur.md) §2.1). `CC.IMX` et `AS.IMX` n'en portent pas un mot.
 - Le texte `.S` reste lisible, avec chaque ligne de C en commentaire (option `-c`).
 - **Preuve finale** : dans l'émulateur, `CC.IMX` et `AS.IMX` se recompilent et donnent des fichiers identiques.
 - **v1.2** : tant que l'IM-1 a l'ancien cœur, `cc` et `as` y tournent compilés avec `cc -a` (`CC_A.IMX`, `AS_A.IMX`) ; ils écrivent le même texte et le même programme que les autres, en ISA v1.2 sauf si on leur donne `-a`.

@@ -6,6 +6,9 @@ struct ins *pos;                   /* on ajoute après celle-ci */
 struct ins *libres;
 int nins;
 int nv;                            /* registres virtuels déjà donnés */
+#ifdef DEBOG
+int rnv;                            /* 0, ou le prochain numéro à redonner quand nv == NV */
+#endif
 int nlabf;                         /* étiquettes de la fonction */
 int nent;                          /* mots passés sur la pile aux fonctions appelées */
 
@@ -44,6 +47,13 @@ void em3(int op, int d, int a, int b) { em(op, d, a)->b = b; }
 void emv(int op, int d, int a, int v) { em(op, d, a)->v = v; }
 
 int nreg(void) {
+#ifdef DEBOG
+    if (rnv) {                      /* les numéros resservent : voir marque() */
+        if (rnv == NV) erreur("fonction trop grande");
+        vk[rnv] = 0;
+        return rnv++;
+    }
+#endif
     if (nv == NV) erreur("fonction trop grande");
     vk[nv] = 0;
     return nv++;

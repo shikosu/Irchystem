@@ -35,7 +35,11 @@ enum { B_NOM = 2, B_SYM, B_ENS, B_GRA, B_INS = 7 };
 
 enum {
     NTYP = 180, NSYM = 900, NNOD = 170,
+#ifdef DEBOG
+    NINS = 1024,                   /* ccg : toute la banque ; les variables en mémoire font plus d'instructions */
+#else
     NINS = 832,                    /* instructions par fonction */
+#endif
     NV = 512,                      /* registres virtuels par fonction */
     NLABF = 500,                   /* étiquettes par fonction */
     NENS = 8192,
@@ -106,9 +110,13 @@ enum { EQ, NE, LT, GE, LTU, GEU, GT, LE, GTU, LEU };
 #ifdef IM1
 #define syms ((struct sym *)0xA000)
 #define inss ((struct ins *)0xC000)
+#ifdef DEBOG
+int vk[NV], vs[NV], vv[NV];        /* en RAM : ccg a la place des passes d'optimisation qu'il ne fait pas */
+#else
 #define vk ((int *)0xDA00)
 #define vs ((int *)0xDC00)
 #define vv ((int *)0xDE00)
+#endif
 void b0(int n) { *(int *)0xF060 = n; }
 void b1(int n) { *(int *)0xF061 = n; }
 #else

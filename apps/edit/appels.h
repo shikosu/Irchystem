@@ -4,7 +4,7 @@
 int lit_fichier(void);
 int enregistre(void);
 void compile(void);
-void lance(void);
+void lance(int deb);
 void erreur_suivante(void);
 void quitte(void);
 void reponse(int t);

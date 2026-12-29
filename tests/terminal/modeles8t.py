@@ -191,7 +191,7 @@ def carte_modele(c):
 LISTE_AIDE = ['fichiers   : ls cat rm cp mv wc head tail grep hexdump df',
               'dossiers   : cd pwd mkdir rmdir',
               'programmes : ps kill mem uptime version carte bureau heure eteindre',
-              '             cc as edit ; NOM [ARG...] [&] lance NOM.IRX',
+              '             cc as edit ccd debug ; NOM [ARG...] [&] lance NOM.IRX',
               'médias     : gif play ; run PROG.IMX [ARG...]',
               'shell      : echo set unset sh exit efface aide ; NOM=valeur ; > >>',
               'scripts    : if while for break continue test [ ] true false let read',       # rapport 31 §7

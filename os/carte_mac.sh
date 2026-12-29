@@ -32,6 +32,7 @@ mkdir -p "$D/OBJETS" && cp build/modele/PIECE.OBJ build/modele/CUBE.OBJ "$D/OBJE
 cp $B/BIN/*.IRX "$D/BIN/" || exit 1
 cp build/cc_im1.imx "$D/CC.IMX" || exit 1
 cp build/as_im1.imx "$D/AS.IMX" || exit 1
+cp build/ccg_im1.imx "$D/CCG.IMX" && cp build/asg_im1.imx "$D/ASG.IMX" || exit 1      # ceux du débogueur (rapport 38 §2)
 for n in GIF PLAY FILM; do cp "${IM1_MEDIAS:-$HOME/Documents/IM-1-irchystem/exemples}/$n.IMX" "$D/" || exit 1; done   # rapport 09
 for f in lib/*.h lib/*.c lib/*.s; do cp "$f" "$D/$(basename "$f" | tr a-z A-Z)" || exit 1; done
 cp apps/exemples/suivre.c "$D/SUIVRE.C" || exit 1

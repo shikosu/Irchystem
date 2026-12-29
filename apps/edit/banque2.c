@@ -285,7 +285,7 @@ int enregistre(void) {             /* 1 si c'est fait */
     return 1;
 }
 
-/* ---- compiler (F5), l'erreur suivante (F4), lancer (F6) ---- */
+/* ---- compiler (F5), l'erreur suivante (F4), lancer (F6), déboguer (Maj+F6, rapport 38) ---- */
 char *base(char *d) {              /* le nom sans son extension, dans d ; rend la fin de d */
     int n, i;
     n = strlen(nom);
@@ -348,37 +348,40 @@ int lance_outil(char *l, char *qui) {   /* le code de l'outil ; sa première lig
     return r;
 }
 
-void compile(void) {
+int fabrique(int deb) {            /* deb = 1 : pour le débogueur, par ccg et asg ; rend 1 si tout est fait */
     char l[140], b[70], *p;
     int r, n, k;
     n = strlen(nom);
-    if (n < 2 || nom[n - 2] != '.' || nom[n - 1] != 'C') { msg("F5 : seulement un fichier .C"); return; }
-    if (!enregistre()) return;
+    if (n < 2 || nom[n - 2] != '.' || nom[n - 1] != 'C') { msg(deb ? "Maj+F6 : seulement un fichier .C" : "F5 : seulement un fichier .C"); return 0; }
+    if (!enregistre()) return 0;
     errpos = -1;
     base(b);
-    p = cat(l, "cc.imx -t 0xC000 -d 0xA000 -s IRX0.S ");
+    p = cat(cat(l, deb ? "ccg" : "cc"), ".imx -t 0xC000 -d 0xA000 -s IRX0.S ");
     cat(p, nom);
     tout = 1;
-    if ((r = lance_outil(l, "CC.IMX"))) {
+    if ((r = lance_outil(l, deb ? "CCG.IMX" : "CC.IMX"))) {
         for (k = 0; sortie[k] == '\n' || sortie[k] == ' '; k++) ;
         n = ligne_erreur(k);
         if (n) { errpos = k; sel = 0; va_ligne(n); }
-        return;
+        return 0;
     }
-    p = cat(l, "as.imx ");
+    p = cat(cat(l, deb ? "asg" : "as"), ".imx ");
     p = cat(p, b);
     p = cat(p, ".S ");
     p = cat(p, b);
     cat(p, ".IRX");
-    if (lance_outil(l, "AS.IMX")) return;
+    if (lance_outil(l, deb ? "ASG.IMX" : "AS.IMX")) return 0;
     cat(cat(mes, b), ".IRX fait");
+    return 1;
 }
+void compile(void) { fabrique(0); }
 
-void lance(void) {                 /* F6 */
+void lance(int deb) {              /* F6 ; deb : Maj+F6 */
     char b[70];
     int r;
-    cat(base(b), ".IRX");
-    r = lancer(b);
+    if (deb && !fabrique(1)) return;
+    cat(base(b), deb ? "" : ".IRX");
+    r = deb ? lancer_avec("DEBUG.IRX", b, 0) : lancer(b);
     if (r < 0) cat(cat(mes, b), " : impossible"); else cat(cat(mes, b), " lanc\xE9");
 }
 

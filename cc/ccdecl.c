@@ -343,6 +343,51 @@ struct sym *declfonc(struct type *t, struct nom *n) {
     return s;
 }
 
+#ifdef DEBOG
+/* ---- marques pour le débogueur (ccg.c, rapport 38 §2) ----
+   Une marque est un ASM dont s > 0 : 1 « la ligne v commence ici », 2 variable locale (a : son nom, b : son type, case v de la zone d),
+   3 fin d'un bloc : v variables de moins, 4 variable static (étiquette L<v>). Elle ne détruit aucun registre, mais elle arrête les
+   optimisations, et les variables sont en mémoire : rien ne reste dans un registre d'une ligne à l'autre. */
+int suivi;                         /* 1 : la fonction est dans un fichier de l'utilisateur (un .c inclus seulement par des .c) ;
+                                      0 : une bibliothèque, compilée sans marques, ses variables dans les registres */
+struct ins *marque(int k, int v) {
+    struct ins *i;
+    if (!suivi) return tete;       /* DEB : ses champs ne servent à rien */
+    i = em(ASM, 0, 0);
+    i->s = k;
+    i->v = v;
+    /* D'une ligne à l'autre, aucun registre virtuel ne vit : dans une grande fonction, on redonne les premiers numéros. */
+    if (nv > NV - 64) {
+        while (nv < NV) vk[nv++] = 0;
+        if (!rnv || rnv > NV - 64) rnv = 8;
+    }
+    return i;
+}
+void marquevar(struct sym *s, int k, int v) {
+    struct ins *i;
+    i = marque(k, v);
+    i->d = s->a ? s->a : Z_TAB;
+    i->a = s->n - noms;
+    i->b = s->t - types;
+}
+void locale1(struct type *t, struct nom *n, int zone, int v) {     /* une variable simple : toujours en mémoire, à la même place */
+    struct sym *s;
+    s = nouv(S_TAB, t, n, v);
+    s->a = zone;
+    marquevar(s, 2, v);
+}
+void fichier(void) {               /* suivi, et le nom du fichier au début de la fonction */
+    int i;
+    char *p, *q;
+    suivi = 1;
+    for (i = 0; i <= fp; i++) {
+        for (p = q = fnom[i]; *p; p++) if (*p == '/') q = p + 1;
+        if ((p[-1] | 32) != 'c' || p[-2] != '.') suivi = 0;
+    }
+    if (suivi) { sors(";!\""); sors(q); nl(); }
+}
+#endif
+
 /* ---- instructions ---- */
 void instr(void);
 
@@ -371,6 +416,9 @@ void colle(struct ins *f) {
 
 void ferme(int n) {                /* fin d'un bloc : les noms cachés reparaissent */
     struct sym *s;
+#ifdef DEBOG
+    if (nlocs < n && suivi == 1) marque(3, n - nlocs);
+#endif
     while (nlocs < n) {
         s = syms + nlocs++;
         lie(s->n, s->o);
@@ -414,6 +462,10 @@ void declloc(void);
 void boucle(int pour) {
     struct ins *a, *pas, *test;
     int lt, lc, sb, sc, n, sbl;
+#ifdef DEBOG
+    int l;
+    l = lig;
+#endif
     sb = lbrk; sc = lcont;
     lbrk = netiq();
     lcont = netiq();
@@ -432,6 +484,9 @@ void boucle(int pour) {
     a = pos;
     em(LBEG, 0, 0);
     ici(lt);
+#ifdef DEBOG
+    marque(1, l);
+#endif
     if (pour) {
         if (jt != ';') { nnod = 0; br(expr(), 1, lc); } else saut(lc);
         attend(';');
@@ -440,6 +495,9 @@ void boucle(int pour) {
     test = coupe(a->n);
     if (pour) {
         ici(lcont);
+#ifdef DEBOG
+        marque(1, l);
+#endif
         if (jt != ')') effet();
         attend(')');
         pas = coupe(a->n);
@@ -506,9 +564,22 @@ void iswitch(void) {
     defaut = 0;
     suiv();
     r = gx(parenth(), 0);
+#ifdef DEBOG
+    int v;
+    v = ntab++;                    /* la valeur attend dans la pile : son numéro a pu resservir */
+    if (ntab > tabmax) tabmax = ntab;
+    em(SW, 0, 6)->b = r;
+    pos->s = Z_TAB; pos->v = v;
+#endif
     a = pos;
     instr();
     f = coupe(a);
+#ifdef DEBOG
+    ntab = v;
+    r = nreg();
+    em(LW, r, 6);
+    pos->s = Z_TAB; pos->v = v;
+#endif
     repartit(r, cbase, ncas, defaut ? defaut : lbrk);
     colle(f);
     ici(lbrk);
@@ -539,16 +610,41 @@ void declloc(void) {               /* déclarations dans une fonction */
             s->k = S_VAR;
             v = si('=');
             definit(s, v);
+#ifdef DEBOG
+            v = -s->a;
+            s->a = 0;
+            marquevar(s, 4, v);
+            s->a = -v;
+#endif
         } else if (u->k == T_ARR || u->k == T_STR) {
             s = nouv(S_TAB, u, n, ntab);
+#ifdef DEBOG
+            if (u->n) marquevar(s, 2, ntab);
+#endif
             if (si('=')) {
                 v = initial(u, ntab, 0);
                 if (!u->n) s->t = partage(T_ARR, u->b, v);
             }
+#ifdef DEBOG
+            if (!u->n) marquevar(s, 2, ntab);
+#endif
             ntab += taille(s->t);
             if (ntab > tabmax) tabmax = ntab;
         } else {
             taille(u);
+#ifdef DEBOG
+            if (suivi) {
+                locale1(u, n, 0, v = ntab++);
+                if (ntab > tabmax) tabmax = ntab;
+                if (si('=')) {
+                    nnod = 0;
+                    x = affect();
+                    scal(x);
+                    gv(nd(N_AFF, u, mem(adrs(Z_TAB, v, tuns), u), x));
+                }
+                continue;
+            }
+#endif
             v = nreg();
             nouv(S_LOC, u, n, v);
             if (si('=')) {
@@ -608,6 +704,9 @@ void instr(void) {
     int x, y, sc, v, k;
     nnod = 0;
     x = jt;
+#ifdef DEBOG
+    if (x != '{' && x != ';' && x != J_CASE && x != J_DEFAULT) marque(1, lig);
+#endif
     switch (x) {
     case '{': bloc(); suiv(); return;
     case ';': suiv(); return;
@@ -638,6 +737,9 @@ void instr(void) {
         if (jt != J_WHILE) erreur("'while' attendu");
         suiv();
         ici(lcont);
+#ifdef DEBOG
+        marque(1, jlig);
+#endif
         br(parenth(), 1, x);
         em(LEND, 0, 0);
         ici(lbrk);
@@ -696,6 +798,9 @@ void fonction(struct sym *f) {     /* corps de la fonction f ; jt == '{' */
     fsym = f;
     section('o');
     morceau(f);
+#ifdef DEBOG
+    fichier();
+#endif
     nins = nlabf = nent = nsca = ntab = tabmax = lbrk = lcont = nsw = ncas = 0;
     libres = 0;
     nlocs = sbloc = NSYM;
@@ -706,6 +811,9 @@ void fonction(struct sym *f) {     /* corps de la fonction f ; jt == '{' */
     n = f->t->n;
     if (n < 0) n = 0;
     variad = n >> 8;
+#ifdef DEBOG
+    rnv = 0;
+#endif
     n &= 255;
     if (variad) for (k = 0; k < 3; k++) {
         em(SW, 0, 6)->b = k + 1;
@@ -713,6 +821,16 @@ void fonction(struct sym *f) {     /* corps de la fonction f ; jt == '{' */
     }
     for (k = 0; k < n; k++) {
         if (!pnom[k]) erreur("nom de parametre attendu");
+#ifdef DEBOG
+        if (suivi) {               /* les trois premiers sont rangés d'abord, nommés ensuite */
+            if (k < 3 && !variad) {
+                em(SW, 0, 6)->b = k + 1;
+                pos->s = Z_TAB; pos->v = k;
+                ntab = tabmax = k + 1;
+            }
+            continue;
+        }
+#endif
         v = nreg();
         nouv(S_LOC, ptyp[k], pnom[k], v);
         if (k > 2 || variad) {     /* déjà en mémoire */
@@ -721,7 +839,17 @@ void fonction(struct sym *f) {     /* corps de la fonction f ; jt == '{' */
             pos->s = Z_ENT; pos->v = k - 3;
         } else em(MOV, v, k + 1);
     }
+#ifdef DEBOG
+    if (suivi) for (k = 0; k < n; k++) {
+        if (k > 2 || variad) locale1(ptyp[k], pnom[k], Z_ENT, k - 3); else locale1(ptyp[k], pnom[k], 0, k);
+    }
+#endif
     bloc();
+#ifdef DEBOG
+    marque(1, lig);                /* l'accolade fermante */
+    suivi = suivi | 2;             /* ferme() ne marque plus rien */
+    rnv = 0;                       /* le coloriage, lui, prend des numéros neufs */
+#endif
     ferme(NSYM);
     k = f->n == nmain;
     if (k) emv(LI, 1, 0, 0);
@@ -730,6 +858,7 @@ void fonction(struct sym *f) {     /* corps de la fonction f ; jt == '{' */
 
     for (k = 8; k < nv; k++) if (vk[k] & 8) vk[k] |= 16;
     rejette();
+#ifndef DEBOG
     retdirect = 1;
     entre = 0;
     sauts();
@@ -737,6 +866,7 @@ void fonction(struct sym *f) {     /* corps de la fonction f ; jt == '{' */
     if (!(sans & 2)) horsboucles();
     if (!(sans & 4)) local();
     if (!(sans & 8)) terminal();
+#endif
     entre = 1;
     sauts();
     registres();
@@ -807,4 +937,16 @@ void programme(void) {
         s = syms + st;
         if (s->k == S_VAR && s->c && !s->a) { morceau(s); place(s); }
     }
+#ifdef DEBOG
+    for (s = syms + NZONE; s < syms + nsym; s++) if (s->k == S_VAR && s->n) {
+        sors(";!#"); sornom(s->n);
+        sors(" %"); sornom(s->n);
+        ecrire(' '); stype(s->t); nl();
+    }
+    for (t = types; t < types + ntyp; t++) if (t->k == T_STR) for (s = t->m; s; s = s->x) {
+        sors(";!."); sornom(s->n);
+        ecrire(' '); sorn(t - types); ecrire(' '); sorn(s->v);
+        ecrire(' '); stype(s->t); nl();
+    }
+#endif
 }

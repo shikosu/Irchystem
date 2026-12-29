@@ -53,6 +53,9 @@ void sauts(void) {
                 while (j->op != LAB && j != tete) {        /* jamais atteint */
                     k = j;
                     j = j->n;
+#ifdef DEBOG
+                    if (k->op == ASM && k->s) continue;            /* une marque reste, même là où l'on ne passe jamais */
+#endif
                     if (k->op != LBEG && k->op != LEND) {
                         if (estsaut(k->op)) tb[k->v]--;
                         ote(k);

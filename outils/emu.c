@@ -1,6 +1,6 @@
 /* emu.c : émulateur rapide de l'IM-1, pour les tests du compilateur (Mac, clang).
  *
- *   emu [-v] [-a] [-s] [-n instructions] [-g fichier] [-p symboles] [-c coûts] programme.imx [arguments]
+ *   emu [-v] [-a] [-s] [-n instructions] [-g fichier] [-m fichier] [-p symboles] [-c coûts] programme.imx [arguments]
  *
  * Mêmes instructions, drapeaux et cycles qu'outils/im1emu.py, mais le moniteur n'y est pas : ses
  * appels 0x10 (putc), 0x11 (getc), 0x12 (puts), 0x13 et l'API fichiers 0x15 sont faits par le Mac et
@@ -22,6 +22,7 @@
  *
  * Chronomètre, pour tests/c/perf : écrire 1 en 0xF0F8 le lance, 0 l'arrête ; -v l'affiche.
  * -t suit chaque instruction, -v affiche les cycles et la pile au plus profond, -g garde les mots écrits dans GFX_CMD,
+ * -m garde, à la fin ou à l'arrêt sur une faute, les 8 192 mots de la fenêtre 0xA000 (octet haut d'abord),
  * -p mesure le temps passé dans chaque fonction (table de « as -s »).
  * -s compte les paires d'instructions qu'une instruction nouvelle ferait en une (gain d'un cycle chacune) :
  *    LLI puis décalage par ce registre, ADD puis LW/SW dont c'est la base, comparaison dans R0 puis Bcc,
@@ -52,8 +53,18 @@ static uint64_t chr, chn, dc, dn;    /* chronomètre : totaux, départs */
 static uint64_t st[2][5];            /* -s : paires, en tout et pendant le chronomètre */
 static int stat, chon, pop = -1, pd, pfn;
 
+static const char *fmem;             /* -m */
+static void garde(void) {
+    FILE *f;
+    int i;
+    if (!fmem || !(f = fopen(fmem, "wb"))) return;
+    for (i = 0; i < 8192; i++) { putc(sd[bank[0] << 13 | i] >> 8, f); putc(sd[bank[0] << 13 | i] & 255, f); }
+    fclose(f);
+}
+
 static void mort(const char *m, int pc) {
     fflush(stdout);
+    garde();
     fprintf(stderr, "emu : %s ; PC=%04X R1=%04X R2=%04X R3=%04X R4=%04X R5=%04X R6=%04X R7=%04X, %llu instructions\n",
             m, pc, r[1], r[2], r[3], r[4], r[5], r[6], r[7], (unsigned long long)ins);
     exit(99);
@@ -171,6 +182,7 @@ int main(int argc, char **argv) {
         else if (argv[i][1] == 't') suit = 1;
         else if (argv[i][1] == 'n') maxi = strtoull(argv[++i], 0, 0);
         else if (argv[i][1] == 'g') gfx = fopen(argv[++i], "w");
+        else if (argv[i][1] == 'm') fmem = argv[++i];
         else if (argv[i][1] == 'p') syf = argv[++i];
         else if (argv[i][1] == 's') stat = 1;
         else if (argv[i][1] == 'a') ancien = 1;
@@ -295,6 +307,7 @@ int main(int argc, char **argv) {
         prof[q] += cyn - c0;
     }
     fflush(stdout);
+    garde();
     if (r[4] != 0x4444 || r[5] != 0x5555 || r[6] != 0x7FE0) mort("R4, R5 ou R6 non rendus au moniteur", 0x0FFF);
     if (verb) fprintf(stderr, "cycles %llu nouveau %llu instructions %llu pile %d gfx %ld\n", (unsigned long long)cyc, (unsigned long long)cyn, (unsigned long long)ins,
                       minsp == 0xFFFF ? 0 : 0x7C00 - minsp, ngfx);

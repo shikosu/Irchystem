@@ -162,6 +162,26 @@ cc FICHIER.C
 @as
 as FICHIER.S
   Assemble : FICHIER.IRX.
+@ccd
+ccd FICHIER.C
+  Compile pour le débogueur : FICHIER.IRX, un peu plus long et plus lent,
+  et FICHIER.SYM (les lignes et les variables). Puis : debug FICHIER
+@debug
+debug NOM [ARG...]
+  Essaie NOM.IRX pas à pas ; d'abord : ccd NOM.C. Il s'arrête à la
+  première ligne de main, et de lui-même sur une division par zéro, un
+  pointeur nul ou perdu, une pile pleine, un saut hors du code.
+  F5 : continuer. F6 : arrêter tout de suite. Maj+F5 : recommencer.
+  F10 : ligne suivante. F11 : entrer dans la fonction. Maj+F11 : en
+  sortir. F9 ou un clic dans la marge : point d'arrêt sur la ligne ;
+  Maj+F9 : sa condition (i == 5), ou un nombre de passages.
+  Taper un nom (i, t[3], p->x) puis Entrée : suivre cette variable.
+  Cliquer sur une variable, puis Entrée : changer sa valeur. F2 : en
+  hexadécimal, en caractère. Suppr : ne plus la suivre.
+  Rouge : la valeur vient de changer.
+  Cliquer dans la pile des appels : les variables de cette fonction.
+  Pas de programme à deux banques (terminal, edit...), ni outil() ou
+  plein() ; quatre banques au plus. Dans l'éditeur : Maj+F6.
 @gif
 gif FICHIER.IMA
   Joue un GIF en plein écran, en boucle. Une touche arrête.
@@ -195,7 +215,7 @@ run PROG.IMX [ARG...]
 @edit
 edit FICHIER
   Ouvre l'éditeur de texte sur FICHIER. Ctrl+S enregistre, Ctrl+Q quitte,
-  F5 enregistre et compile.
+  F5 enregistre et compile, F6 lance, Maj+F6 compile et débogue.
   Molette : trois lignes par cran ; le curseur ne bouge pas, et la touche
   suivante ramène à lui.
 @echo

@@ -213,7 +213,7 @@ void aide(void) {
     dit(10, "Ctrl+G                       aller \xE0 la ligne");
     dit(11, "Ctrl+S ou F2                 enregistrer");
     dit(12, "Ctrl+Q ou F10                quitter");
-    dit(13, "F5, F4, F6                   compiler un .C, erreur suivante, lancer");
+    dit(13, "F5, F4, F6                   compiler un .C, erreur suivante, lancer ; Maj+F6 : d\xE9" "boguer");
     dit(14, "F8                           couleurs, oui ou non");
 }
 
@@ -479,7 +479,7 @@ void simple(int t, int maj) {      /* une touche sans Ctrl */
     else if (t == K_F3) { suivant(maj ? -1 : 1); tout = 1; }
     else if (t == K_F4) { erreur_suivante(); tout = 1; }
     else if (t == K_F5) compile();
-    else if (t == K_F6) lance();
+    else if (t == K_F6) lance(maj);
     else if (t == K_F8) { couleurs = !couleurs; msg(couleurs ? "couleurs : oui" : "couleurs : non"); tout = 1; }
     else if (t >= 32 && t < 256 && t != 127) insere(t);
 }
