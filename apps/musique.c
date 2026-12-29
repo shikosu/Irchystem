@@ -86,6 +86,9 @@ unsigned ts;                       /* secteurs lus depuis le dernier saut */
 int tr, fini_lu;
 struct long32 reste_s;             /* secteurs du fichier pas encore lus */
 struct long32 ic;                  /* le rang du cluster en cours dans le fichier */
+/* les repères : le cluster de rang i x 2^jalon, noté au passage, pour ne pas repartir du début de la chaîne à chaque saut */
+unsigned rep_h[64], rep_l[64];
+int nrep, jalon;
 unsigned clh, cll, cl0h, cl0l;
 int cls;
 unsigned fat[256], fah, fal, sec[256];
@@ -550,16 +553,30 @@ void secteur_du_cluster(unsigned *h, unsigned *l) {   /* le secteur (compte de l
     *l = b;
 }
 
+void note_repere(void) {           /* ic vient d'avancer d'un cluster */
+    if (!(ic.l & (1u << jalon) - 1) && (ic.h << 16 - jalon | ic.l >> jalon) == nrep && nrep < 64) {
+        rep_h[nrep] = clh;
+        rep_l[nrep++] = cll;
+    }
+}
+
 /* Se placer au secteur k du fichier (cls < taille d'un cluster après) ; 0 : la chaîne est trop courte */
 int place_secteur(struct long32 *k) {
-    struct long32 c;
+    struct long32 c, r;
     int i;
     c.h = k->h; c.l = k->l;
     for (i = FS_SH; i; i--) { c.l = c.l >> 1 | c.h << 15; c.h >>= 1; }
-    if (moins32(&c, &ic)) { clh = cl0h; cll = cl0l; ic.h = ic.l = 0; }
+    i = c.h << 16 - jalon | c.l >> jalon;              /* le repère d'avant c, le plus proche */
+    if (i >= nrep) i = nrep - 1;
+    r.h = (unsigned)i >> 16 - jalon;
+    r.l = i << jalon;
+    if (moins32(&c, &ic) || moins32(&ic, &r)) {
+        clh = rep_h[i]; cll = rep_l[i]; ic.h = r.h; ic.l = r.l;
+    }
     while (moins32(&ic, &c)) {
         if (!suivant(&clh, &cll)) return 0;
         ajoute32(&ic, 1);
+        note_repere();
     }
     cls = k->l & (1 << FS_SH) - 1;
     return 1;
@@ -576,6 +593,7 @@ void remplit(int n) {
         if (cls == spc) {
             if (!suivant(&clh, &cll)) { fini_lu = 1; return; }
             ajoute32(&ic, 1);
+            note_repere();
             cls = 0;
         }
         a = clh; b = cll;
@@ -589,7 +607,7 @@ void remplit(int n) {
         i = sd_lit(h, l, m, 0);
         if (i < m) { sd_faute = fini_lu = 1; return; }
         cls += m;
-        while (cls > spc) { cls -= spc; if (!++cll) clh++; ajoute32(&ic, 1); }
+        while (cls > spc) { cls -= spc; if (!++cll) clh++; ajoute32(&ic, 1); note_repere(); }
         ote32(&reste_s, m);
         n -= m;
     }
@@ -1105,6 +1123,7 @@ int prend_son(void) {              /* 1 : nous sommes le lecteur */
 
 void joue(char *nom) {
     int t[3], r, i;
+    unsigned a_c;
     son(0x80);
     etat = ARRET;
     dit(0);
@@ -1122,6 +1141,10 @@ void joue(char *nom) {
     taille_f.h = t[0]; taille_f.l = t[1];
     if (!prend_son()) return;
     clh = cl0h; cll = cl0l; ic.h = ic.l = 0; cls = 0; fok = 0;
+    /* au plus 64 repères pour tout le fichier : un tous les 2^jalon clusters (un au moins, pour que 16 - jalon reste < 16) */
+    a_c = (taille_f.h << 7 | taille_f.l >> 9) >> FS_SH;
+    for (jalon = 1; a_c >> jalon >= 63; jalon++) ;
+    rep_h[0] = cl0h; rep_l[0] = cl0l; nrep = 1;
     r = en_tete();
     if (r) { arrete(r == 1 ? "format non reconnu" : "erreur de lecture"); return; }
     if (!va(0)) { arrete("erreur de lecture"); return; }
