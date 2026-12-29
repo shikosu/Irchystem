@@ -37,7 +37,7 @@
    à l'image suivante. Appui sur une ligne déjà choisie : le choix reste entier (pour le glisser), et se réduit à elle au
    lâcher sans mouvement. Échap pendant le geste : rien.
    Nom sur la ligne (F2, ou +Doss. : une ligne de plus en tête, icône de dossier) : champ blanc à bord noir x 25-132, majuscules,
-   12 caractères, curseur à la fin ; Retour arrière efface un caractère, Suppr efface tout ; Entrée valide, Échap ou un clic
+   12 caractères, curseur à la fin au départ (← → Début Fin le bougent) ; Retour arrière efface le caractère d'avant, Suppr celui d'après, ou tout si le curseur est à la fin ; Entrée valide, Échap ou un clic
    n'importe où abandonne. Un nom refusé laisse le champ ouvert. Un caractère interdit s'écrit dans
    le champ et l'état le dit tout de suite (« pas d'espace dans un nom », « caractère refusé dans un nom : * » : " * + , / : ; <
    = > ? [ \ ] | et hors de l'ASCII) ; Entrée dit alors « nom invalide ». Au 13e caractère, rien : « 12 caractères au plus ».
@@ -86,6 +86,7 @@
 #include "im1.h"
 #include "banques.h"
 #include "arret.h"
+#include "saisie.h"
 #define G
 #include "vars.h"
 #include "appels.h"
@@ -883,6 +884,7 @@ void renomme(void) {
     ent_lit(ren, ent);
     strcpy(vieux, ent);
     strcpy(saisie, ent);
+    pos = strlen(saisie);
     montre_ligne(ren);
     cur = ancre = ren;
     mode = M_NOM;
@@ -890,7 +892,7 @@ void renomme(void) {
 
 void nouveau(void) {
     ren = -1;
-    saisie[0] = 0;
+    saisie[0] = pos = 0;
     haut = 0;
     mode = M_NOM;
 }
@@ -928,7 +930,11 @@ void applique_nom(void) {          /* « saisie » devient le nom de « vieux »
 void valide_nom(void) {
     char p[PMAX];
     int r, t[3], i;
-    if (!nom_bon(saisie)) { message("nom invalide"); return; }
+    if (!nom_bon(saisie)) {        /* 8.3 : dire la règle, sauf si l'état dit déjà quel caractère est refusé */
+        for (i = 0; saisie[i] && !interdit(saisie[i]); i++) ;
+        message(saisie[i] || !i ? "nom invalide" : "nom invalide : 8 lettres, puis .ABC (3 au plus)");
+        return;
+    }
     if (!joint(p, ici, saisie)) { message("chemin trop long"); return; }
     if (ren >= 0 && !strcmp(saisie, vieux)) { mode = M_NORM; return; }
     if (op(4, p, t) != -1) { message2(saisie, "existe d\xE9j\xE0"); return; }
@@ -955,14 +961,11 @@ void saisit(int c, int mods) {
     n = strlen(saisie);
     if (c == T_ECHAP) mode = M_NORM;
     else if (c == T_ENTREE) valide_nom();
-    else if (c == T_ARRIERE) { if (n) saisie[n - 1] = 0; }
-    else if (c == T_SUPPR) saisie[0] = 0;
-    else if (!(mods & 0x11) && c >= 32 && c < 256) {
+    else if (!saisie_touche(saisie, &pos, c) && !(mods & 0x11) && c >= 32 && c < 256) {
         if (interdit(c) || n >= 12) texte_refus(c);   /* écrit quand même : on le voit, et Entrée dira « nom invalide » */
         if (n >= 12) return;
         if (c >= 'a' && c <= 'z') c -= 32;
-        saisie[n] = c;
-        saisie[n + 1] = 0;
+        saisie_met(saisie, &pos, c);
     }
     if (mode == M_NOM && c != T_ENTREE)        /* tant que le champ garde un caractère interdit, l'état le dit */
         for (n = 0; saisie[n]; n++) if (interdit(saisie[n])) { texte_refus(saisie[n]); break; }

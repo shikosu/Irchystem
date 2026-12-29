@@ -114,6 +114,16 @@ Pour le meilleur son, prépare le `.WAV` sur le Mac :
 afconvert -f WAVE -d LEI16@15750 -c 1 morceau.mp3 MORCEAU.WAV
 ```
 
+## Résultats sur les vraies cartes (Téo, 29/12/2026)
+
+**Série A : tout marche.** Noyau `0f03` ; pile du noyau : 3 837 mots jamais touchés (3 905 dans l'émulateur) ; 1 691 520 mots graphiques libres ; AltGr juste ; `fsck` : code 0.
+
+- A7 : les flèches ne bougeaient pas le curseur dans un nom, et « nom invalide » n'expliquait rien. Corrigé ([rapport 34](34_gestionnaire_de_fichiers.md) §9), pas encore essayé sur les cartes.
+- A8 : quelques à-coups en étirant la fenêtre pendant une copie. À mesurer.
+- A10 : `Free space in FSInfo block is unset` est normal : le noyau efface exprès ce compteur, qui n'est qu'une aide, dès qu'il écrit.
+
+Séries B et C : à faire.
+
 ## Si ça ne va pas
 
 - **Une panne qu'on ne voit pas dans l'émulateur** est le vrai risque. Note le numéro de la ligne, ce que tu as fait juste avant, ce qui tournait à côté, et prends une photo de l'écran.

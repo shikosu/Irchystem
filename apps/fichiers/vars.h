@@ -31,6 +31,7 @@ G int libre_t[5], libre_et;        /* place_carte : 1 le compte est en cours, 0 
 G int mode, qui;                   /* M_..., et la question posée */
 G char qtexte[80];
 G char saisie[16];                 /* le nom qu'on écrit */
+G int pos;                         /* le curseur dedans (lib/saisie.h) */
 G int ren;                         /* la ligne que l'on renomme ; -1 : un nouveau dossier */
 G int cnb;                         /* le presse-papiers de la fenêtre : nombre de noms */
 G char orph;                       /* le chiffre du ~Rn.TMP où l'ancien fichier est resté ; 0 : aucun */

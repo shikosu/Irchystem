@@ -89,3 +89,10 @@ Une banque de code si possible (8 192 mots) ; sinon deux ([rapport 16](16_deux_b
 - Copie : 2 Mo en 18 s, bureau vivant. 401 petits fichiers : 54 s ; leur suppression : 29 s.
 - **Carte retirée pendant un déplacement qui remplace** : l'ancien fichier peut n'être plus que sous `~R0.TMP`, dans le dossier d'arrivée. Le message le dit.
 - Une carte retirée en pleine écriture garde quelques clusters perdus : `fsck` les rend, sur le Mac.
+
+## 9. Après le premier essai sur les vraies cartes (29/12/2026)
+
+Deux défauts trouvés par Téo en écrivant un nom :
+
+- **Le curseur ne bougeait pas.** ← → Début Fin le bougent ; on insère à sa place ; Retour arrière efface le caractère d'avant, Suppr celui d'après. Suppr avec le curseur à la fin efface tout, comme avant. Code commun : `lib/saisie.h`.
+- **« nom invalide » ne disait pas pourquoi.** `ESSAI_TEST` a dix lettres. Message : `nom invalide : 8 lettres, puis .ABC (3 au plus)`. Il reste `nom invalide` pour un nom vide ou un caractère interdit, que l'état a déjà nommé.

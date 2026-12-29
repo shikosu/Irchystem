@@ -937,6 +937,11 @@ class Essai:
         t = lire_texte(z, 28, (y + 1, y + 2, y), 13)
         return t.rstrip().rstrip('?_|').rstrip()
 
+    @staticmethod
+    def refus(nom):
+        """§9 : le message d'un nom refusé : la règle 8.3, sauf si un caractère interdit (l'état l'a déjà dit) ou rien n'est écrit."""
+        return 'nom invalide' if not nom or re.search(r'[^!-~]|["*+,/:;<=>?\[\\\]|]', nom) else 'nom invalide : 8 lettres, puis .ABC (3 au plus)'
+
     def renommer(self, f, ancien, nouveau, par='souris', attendu=None):
         """attendu : None = réussi ; 'nom invalide' / 'NOM : existe déjà' = refusé, le champ reste ouvert."""
         self.choisir(f, [ancien])
@@ -955,7 +960,7 @@ class Essai:
             self.b.images(10)
             self.ok(t + ' : la ligne montre le nouveau nom', any(l.nom == cible for l in self.lignes(f)) or len(d) > f.nlignes, self.lignes(f))
         else:
-            self.egal(t + ' : refusé', self.message(f), attendu)
+            self.egal(t + ' : refusé', self.message(f), self.refus(nouveau) if attendu == 'nom invalide' else attendu)
             self.ok(t + ' : le champ reste ouvert', self.champ(f, k) == cible[:12], 'champ lu %r' % self.champ(f, k))
             self.touche(K_ECHAP)
             self.b.images(8)
@@ -976,7 +981,7 @@ class Essai:
             d[nom.upper()] = {}
             self.ok(t + ' : la ligne est là', any(l.nom == nom.upper() and l.taille == 'dossier' for l in self.lignes(f)) or len(d) > f.nlignes, self.lignes(f))
         else:
-            self.egal(t + ' : refusé', self.message(f), attendu)
+            self.egal(t + ' : refusé', self.message(f), self.refus(nom) if attendu == 'nom invalide' else attendu)
             self.touche(K_ECHAP)
             self.b.images(8)
         self.verifier(t)
@@ -1361,6 +1366,41 @@ def G07_renommer():
     e.ok('« a b » : refusé, ou renommé en AB ; le fichier est entier', d.get('E.TXT') == b'e' or d.get('AB') == b'e', sorted(d))
     e.note('« a b » tapé : %s' % ('refusé' if 'E.TXT' in d else 'l\'espace est ignoré, le fichier s\'appelle AB'))
     e.disque = vrai
+
+
+def G07b_curseur():
+    """§9 : ← → Début Fin bougent le curseur ; Retour arrière et Suppr agissent à sa place ; on insère au milieu ; Suppr au bout efface tout."""
+    e = Essai('G07b_curseur')
+    f = ouvrir_t(e, {'ESSAI1.TXT': b'abc', 'Z.TXT': b'z'})
+
+    def geste(t, ancien, touches, nouveau):
+        e.choisir(f, [ancien])
+        e.touche(K_F2)
+        for x in touches:
+            e.taper(x) if isinstance(x, str) else e.touche(x)
+        e.touche(K_FIN)
+        e.b.images(4)
+        e.egal(t + ' : le champ', e.champ(f, e_k(nouveau, ancien)), nouveau)
+        e.touche(K_ENTREE)
+        e.b.images(20)
+        d = noeud(e.disque, f.dossier)
+        d[nouveau] = d.pop(ancien)
+        e.dernier_clic = None
+        e.verifier(t)
+
+    def e_k(nouveau, ancien):
+        return sorted(noeud(e.disque, f.dossier)).index(ancien)
+    G, D = K_GAUCHE, K_DROITE
+    geste('4 fois ←, Retour arrière', 'ESSAI1.TXT', [G] * 4 + [K_RETOUR], 'ESSAI.TXT')
+    geste('Début, une lettre', 'ESSAI.TXT', [K_DEBUT, 'm'], 'MESSAI.TXT')
+    geste('Début, Suppr', 'MESSAI.TXT', [K_DEBUT, K_SUPPR], 'ESSAI.TXT')
+    geste('Début, 2 fois →, insérer', 'ESSAI.TXT', [K_DEBUT, D, D, 'abc'], 'ESABCSAI.TXT')
+    geste('20 fois ← : le curseur reste au début ; Retour arrière n\'y fait rien', 'ESABCSAI.TXT', [G] * 20 + [K_RETOUR, K_SUPPR, K_SUPPR], 'ABCSAI.TXT')
+    geste('20 fois → : il reste à la fin', 'ABCSAI.TXT', [K_DEBUT] + [D] * 20 + [K_RETOUR], 'ABCSAI.TX')
+    geste('Suppr à la fin : tout', 'ABCSAI.TX', [K_SUPPR, 'neuf'], 'NEUF')
+    geste('au milieu, champ plein : rien de plus', 'NEUF', ['1234.abc', K_DEBUT, 'x'], 'NEUF1234.ABC')
+    e.nouveau_dossier(f, 'ESSAI_TEST', attendu='nom invalide')
+    e.nouveau_dossier(f, 'ESSAI_T')
 
 
 def G08_nouveau():
@@ -2959,7 +2999,7 @@ def programme(marque):
     return _prog_src.replace(motif, b''.join(bytes((0, ord(c))) for c in marque.ljust(8, '\0')))
 
 
-SCENARIOS = [G01_affichage, G02_selection, G03_navigation, G05_copier, G06_deplacer, G07_renommer, G08_nouveau, G09_supprimer, G10_remplacer,
+SCENARIOS = [G01_affichage, G02_selection, G03_navigation, G05_copier, G06_deplacer, G07_renommer, G07b_curseur, G08_nouveau, G09_supprimer, G10_remplacer,
              G11_glisser, G12_refus, G13_proteges, G14_huit_niveaux, G15_quatre_cents, G16_deux_mo, G17a_echap_copie, G17b_echap_copie,
              G17c_bouton_arreter, G17d_echap_remplacer, G18a_arret_suppression, G18b_arret_deplacement, G19a_carte_pleine, G19b_remplacer_echoue,
              G19c_pleine_dossiers, G19d_fragmentee, G20a_retrait_copie, G20b_retrait_suppr_depl, G20c_retrait_remplacer, G20d_dossier_plein, G21a_eteindre, G21b_fermer,

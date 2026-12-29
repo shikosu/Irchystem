@@ -57,7 +57,7 @@ void champ(int y) {                /* le nom qu'on écrit, sur la ligne */
     rect(f, 25, y, 108, RH, BLANC);
     cadre(25, y, 108, RH, NOIR);
     texte(f, 28, y + 1, saisie, NOIR, BLANC);
-    rect(f, 28 + 8 * strlen(saisie), y + 2, 2, 14, NOIR);
+    rect(f, 28 + 8 * pos, y + 2, saisie[pos] ? 1 : 2, 14, NOIR);      /* mince devant une lettre, pour ne pas la cacher */
 }
 
 void dessine_ligne(int k) {        /* la k-ième ligne montrée */
