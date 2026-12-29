@@ -81,7 +81,7 @@ Un lot est fini quand ses bancs et la régression sont à 0 échec sur v2lv, ave
 
 ## 4 bis. Où en est chaque lot (29/12/2026)
 
-Vérifié dans l'émulateur (v2lv), puis **par Téo sur les vraies cartes le 29/12/2026, noyau `0f03` : les trois séries sont bonnes** ([fiche_essai_os_complet.md](fiche_essai_os_complet.md)). Pas encore sur les cartes : la répétition des touches (noyau `0f04`), le curseur dans les noms, `IMV3`.
+Vérifié dans l'émulateur (v2lv), puis **par Téo sur les vraies cartes le 29/12/2026, noyau `0f03` : les trois séries sont bonnes** ([fiche_essai_os_complet.md](fiche_essai_os_complet.md)). Second paquet, noyau `0f04` (répétition des touches, curseur dans les noms, modeleur à 512 faces, `IMV3`) : **validé aussi le même jour** ([fiche_essai_paquet2.md](fiche_essai_paquet2.md)).
 
 | Lot | État | Rapport |
 |---|---|---|
@@ -91,7 +91,7 @@ Vérifié dans l'émulateur (v2lv), puis **par Téo sur les vraies cartes le 29/
 | P3 (débogueur) | fait | 38 |
 | P4 (`cc`) | rien à faire : `CC.IMX` n'a pas la place ; `CCG.IMX` sert au débogueur | 38 §2 |
 | J1, J2 (musique, jeux) | faits | 32, 37 |
-| J3 (`IMV3`) | en cours | 39 |
+| J3 (`IMV3`) | fait | 39 |
 | J4 (grand modeleur) | remplacé par le modeleur à 512 faces de Téo, fusionné ; 1 024 faces seulement si 512 bloque vraiment | [28_modeleur_512](28_modeleur_512.md), 40 |
 
 ## 5. La référence, avant toute modification (28/12)

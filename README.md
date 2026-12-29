@@ -6,11 +6,17 @@ Un système à fenêtres et à souris pour l'IM-1, avec son propre C et de la 3D
 - **Pensé pour l'IM-1** : processeur 16 bits maison, carte graphique maison, souris USB, carte microSD.
 - **Un C maison** : le compilateur `cc` est écrit dans le C qu'il compile. Il tourne sur l'IM-1 lui-même (`CC.IMX`, depuis la carte SD).
 - **De la 3D en fil de fer** : une bibliothèque (`lib/trois_d.h`) et un jeu, Lune, où l'on pose un module lunaire à la souris ou au clavier. La carte graphique fait la rotation, la perspective et les lignes.
-- **Tout est vérifié dans un émulateur** avant d'aller sur les cartes : 232 + 199 + 327 bancs (souvent au pixel près), plus ceux du compilateur.
+- **Un bureau complet** : gestionnaire de fichiers, réglages, moniteur système, dessin, images `.BMP`, musique `.WAV`, vidéo 640 × 360, calculatrice, jeux, modeleur 3D à 512 faces.
+- **De quoi programmer sur la machine** : un shell (tubes, `if`, `while`, `for`, scripts), un éditeur avec les couleurs du C, le compilateur, et un débogueur (points d'arrêt, pas à pas, variables).
+- **Tout est vérifié dans un émulateur**, souvent au pixel près, puis essayé sur les vraies cartes. Noyau `0x0F04` validé sur les cartes le 29/12/2026 ([fiche](rapports/fiche_essai_paquet2.md)).
 
-Voilà ce que ça doit donner (maquette, pas une capture) :
+Des captures de l'émulateur : le bureau au démarrage, le débogueur qui a trouvé un pointeur nul, et une vidéo dans sa fenêtre (*Big Buck Bunny*, © 2008 Blender Foundation, www.bigbuckbunny.org, CC BY 3.0).
 
-![Le bureau d'Irchystem](maquettes/bureau_1280x720.png)
+![Le bureau d'Irchystem](rapports/images/bureau.png)
+
+![Le débogueur](rapports/images/debogueur.png)
+
+![Une vidéo IMV3](rapports/images/video_imv3.png)
 
 ## 1. Le dossier
 
@@ -18,7 +24,7 @@ Voilà ce que ça doit donner (maquette, pas une capture) :
 |---|---|
 | `os/` | le noyau : fenêtres, menus, événements, souris, carte SD, chargement des programmes. `gpu.c` est le seul fichier qui parle à la carte graphique. `faire.sh` fabrique tout. |
 | `lib/` | ce que les programmes utilisent : `irx.h` (fenêtres, événements, dessin), `trois_d.h` (3D), `libc.*`, `dessin.*`, `crt0.s`, `irx0.s`, `police.s`. |
-| `apps/` | les applications : Bureaux, Horloge, Terminal, Vague, Lune, et quelques petits programmes d'essai. |
+| `apps/` | les applications du bureau, le Terminal, l'éditeur, le débogueur, les jeux, le modeleur, et quelques petits programmes d'essai. |
 | `apps/exemples/` | les deux exemples de ce README (§5). Ils ne vont pas sur la carte SD. |
 | `cc/` | le compilateur `cc` et l'assembleur `as` (`cc.c`, `as.c`, `cc*.c`). |
 | `outils/` | `faire.sh`, l'émulateur rapide (`emu.c`) et les tests du compilateur et du processeur. |
@@ -39,6 +45,7 @@ Voilà ce que ça doit donner (maquette, pas une capture) :
 | `05_noyau_et_fenetres.md` | le noyau, la table des appels, les événements |
 | `06_applications.md` | les applications |
 | `07_3d_et_lune.md` | la bibliothèque 3D et la Lune |
+| `28_os_complet.md` | l'OS complet : ce qui a été ajouté fin décembre 2026, lot par lot, avec le rapport de chacun |
 
 `rapports/suivi_carte_graphique.md` suit la refonte de la carte graphique (dans `~/Documents/IM-1-gfx`).
 

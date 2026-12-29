@@ -1,5 +1,7 @@
 # Fiche d'essai : le second paquet (noyau `0f04`)
 
+**Essayé par Téo sur les vraies cartes le 29/12/2026 : « tout est bon ».**
+
 Seulement les nouveautés, 10 minutes. Les trois séries de la [première fiche](fiche_essai_os_complet.md) sont réussies en `0f03`. **Seuls les fichiers de la microSD changent**, aucun bitstream.
 
 ## 0. Installer
