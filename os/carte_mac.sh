@@ -1,7 +1,7 @@
 #!/bin/sh
 # carte_mac.sh : prépare build/carte_sd/, les fichiers à copier sur la vraie microSD de l'IM-1 (fiches d'essai), et leurs empreintes
 # build/carte_sd.sha256. À lancer après « sh os/faire.sh ». Le contenu d'avant est gardé dans build/carte_sd.ancien.
-#   racine : IRCHYS.IMX, DEMARRE.TXT, AIDE.TXT, les .IRX de build/os (programmes à fenêtre, Terminal, éditeur), TERMINAL.BK2, FICHIERS.BK2, CC.IMX, AS.IMX,
+#   racine : IRCHYS.IMX, DEMARRE.TXT, AIDE.TXT, les .IRX de build/os (programmes à fenêtre, Terminal, éditeur), TERMINAL.BK2, FICHIERS.BK2, DESSIN.BK2, CC.IMX, AS.IMX,
 #            GIF.IMX, PLAY.IMX, FILM.IMX (plein écran, rapport 09 ; il faut CE GIF.IMX-là : un plus vieux écraserait le noyau),
 #            les fichiers de lib/ en majuscules (pour compiler sur la carte), SUIVRE.C (l'exemple des fiches), EXEMPLE.SH ;
 #   BIN/   : les programmes texte de build/os/BIN (rapport 08, choix T21) ;
@@ -27,7 +27,7 @@ for f in $B/*.IRX; do
     if [ -n "$r" ]; then mkdir -p "$D/$r" || exit 1; DEPLACES="$DEPLACES $n"; fi
     cp $f "$D/$r" || exit 1
 done
-cp $B/TERMINAL.BK2 $B/FICHIERS.BK2 "$D/" || exit 1     # les 2es banques de code (rapport 16) : toujours avec leur .IRX
+cp $B/TERMINAL.BK2 $B/FICHIERS.BK2 $B/DESSIN.BK2 "$D/" || exit 1     # les 2es banques de code (rapport 16) : toujours avec leur .IRX
 cp $B/BIN/*.IRX "$D/BIN/" || exit 1
 cp build/cc_im1.imx "$D/CC.IMX" || exit 1
 cp build/as_im1.imx "$D/AS.IMX" || exit 1

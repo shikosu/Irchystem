@@ -3,6 +3,7 @@
 #   IRCHYS.IMX     le noyau (os/noyau.c et ce qu'il inclut), en 0x1000
 #   TERMINAL.BK2   la 2e banque de code du Terminal (rapport 16), à la racine à côté de TERMINAL.IRX
 #   FICHIERS.BK2   la deuxième banque de code de FICHIERS.IRX (rapport 34)
+#   DESSIN.BK2     la deuxième banque de code de DESSIN.IRX (rapport 36 §3)
 #   *.IRX          les programmes de apps/ (et ceux des essais, tests/noyau/progs/), en 0xC000 (code) et 0xA000 (données)
 #   BIN/*.IRX      les programmes texte de apps/bin/ (wc, grep, cp, ps, mkdir...) : le dossier /BIN de la carte (rapport 08, choix T21). Le menu
 #                  du fond ne les montre pas ; le Terminal cherche NOM.IRX dans le dossier courant, puis /BIN, puis la racine.
@@ -34,6 +35,7 @@ for c in apps/*.c tests/noyau/progs/*.c; do
     N=$(echo $n | tr a-z A-Z)
     [ $n = terminal ] && continue          # deux banques de code : apps/term/faire.sh, plus bas
     [ $n = fichiers ] && continue      # deux banques de code : apps/fichiers/faire.sh
+    [ $n = dessin ] && continue        # deux banques de code : apps/dessin/faire.sh
     $CC -t 0xC000 -d 0xA000 -s irx0.s -I lib -I apps -o $B/$n.s $c || exit 1
     $AS -s -I lib $B/$n.s $B/$N.IRX > $B/$n.sym || exit 1
     echo "$N.IRX : $(head -1 $B/$n.sym)"
@@ -41,6 +43,8 @@ done
 sh apps/term/faire.sh $B || exit 1     # TERMINAL.IRX et TERMINAL.BK2 (rapport 16)
 # le gestionnaire de fichiers (rapport 34) : FICHIERS.IRX et sa deuxième banque de code FICHIERS.BK2
 sh apps/fichiers/faire.sh $B || exit 1
+# Dessin (rapport 36 §3) : DESSIN.IRX et sa deuxième banque de code DESSIN.BK2
+sh apps/dessin/faire.sh $B || exit 1
 # les programmes texte de apps/bin/ : build/os/BIN/N.IRX, mis dans /BIN de la carte (plus à la racine : on enlève ceux d'avant)
 rm -rf $B/BIN
 mkdir -p $B/BIN || exit 1
@@ -67,5 +71,5 @@ LIB=$(for f in lib/*.h lib/*.c lib/*.s; do echo $f; done)
 BIN=$(for f in $B/BIN/*.IRX; do echo BIN/$(basename $f)=$f; done)
 . os/ranger.sh
 IRX=$(for f in $B/*.IRX; do n=$(basename $f); echo $(range $n)$n=$f; done)
-PYTHONDONTWRITEBYTECODE=1 $PY os/carte_sd.py $B/irchys.img $B/IRCHYS.IMX $B/DEMARRE.TXT $AIDE $IRX $B/TERMINAL.BK2 $B/FICHIERS.BK2 EXEMPLE.SH=apps/exemples/EXEMPLE.SH \
+PYTHONDONTWRITEBYTECODE=1 $PY os/carte_sd.py $B/irchys.img $B/IRCHYS.IMX $B/DEMARRE.TXT $AIDE $IRX $B/TERMINAL.BK2 $B/FICHIERS.BK2 $B/DESSIN.BK2 EXEMPLE.SH=apps/exemples/EXEMPLE.SH \
     CC.IMX=build/cc_im1.imx AS.IMX=build/as_im1.imx $MEDIAS $LIB $BIN
