@@ -56,7 +56,7 @@ void changer(int *de, int *vers) { (void)de; (void)vers; }   /* sur le Mac : pas
 int mien(int f) { return f >= 0 && f < NFEN && fens[f].prise && fens[f].place == courante; }
 
 /* ---- les fonctions de la table (§6) ---- */
-int n_version(void) { return 0x0E01; }   /* priorite() (rapport 26 §4.3) */
+int n_version(void) { return 0x0F01; }   /* presse-papiers, fenêtres étirées, réglages (rapport 30) */
 
 int n_fenetre(char *t, int l, int h) {
     int f;
@@ -415,6 +415,7 @@ void n_aller_bureau(int n) {
     menu_ferme();
     baff = n;
     abime(0, 0, ECRAN_L, ECRAN_H);
+    if (etire) glisse_f = -1;      /* même celle qui est sur tous les bureaux (rapport 30 §2) */
     lache_cachees();
     activer(devant_vue());         /* la plus en avant de celles qu'on voit (§1 bis) */
 }
@@ -519,6 +520,101 @@ void arret_avance(void) {
     devant(f);
     activer(f);
     poste(f, FERMER, 0, 0, 0, 0, 0);
+}
+
+/* ---- rapport 30 : presse-papiers, fenêtres que l'on étire, réglages (fonctions 62 à 65) ---- */
+enum { B_PRESSE = 47, PRESSE = 8192 };         /* un caractère par mot ; la SDRAM ne se lit que d'après npresse */
+int npresse;
+
+int n_presse(int op, int pos, int *d, int n) {
+    char c[32];
+    int a, i, k;
+    if (op < 0 || op > 3 || pos < 0 || n < 0) return -10;
+    if (op == 1) npresse = 0;
+    if (op < 2) return npresse;
+    k = op == 2 ? PRESSE - npresse : npresse - pos;
+    if (k < 0) k = 0;
+    if (n > k) n = k;
+    if (op == 3) {
+        bk_lit(B_PRESSE, pos, (char *)d, n);   /* d est dans la banque de données du programme (BANK0) */
+        return n;
+    }
+    for (a = 0; a < n; a += k) {   /* d peut être dans sa banque de code, que bk_ecrit() cache : par petits morceaux */
+        k = n - a;
+        if (k > 32) k = 32;
+        for (i = 0; i < k; i++) c[i] = d[a + i] & 255;
+        bk_ecrit(B_PRESSE, npresse, c, k);
+        npresse += k;
+    }
+    return n;
+}
+
+void n_etirable(int f, int l, int h) {
+    if (!mien(f)) return;
+    if (etire && glisse_f == f) glisse_f = -1;
+    lmin[f] = l < 0 ? 0 : l > LMAX ? LMAX : l;
+    hmin[f] = h < 1 ? 1 : h > HMAX ? HMAX : h;
+}
+
+int n_redimensionner(int f, int l, int h) {
+    struct fen *w;
+    if (!mien(f)) return 0;
+    if (etire && glisse_f == f) glisse_f = -1;
+    w = fens + f;
+    if (!taille_ok(l, h) || !grefait(&w->s, l, h)) return 0;
+    abime_cadre(w);
+    taille(w, l, h);
+    abime_cadre(w);
+    return 1;
+}
+
+int n_reglage(int op, int v) {
+    if (op == 0) return cfond;
+    if (op == 1) return vsouris;
+    if (op == 16) {
+        cfond = v;
+        abime(0, 0, ECRAN_L, ECRAN_H);
+    } else if (op == 17 && v >= 4 && v <= 64) vsouris = v;
+    else return -10;
+    return 0;
+}
+
+/* Le nombre écrit de t à fin, en base b ; -1 : ce n'en est pas un (ou il est trop grand). */
+int nombre(int *t, int *fin, int b) {
+    int v, c;
+    if (t >= fin) return -1;
+    for (v = 0; t < fin; t++) {
+        c = *t - '0';
+        if (c > 9) c = c < 17 ? 16 : c - 7;    /* 'A' - '0' = 17 */
+        if (c < 0 || c >= b || v > 999) return -1;
+        v = v * b + c;
+    }
+    return v;
+}
+
+int *apres(int *t, char *nom) {    /* ce qui suit nom au début de t, ou 0 */
+    while (*nom) if (*t++ != *nom++) return 0;
+    return t;
+}
+
+/* REGLAGES.TXT (rapport 30 §3) : une ligne « nom=valeur » par réglage, lue dans tdem avant tout le reste ; une ligne inconnue ou
+   fausse est sautée. */
+void reglages(void) {
+    int n, r, v, b, *t, *q, *a, *fin;
+    n = lit_texte("REGLAGES.TXT", 1024);
+    for (t = tdem; t < tdem + n; t = q + 1) {
+        for (q = t; q < tdem + n && *q != '\n'; q++) if (*q >= 'a' && *q <= 'z') *q -= 32;
+        fin = q;
+        if (fin > t && fin[-1] == '\r') fin--;
+        if ((a = apres(t, "FOND="))) {
+            if (fin - a != 6) continue;
+            r = nombre(a, a + 2, 16);
+            v = nombre(a + 2, a + 4, 16);
+            b = nombre(a + 4, fin, 16);
+            if (r >= 0 && v >= 0 && b >= 0) n_reglage(16, (r & 0xF8) << 8 | (v & 0xFC) << 3 | b >> 3);     /* rvb() */
+        } else if ((a = apres(t, "SOURIS="))) n_reglage(17, nombre(a, fin, 10));     /* -1 y est refusé, comme par n_regler_heure() */
+        else if ((a = apres(t, "HEURE=")) && fin - a == 5 && a[2] == ':') n_regler_heure(nombre(a, a + 2, 10), nombre(a + 3, fin, 10), 0);
+    }
 }
 
 /* ---- les menus ---- */
@@ -683,12 +779,13 @@ int main(void) {
     int v, p;
     peint_pile((unsigned *)&v, 64);
     gpolice_range();               /* avant tout ce qui se sert de tdem */
+    hder = temps();
+    reglages();                    /* le fond a sa couleur dès la première image */
     if (!gdebut()) {
         puts("Irchystem : pas de carte graphique (ou elle ne repond pas)\n");
         return 1;
     }
     entrees_debut();
-    hder = temps();
     px = ECRAN_L / 2; py = ECRAN_H / 2;
     abime(0, 0, ECRAN_L, ECRAN_H);
     demarre();

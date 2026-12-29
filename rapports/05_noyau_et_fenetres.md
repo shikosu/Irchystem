@@ -48,7 +48,7 @@ Le noyau marche aussi sur l'**ancien cœur** compilé avec `cc -a`. Il est alors
 |---|---|
 | 0-1 | celles du moniteur au départ ; rendues telles quelles en quittant |
 | 2-31 | `cc` (2-7) et `as` (8 et suivantes), plus tard lancés depuis Irchystem |
-| 32-63 | le noyau : `outil()` 32-40, arguments et dossiers 41, sorties 42, entrées 43, police 44, clusters libres 45, files d'événements 46 ([rapport 29](29_files_en_sdram.md)) ; 47-63 libres |
+| 32-63 | le noyau : `outil()` 32-40, arguments et dossiers 41, sorties 42, entrées 43, police 44, clusters libres 45, files d'événements 46 ([rapport 29](29_files_en_sdram.md)), presse-papiers 47 ([rapport 30](30_presse_taille_reglages.md)) ; 48-63 libres |
 | 64 + 16 k … 79 + 16 k | le programme de la place *k* (k = 0 à 15) : **code = 64 + 16 k**, **données = 65 + 16 k**, 14 banques en plus à sa demande (`banque()`) |
 | 320-503 | libres |
 | 504-507 | image 4 bits de la carte CPU (rapport 12), réservées |
@@ -114,6 +114,11 @@ Les fonctions du noyau sont appelées par la table en `0x1040` : `irx.h` déclar
 | 23 | `void matrice(int *m9, int *t3)` | `SET_MATRIX` (rapport 16 §11) |
 | 24 | `void sommet(int i, int x, int y, int z, int c)` | `VERTEX` |
 | 25 | `void lignes(int i0, int i1, int i2)` | `LINE_V` si la carte le sait ; sinon le noyau trace les deux lignes avec `LINE` à partir des sommets qu'il a projetés lui-même |
+| 26 à 61 | | rapports 06, 07, 08, 09, 11, 18 et 26 |
+| 62 | `int presse(int op, int pos, int *d, int n)` | presse-papiers (version `0x0F01`, [rapport 30](30_presse_taille_reglages.md), comme les trois suivantes ; déclarées dans `plus.h`) |
+| 63 | `void etirable(int f, int lmin, int hmin)` | l'utilisateur peut étirer la fenêtre par son coin bas droit ; `lmin` = 0 : non, comme à la création |
+| 64 | `int redimensionner(int f, int large, int haut)` | change la zone utile, qui devient blanche ; 0 : refusé, rien n'a changé |
+| 65 | `int reglage(int op, int v)` | lit ou écrit la couleur du fond et la vitesse de la souris |
 
 `struct evt { int type, f, x, y, boutons, touche, mods; };`
 
@@ -169,12 +174,13 @@ La fenêtre **active** a son titre en gras (deux copies décalées d'un pixel, c
 | `TOUCHE` | 6 | touche enfoncée, à la fenêtre active | `touche` : Latin-1, ou code ≥ 0x100 pour les touches spéciales (flèches, F1-F12 : voir plus bas ; Échap = 27, Entrée = 13, Retour arrière = 8) ; `mods` = `TOUCHES[7]` (rapport 01) |
 | `ACTIVE` / `INACTIVE` | 7 / 8 | la fenêtre gagne ou perd le clavier | `f` |
 | `MOLETTE` | 9 | la molette tourne, pointeur au-dessus de la zone utile (fenêtre active ou non) ; version `0x0C01`, [rapport 13](13_molette.md) | `x`, `y`, `boutons` comme `BOUGE` ; `touche` = les crans, + vers l'avant (on remonte), − vers soi (on descend), jamais 0 ; `mods` = 0 |
+| `TAILLE` | 10 | l'utilisateur a étiré la fenêtre, si elle est étirable ; version `0x0F01`, [rapport 30](30_presse_taille_reglages.md) | `x`, `y` = largeur et hauteur demandées pour la zone utile ; les autres à 0 |
 
 **La file d'attente** (une par fenêtre, 32 places ; tous les types comptent) :
 - `BOUGE` : s'il y a déjà un `BOUGE` en dernier dans la file, avec les mêmes boutons, il est **remplacé** par le nouveau (nouvelles coordonnées). Sinon il est ajouté, s'il reste au moins 17 places libres ; à défaut, il est jeté.
 - `MOLETTE` : s'il y a déjà un `MOLETTE` en dernier dans la file, avec les mêmes boutons, les crans s'**ajoutent** au sien et les coordonnées sont remplacées ; une somme nulle retire l'événement. Sinon, comme `BOUGE` : ajouté s'il reste au moins 17 places libres, jeté à défaut.
 - `IMAGE` : **un seul** en attente à la fois. Un programme en retard reçoit un `IMAGE`, pas une rafale.
-- `TOUCHE`, `APPUI`, `LACHE`, `FERMER`, `ACTIVE`, `INACTIVE` : jamais remplacés. Ils sont ajoutés **tant qu'il reste une place** sur les 32. File pleine : le nouveau est perdu, et le noyau écrit une fois `Irchystem : file pleine (NOM.IRX)` sur l'UART. Avec un programme qui lit ses événements à chaque image, il faut taper 32 touches dans la même image pour en perdre une.
+- `TOUCHE`, `APPUI`, `LACHE`, `FERMER`, `ACTIVE`, `INACTIVE`, `TAILLE` : jamais remplacés. Ils sont ajoutés **tant qu'il reste une place** sur les 32. File pleine : le nouveau est perdu, et le noyau écrit une fois `Irchystem : file pleine (NOM.IRX)` sur l'UART. Avec un programme qui lit ses événements à chaque image, il faut taper 32 touches dans la même image pour en perdre une.
 
 **Le clavier** :
 - La disposition est **celle du moniteur**, avec la même table (AZERTY). `AltGr` donne les caractères de la table du moniteur. Pour une touche sans caractère `AltGr` dans la table, `touche` est le caractère simple et `mods` a le bit 6 (AltGr+e donne 101, mods = 64).

@@ -3,6 +3,7 @@
    (menu de la fenêtre, v0.7), menu du fond. */
 
 enum { BOUGE_LIBRES = 17 };       /* un BOUGE (ou un MOLETTE) qui ne remplace pas le dernier n'entre que s'il reste 17 places (§8) */
+enum { TAILLE = 10 };              /* l'événement (rapport 30 §2) ; pour les programmes, dans lib/plus.h */
 enum { SEUIL_GLISSE = 3 };        /* un cadre ne suit le pointeur qu'après 3 px de glissement, bouton tenu (§8 v0.9, choix de Téo du 23/12) */
 
 /* ---- files d'événements : une par fenêtre, 32 places dans la banque 46 (fenetres.c, rapport 29) ; seq numérote dans l'ordre ---- */
@@ -110,6 +111,8 @@ int sx, sy, sz, sb;                /* derniers SOU_X, SOU_Y, SOU_Z, boutons */
 int prise_f = -1;                  /* fenêtre qui a reçu un APPUI : BOUGE et LACHE vont à elle tant qu'un bouton est tenu */
 int glisse_f = -1, glisse_b, gox, goy;   /* fenêtre que l'on glisse par son cadre */
 int glisse_ok, gpx, gpy;           /* 1 : le glisser a commencé (seuil franchi) ; (gpx, gpy) : où était le pointeur à l'appui */
+int etire, etl, eth;               /* 1, jusqu'au lâcher : on étire glisse_f au lieu de la déplacer (-1 : geste arrêté, rapport 30 §2) ; la zone utile proposée */
+int vsouris = 16, resx, resy;      /* vitesse du pointeur, en seizièmes (réglage 1) ; les seizièmes de pixel pas encore comptés */
 int menu_appui, mpx, mpy;          /* le menu vient de s'ouvrir par un appui en (mpx, mpy) */
 
 void menu_ferme(void) {            /* ferme le menu ouvert, sans rien choisir */
@@ -117,6 +120,27 @@ void menu_ferme(void) {            /* ferme le menu ouvert, sans rien choisir */
     abime(mx, my, ml, mh);
     menu_ouvert = 0;
     menu_appui = 0;
+}
+
+/* La mesure v, sans descendre sous min ; room : ce qui tient à l'écran, max : la limite de fenetre(), ici : la taille actuelle. */
+int mesure(int v, int min, int room, int max, int ici) {
+    if (room > max) room = max;
+    if (room < ici) room = ici;    /* elle dépasse déjà de l'écran */
+    if (v > room) v = room;
+    return v < min ? min : v;
+}
+
+/* Le contour suit le geste en cours (ou disparaît) ; (etl, eth) : la zone utile qu'il propose. */
+void etire_suit(void) {
+    struct fen *w;
+    if (glisse_f < 0 || !etire || !glisse_ok) {
+        contour(0, 0, 0, 0);
+        return;
+    }
+    w = fens + glisse_f;
+    etl = mesure(px - w->x + gox, lmin[glisse_f], (ECRAN_L - w->x & -2) - 2 * BORD, LMAX, w->w);
+    eth = mesure(py - w->y + goy, hmin[glisse_f], ECRAN_H - w->y - BARRE - BORD, HMAX, w->h);
+    contour(w->x, w->y, (etl + 2 * BORD + 1) & -2, eth + BARRE + BORD);
 }
 
 void activer(int f) {
@@ -202,12 +226,18 @@ void appui(int bit) {
     activer(f);
     devant(f);
     x = px - w->x; y = py - w->y;
-    if (dans_zone(w, px, py)) {
+    if (bit == 1 && glisse_f < 0 && lmin[f] && x >= w->W - 13 && x < w->W - 1 && y >= w->H - 13 && y < w->H - 1) {
+        glisse_f = f; glisse_b = etire = 1;    /* le coin bas droit d'une fenêtre étirable, zone utile comprise */
+        gox = w->w - x; goy = w->h - y;
+        gpx = px; gpy = py;
+        glisse_ok = 0;
+    } else if (dans_zone(w, px, py)) {
         poste(f, APPUI, x - BORD, y - BARRE, bit, 0, 0);
         prise_f = f;
     } else if (x >= 8 && x < 22 && y >= 5 && y < 18) menu_ouvre(f, w->x + 8, w->y + 18);   /* bouton du menu : son menu, sous lui (C2, v0.7) */
     else if (glisse_f < 0) {
         glisse_f = f; glisse_b = bit;
+        etire = 0;
         gox = x; goy = y;
         gpx = px; gpy = py;
         glisse_ok = 0;
@@ -217,6 +247,17 @@ void appui(int bit) {
 void lache(int bit, int boutons) {
     int i;
     struct fen *w;
+    if (etire && bit == 1) {       /* la fin du geste, même arrêté : ni LACHE, ni choix dans un menu ouvert entre-temps par le bouton droit */
+        if (glisse_f >= 0 && glisse_ok) {
+            w = fens + glisse_f;
+            etire_suit();
+            if (etl != w->w || eth != w->h) poste(glisse_f, TAILLE, etl, eth, 0, 0, 0);
+        }
+        glisse_f = -1;
+        etire = 0;
+        if (!boutons) prise_f = -1;
+        return;
+    }
     if (menu_ouvert && menu_appui) {
         menu_appui = 0;
         if (abs(px - mpx) <= 4 && abs(py - mpy) <= 4) return;     /* un clic : il reste ouvert */
@@ -242,7 +283,7 @@ void bouge(int boutons) {
        pixel près : le point saisi reste sous le pointeur. */
     if (glisse_f >= 0) {
         if (!glisse_ok && boutons & glisse_b && (abs(px - gpx) >= SEUIL_GLISSE || abs(py - gpy) >= SEUIL_GLISSE)) glisse_ok = 1;
-        if (glisse_ok) deplace(glisse_f, px - gox, py - goy);
+        if (glisse_ok && !etire) deplace(glisse_f, px - gox, py - goy);
     }
     if (menu_ouvert) {
         i = menu_ligne(px, py);
@@ -260,11 +301,22 @@ void bouge(int boutons) {
     }
 }
 
+/* d pas de la souris à la vitesse réglée (rapport 30 §3) ; *r : le reste, de 0 à 15 seizièmes. L'arrondi est toujours vers le bas :
+   la place du pointeur ne dépend que de la somme des pas, et un aller-retour le ramène au même endroit. */
+int pas(int d, int *r) {
+    *r += (d & 15) * vsouris;
+    d = (d >> 4) * vsouris + (*r >> 4);
+    *r &= 15;
+    return d;
+}
+
 /* Un relevé de la souris : déplacement, boutons tenus, appuis vus depuis le relevé d'avant
    (SOU_ETAT[6:4] : un bouton appuyé puis lâché entre deux images compte). §8 v0.5 : les appuis lus avec un
    déplacement sont placés à la position d'avant lui, puis le déplacement suit (un glisser rapide reste un glisser). */
 void souris_releve(int dx, int dy, int b, int ap) {
     int bit;
+    dx = pas(dx, &resx);
+    dy = pas(dy, &resy);
     /* §8 : un APPUI par bouton (gauche, droit, milieu), puis un LACHE par bouton relâché, dans le même ordre */
     for (bit = 1; bit < 8; bit <<= 1)
         if (sb & ap & bit) { sb &= ~bit; lache(bit, sb); }   /* tenu, lâché puis appuyé de nouveau : l'ancien appui finit */
@@ -323,6 +375,8 @@ void touche_lue(int d) {
 
 #ifdef IM1
 void entrees_debut(void) {
+    if (etire) glisse_f = -1;      /* le lâcher a pu se perdre pendant outil() */
+    etire = 0;
     sb = SOU_ETAT & 7;
     sx = SOU_X; sy = SOU_Y; sz = SOU_Z;
     while (KBD_STATUS & 1) KBD_DATA;
