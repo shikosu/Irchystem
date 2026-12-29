@@ -4,11 +4,12 @@
 #   TERMINAL.BK2   la 2e banque de code du Terminal (rapport 16), à la racine à côté de TERMINAL.IRX
 #   *.IRX          les programmes de apps/ (et ceux des essais, tests/noyau/progs/), en 0xC000 (code) et 0xA000 (données)
 #   BIN/*.IRX      les programmes texte de apps/bin/ (wc, grep, cp, ps, mkdir...) : le dossier /BIN de la carte (rapport 08, choix T21). Le menu
-#                  du fond ne liste que les .IRX de la racine ; le Terminal cherche NOM.IRX dans le dossier courant, puis /BIN, puis la racine.
+#                  du fond ne les montre pas ; le Terminal cherche NOM.IRX dans le dossier courant, puis /BIN, puis la racine.
 #   DEMARRE.TXT    os/demarre.txt, en Latin-1
 #   AIDE.TXT       os/aide.txt, en Latin-1 (s'il existe) : l'aide détaillée du Terminal (rapport 08 §4.5)
 #   irchys.img     une image de carte SD FAT32 avec tout cela, plus CC.IMX, AS.IMX et les fichiers de lib/ dont ils
-#                  ont besoin pour faire un .IRX depuis le Terminal (rapport 06 §3) (outils d'IM-1 : fs_test_util, fat_img)
+#                  ont besoin pour faire un .IRX depuis le Terminal (rapport 06 §3) (outils d'IM-1 : fs_test_util, fat_img) ;
+#                  des .IRX y sont dans /ESSAIS et /JEUX (os/ranger.sh, rapport 33 §2), mais tous à la même place dans build/os/
 # Il faut build/cc.mac et build/as.mac (sh outils/faire.sh). build/cc_im1.imx et build/as_im1.imx (cc et as pour
 # l'IM-1, ISA v1.2) sont refaits ici depuis cc/ quand une source est plus récente. IM1_DIR : la copie d'IM-1
 # (défaut build/im1k).
@@ -60,5 +61,7 @@ PY=${PYTHON:-/Users/shikosu/Documents/IM-1/.venv/bin/python}
 MEDIAS=$(for n in GIF PLAY FILM; do echo ${IM1_MEDIAS:-$HOME/Documents/IM-1-irchystem/exemples}/$n.IMX; done)
 LIB=$(for f in lib/*.h lib/*.c lib/*.s; do echo $f; done)
 BIN=$(for f in $B/BIN/*.IRX; do echo BIN/$(basename $f)=$f; done)
-PYTHONDONTWRITEBYTECODE=1 $PY os/carte_sd.py $B/irchys.img $B/IRCHYS.IMX $B/DEMARRE.TXT $AIDE $B/*.IRX $B/TERMINAL.BK2 \
+. os/ranger.sh
+IRX=$(for f in $B/*.IRX; do n=$(basename $f); echo $(range $n)$n=$f; done)
+PYTHONDONTWRITEBYTECODE=1 $PY os/carte_sd.py $B/irchys.img $B/IRCHYS.IMX $B/DEMARRE.TXT $AIDE $IRX $B/TERMINAL.BK2 \
     CC.IMX=build/cc_im1.imx AS.IMX=build/as_im1.imx $MEDIAS $LIB $BIN

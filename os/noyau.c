@@ -633,44 +633,139 @@ int meme_nom(char *a, char *b) {   /* deux noms de fichier égaux, majuscules et
     return 1;
 }
 
-/* Les lignes du menu du fond, refaites à chaque ouverture (§7 bis, v0.7) : celles de DEMARRE.TXT, puis les autres
-   .IRX de la carte dans l'ordre de dossier(), sous leur nom de fichier sans .IRX (16 lignes de programme au plus),
-   puis « Quitter Irchystem » et « Éteindre » (rapport 11 §4). dossier() lit la carte lui-même (SPI) : le flux de lecture du moniteur n'est pas touché. */
-void menu_fond(void) {
-    char t[14];
-    int n, i, k, ta;
-    mnb = ndem;
-    for (n = 0; mnb < NMENU - 1 && n_dossier(n, t, &ta); n++) {
-        for (k = 0; t[k]; k++) ;
-        if (k < 5 || !meme_nom(t + k - 4, ".IRX")) continue;
-        for (i = 0; i < ndem && !meme_nom(menu_fic(i), t); i++) ;
-        if (i < ndem) continue;    /* déjà dans DEMARRE.TXT */
-        copie_nom(menu_fic(mnb), t, NOMFIC);
-        copie_nom(menu_nom(mnb), t, k - 4);
-        mnb++;
+/* Le menu du fond (§7 bis ; rapport 33) : une page de la racine, ou d'un dossier de la racine. Ce que désigne une ligne : un fichier ;
+   « >JEUX », un dossier ; « > », la racine ; « < », la page suivante (aucun nom de fichier n'a ces deux signes). */
+char mdos[14] = "/";               /* le dossier de la page : « / » ou « /JEUX » */
+int mdeb;                          /* le rang, dans tout le menu, de sa première ligne */
+int mvu;                           /* les lignes rencontrées en la remplissant */
+int msuite;                        /* le rang où commence la page suivante (0 : la première) */
+
+void menu_pose(char *nom, char *fic) {         /* la ligne mnb : son nom, et ce qu'elle désigne */
+    copie_nom(mtextes[mnb] = menu_nom(mnb), nom, NOMMENU);
+    copie_nom(menu_fic(mnb++), fic, NOMDEM);
+}
+
+/* Une ligne de plus, un fichier ou un dossier (dos = 1). Celles des pages d'avant ne font que compter ; la première qui n'a plus de
+   place met msuite (15 lignes par page dès qu'il y en a plus de 16 en tout). */
+void menu_ajoute(char *nom, char *fic, int dos) {
+    int k;
+    k = mvu++ - mdeb;
+    if (k < 0) return;
+    if (k == (mdeb ? 15 : 16)) {
+        msuite = mdeb + 15;
+        if (!mdeb) mnb--;          /* la 16e ligne ira sur la page suivante */
+        return;
     }
-    for (i = 0; i < mnb; i++) mtextes[i] = menu_nom(i);
-    mtextes[mnb++] = "Quitter Irchystem";
-    mtextes[mnb++] = "\xC9teindre";
+    if (dos) mdossiers |= 1 << mnb;
+    menu_pose(nom, fic);
+}
+
+void menu_parcourt(mot16 ch, mot16 cl) {       /* le parcours d'un dossier commence, par ls_entree() */
+    pa_debut(ch, cl);
+    ls_bout = 0;
+    ls_n = -1;                     /* le curseur de lister() ne vaut plus */
+}
+
+int irx_suivant(char *t) {         /* le .IRX suivant du dossier parcouru, dans t ; rend la longueur de son nom sans .IRX, ou 0 */
+    int k, u[3];
+    while (ls_entree(t, u) > 0) {
+        for (k = 0; t[k]; k++) ;
+        if (k > 4 && !(u[2] & 0x10) && meme_nom(t + k - 4, ".IRX")) return k - 4;
+    }
+    return 0;
+}
+
+int dans_demarre(char *t) {        /* 1 : le fichier t est déjà dans DEMARRE.TXT */
+    char f[NOMDEM + 1];
+    int i;
+    for (i = 0; i < ndem; i++) {
+        bk_lit(B_ARGS, DEM + NMENU * (NOMMENU + 1) + (NOMDEM + 1) * i, f, NOMDEM + 1);
+        if (meme_nom(f, t)) return 1;
+    }
+    return 0;
+}
+
+/* Les lignes de la page du dossier dos ("" : la racine) qui commence au rang deb, refaites à chaque fois, puis montrées en (mx, my). La racine : les
+   lignes de DEMARRE.TXT, puis les autres .IRX dans l'ordre de la carte, sous leur nom de fichier sans .IRX, puis les dossiers qui ont
+   au moins un .IRX, sauf BIN (ses programmes écrivent dans un Terminal) ; enfin « Quitter Irchystem » et « Éteindre » (rapport 11 §4).
+   Un dossier : « < NOM », puis ses .IRX. 16 lignes au plus ; s'il y en a d'autres, la 16e est « Suite... ». */
+void menu_fond(char *dos, int deb) {
+    char t[NOMFIC + 3], f[NOMFIC + 1];
+    int i, k, e, d, u[3];
+    copie_nom(mdos + 1, dos, NOMFIC);
+    mdeb = deb;
+    mnb = mvu = mdossiers = msuite = 0;
+    while ((e = fa_dossier(mdos, 0)) && mdos[1] + mdeb) mdos[1] = mdeb = 0;    /* il ne se lit plus : la première page de la racine */
+    d = mdos[1] != 0;              /* 1 : pas la racine */
+    if (d) {
+        t[0] = '<';
+        t[1] = ' ';
+        copie_nom(t + 2, mdos + 1, NOMFIC);
+        menu_pose(t, ">");
+    } else {
+        bk_lit(B_ARGS, DEM, menu_nom(0), LDEM);
+        for (i = 0; i < ndem; i++) menu_ajoute(menu_nom(i), menu_fic(i), 0);    /* (chacune à sa place, ou plus haut) */
+    }
+    if (!e) {
+        menu_parcourt(rs_h, rs_l);
+        while (!msuite && (k = irx_suivant(t))) {
+            if (!d && dans_demarre(t)) continue;
+            copie_nom(f, t, k);
+            menu_ajoute(f, t, 0);
+        }
+        if (!d) {
+            menu_parcourt(rs_h, rs_l);
+            t[0] = '>';
+            while (!msuite && ls_entree(t + 1, u) > 0) {
+                if (!(u[2] & 0x10) || meme_nom(t + 1, "BIN")) continue;
+                ls_garde();        /* on y cherche un .IRX, puis on reprend la racine */
+                i = ls_bout;
+                menu_parcourt(fp_h, fp_l);
+                k = irx_suivant(f);
+                ls_reprend();
+                ls_bout = i;
+                if (k) menu_ajoute(t + 1, t, 1);
+            }
+        }
+    }
+    if (mdeb + msuite) {
+        mdossiers &= ~(1 << mnb);
+        menu_pose("Suite...", "<");
+    }
+    if (!d) {
+        mtextes[mnb] = "Quitter Irchystem";
+        mtextes[mnb + 1] = "\xC9teindre";
+        mnb += 2;
+    }
+    menu_montre();
 }
 
 void menu_choisit(int i) {
+    char c[NOMDEM + 15], *f;
+    f = menu_fic(i);
     if (mfen >= 0) {               /* le menu de la fenêtre mfen (v0.7) */
         if (i == 0) arriere(mfen);
         else poste(mfen, FERMER, 0, 0, 0, 0, 0);
-        return;
-    }
-    if (i < mnb - 2) {
-        if (lancer(menu_fic(i)) < 0) {
-#ifdef IM1
-            uart_txt("Irchystem : impossible de lancer ");
-            uart_txt(menu_fic(i));
-            uart('\n');
-#endif
+    } else if (!mdos[1] && i >= mnb - 2) demande(mnb - i);     /* la dernière ligne : 1, éteindre ; celle d'avant : 2, quitter */
+    else if (*f == '<') menu_fond(mdos + 1, msuite);           /* une autre page, au même coin : elle reste ouverte */
+    else if (*f == '>') menu_fond(f + 1, 0);
+    else {
+        copie_nom(c, mdos, 13);    /* son chemin : « /JEUX/PONG.IRX », ou « //PONG.IRX » à la racine */
+        i = strlen(c);
+        c[i] = '/';
+        copie_nom(c + i + 1, f, NOMDEM);
+        i = lancer(c);
+        if (i >= 0) {
+            if (mdos[1]) bk_ecrit(B_ARGS, 128 * i + 64, mdos, 14);     /* un dossier est le dossier courant de ses programmes */
         }
-        return;
+#ifdef IM1
+        else {
+            uart_txt("Irchystem : impossible de lancer ");
+            uart_txt(f);
+            uart('\n');
+        }
+#endif
     }
-    demande(mnb - i);              /* la dernière ligne : 1, éteindre ; celle d'avant : 2, quitter */
 }
 
 /* ---- rapport 26 §4.3 : le lecteur de vidéo passe avant les autres ---- */

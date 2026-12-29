@@ -219,11 +219,12 @@ void cerne(int x, int y, int l, int h) {     /* quatre traits noirs d'un pixel :
 /* ---- les menus (§7 bis) : celui du fond (une ligne par programme, puis « Quitter Irchystem » et « Éteindre ») et celui d'une
    fenêtre (« Mettre en arrière », « Fermer »). Un seul ouvert à la fois, même aspect ; mtextes et mnb sont refaits
    à chaque ouverture ---- */
-enum { NMENU = 17, MLIGNE = 18, NOMMENU = 24 };   /* 16 programmes au plus (§7 bis), puis « Quitter Irchystem » ; NMENU compte aussi
-                                      les places gardées dans tdem (lancer.c) : « Éteindre » (rapport 11 §4) n'en a pas besoin */
+enum { NMENU = 17, MLIGNE = 18, NOMMENU = 24 };   /* 16 lignes par page (rapport 33), et « < NOM » dans celle d'un dossier : les places
+                                      gardées dans tdem (lancer.c) ; « Quitter Irchystem » et « Éteindre » n'en ont pas besoin */
 int menu_ouvert, mx, my, ml, mh, mnb, mchoix = -1;
 int mfen = -1;                     /* le menu ouvert est celui de la fenêtre mfen ; -1 : celui du fond */
 char *mtextes[NMENU + 1];
+int mdossiers;                     /* un bit par ligne (0 à 15) : c'est un dossier (rapport 33) */
 
 void menu_place(void) {
     int i, n;
@@ -240,18 +241,21 @@ void menu_place(void) {
 }
 
 void dessine_menu(void) {
-    int i;
+    int i, c, b;
     if (!coupe(mx, my, ml, mh)) return;
     ox = mx; oy = my;
     krect(0, 0, ml, mh, 0);
     krect(1, 1, ml - 2, mh - 2, GRIS_);
     krect(1, 1, ml - 2, 1, CLAIR_);
     krect(1, 1, 1, mh - 2, CLAIR_);
-    for (i = 0; i < mnb; i++) {
+    for (i = 0, b = 1; i < mnb; i++, b <<= 1) {
+        c = 0;
         if (i == mchoix) {
             krect(4, 4 + MLIGNE * i, ml - 8, MLIGNE, SOMBRE_);
-            ktexte(8, 5 + MLIGNE * i, mtextes[i], NOMMENU, 0xFFFF, CLE);
-        } else ktexte(8, 5 + MLIGNE * i, mtextes[i], NOMMENU, 0, CLE);
+            c = 0xFFFF;
+        }
+        ktexte(8, 5 + MLIGNE * i, mtextes[i], NOMMENU, c, CLE);
+        if (mdossiers & b) ktexte(ml - 16, 5 + MLIGNE * i, ">", 1, c, CLE);   /* à droite : « Quitter Irchystem » fait le menu assez large */
     }
 }
 

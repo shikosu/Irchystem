@@ -168,24 +168,28 @@ void ferme(int f) {
     }
 }
 
-void menu_fond(void);              /* noyau.c : les lignes du menu du fond, relues à chaque ouverture */
+void menu_fond(char *dos, int deb);   /* noyau.c : ouvre une page du menu du fond, relue à chaque fois */
 
-/* Ouvre, par un appui, le menu de la fenêtre f (-1 : celui du fond), coin haut gauche en (x, y), décalé pour
-   rester à l'écran. */
+void menu_montre(void) {           /* le menu dont les lignes sont prêtes s'ouvre en (mx, my), décalé pour rester à l'écran */
+    menu_ouvert = 1;
+    menu_place();
+    mchoix = menu_ligne(px, py);
+    abime(mx, my, ml, mh);
+}
+
+/* Ouvre, par un appui, le menu de la fenêtre f (-1 : celui du fond), coin haut gauche en (x, y). */
 void menu_ouvre(int f, int x, int y) {
     menu_ferme();
     mfen = f;
-    if (f < 0) menu_fond();
+    mx = x; my = y;
+    if (f < 0) menu_fond("", 0);
     else {
         mtextes[0] = "Mettre en arri\xe8re";
         mtextes[1] = "Fermer";
         mnb = 2;
+        mdossiers = 0;
+        menu_montre();
     }
-    menu_ouvert = 1;
-    mx = x; my = y;
-    menu_place();
-    mchoix = menu_ligne(px, py);
-    abime(mx, my, ml, mh);
     menu_appui = 1;
     mpx = px; mpy = py;
 }
@@ -206,7 +210,7 @@ void arriere(int f) {
     activer(devant_vue());
 }
 
-void menu_choisit(int i);          /* noyau.c : lancer, quitter, ou la ligne du menu d'une fenêtre */
+void menu_choisit(int i);          /* noyau.c : lancer, une autre page, quitter, ou la ligne du menu d'une fenêtre */
 
 void appui(int bit) {
     int f, x, y;
