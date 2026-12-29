@@ -1,6 +1,7 @@
 /* valeur.c : calculer une variable (« i », « t[3] », « *p », « p->x », « a.b[i] ») dans la fonction choisie, l'écrire en texte, la changer.
    Banque 2. Un type est un texte (rapport 38 §2.1) : i u c v f, *T, [n]T, s<n>. */
-enum { NTY = 40, V_NOM = 1, V_PTR, V_CHAMP, V_ECRIT };             /* erreurs : nom inconnu, pas un pointeur, pas ce champ, mal écrit */
+enum { NTY = 40, V_NOM = 1, V_PTR, V_CHAMP, V_ECRIT, V_HORS };     /* erreurs : nom inconnu, pas un pointeur, pas ce champ, mal écrit, un pointeur
+                                      qui ne mène pas dans la mémoire du programme */
 
 int lit_noms(int a, char *d) {     /* un nom ou un type de B_NOMS ; rend sa longueur */
     int k;
@@ -75,7 +76,11 @@ int cherche_glo(char *n, int l, int s, int *a, char *t) {
 }
 
 int vise(int *a, char *t) {        /* (*a, t) devient ce qu'il pointe */
-    if (*t == '*') { *a = lit_mem(*a); strcpy(t, t + 1); }
+    if (*t == '*') {
+        *a = lit_mem(*a);
+        strcpy(t, t + 1);
+        if ((unsigned)*a < 0xA000 || (unsigned)*a >= 0xE000) return V_HORS;
+    }
     else if (*t == '[') strcpy(t, apres(t));
     else return V_PTR;
     return 0;

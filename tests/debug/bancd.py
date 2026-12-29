@@ -78,6 +78,11 @@ class Essai(B6.Banc6):
         im = np.dstack([e >> 16 & 255, e >> 8 & 255, e & 255]).astype(np.uint8)
         Image.fromarray(im).save(chemin)
 
+    def taper(self, texte):
+        for c in texte:                              # « < » et « > » : la touche à droite de Maj gauche, que banc.py ne cherche pas
+            if c in '<>': self.touche(0x64, (0xE1,) if c == '>' else ())
+            else: super().taper(c)
+
     # ---- les fenêtres, telles que le noyau les tient ----
     def fenetres(self):
         """[(numéro, place, x, y, large, haut)], du fond vers l'avant ; x, y : la zone utile."""

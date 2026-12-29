@@ -678,7 +678,14 @@ mon_n:  LI   R2,e_apres
         LI   R7,e_cible
         SW   R1,0(R7)
 
-noy3:   LW   R2,14(R5)          ; l'adresse de la fonction, dans le pont recopié dans la banque du programme
+noy3:   LW   R1,6(R5)           ; le noyau travaille dans la pile du programme : moins de 64 mots, il écrirait dans ses variables
+        LW   R2,13(R5)
+        SUB  R1,R1,R2
+        SRLI R1,R1,6
+        BNE  noy4
+        LLI  R1,X_PILE
+        J    faute
+noy4:   LW   R2,14(R5)          ; l'adresse de la fonction, dans le pont recopié dans la banque du programme
         SW   R2,0(R6)
         LI   R2,p_cible-0x2000
         LI   R3,e_cible

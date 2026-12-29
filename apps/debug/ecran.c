@@ -28,27 +28,29 @@ void tl(int x, int y, int n, char *s, int encre, int papier) {     /* s sur n ca
 }
 
 /* ---- les messages ---- */
-void dit(char *s, int c) {
-    int i, k;
+int colonnes_msg(void) { int n; n = (large - CD - 9) >> 3; return n < LMSG ? n : LMSG - 1; }
+void dit(char *s, int c) {         /* trop long : coupé au dernier blanc qui tient */
+    int i, k, n;
+    n = colonnes_msg();
     do {
         if (mnb == NMSG) {
             for (i = 0; i < NMSG - 1; i++) { memcpy(msgs[i], msgs[i + 1], LMSG); mcol[i] = mcol[i + 1]; }
             mnb--;
         }
-        for (k = 0; s[k] && k < LMSG - 1; k++) msgs[mnb][k] = s[k];
+        for (k = 0; s[k] && k < n; k++) msgs[mnb][k] = s[k];
+        if (s[k] && s[k] != ' ') { for (i = k; i > 1 && s[i - 1] != ' '; i--) ; if (i > 1) k = i; }
         msgs[mnb][k] = 0;
         mcol[mnb++] = c;
         s += k;
+        while (*s == ' ') s++;
     } while (*s);
     sx = -1;
     mvue = 0;
 }
 void sort_car(int c) {             /* un caractère écrit par le programme */
-    int n;
     if (sx < 0) { dit("", NOIR); sx = 0; }
     if (c == 10 || c == 13) { sx = -1; return; }
-    n = (large - CD - 12) >> 3;
-    if (sx >= LMSG - 1 || sx >= n) { dit("", NOIR); sx = 0; }
+    if (sx >= colonnes_msg()) { dit("", NOIR); sx = 0; }
     msgs[mnb - 1][sx++] = c < 32 ? ' ' : c;
     msgs[mnb - 1][sx] = 0;
     change_msg = 1;
@@ -185,11 +187,11 @@ char voir[NVOIR][NEXP];
 int vmode[NVOIR];
 int vsel, vdeb;                    /* la rangée choisie (les choisies, puis les locales ; -1 : aucune) ; la première montrée */
 
-char *errval[] = { "", "nom inconnu", "pas un pointeur", "champ inconnu", "mal \xE9" "crit" };
+char *errval[] = { "", " ?", " ? pas un pointeur", " ? champ inconnu", " ? mal \xE9" "crit", " ? hors de la m\xE9moire" };
 
 void variables(void) {
     int i, k, y, n, nl, c, r;
-    char t[ND + 2], *p;
+    char t[NEXP + 26], *p;
     y = HB + 80;
     titre_zone(large - CD + 1, y, CD - 1, "Variables");
     n = HL - 6;                    /* rangées */
@@ -207,7 +209,7 @@ void variables(void) {
             p = cat(t, ex);
             if (etat == ARRETE) {
                 r = val_expr(vmode[k]);
-                if (r) cat(p, errval[r][0] == 'n' ? " ?" : " ? "), cat(t + strlen(t), errval[r][0] == 'n' ? "" : errval[r]);
+                if (r) cat(p, errval[r]);
                 else {
                     if (change_t(0x4000 + k, choisi)) c = ROUGE;
                     p = cat(p, " = ");
@@ -257,7 +259,7 @@ void pile(void) {
 void messages(void) {
     int i, k, n;
     titre_zone(CD + 1, ybas, large - CD - 1, "Messages");
-    n = (large - CD - 9) >> 3;
+    n = colonnes_msg();
     for (i = 0; i < NB; i++) {
         k = (mnb > NB ? mnb - NB : 0) - mvue + i;
         tl(CD + 5, ybas + 16 + 16 * i, n, k < mnb && k >= 0 ? msgs[k] : "", k < mnb && k >= 0 ? mcol[k] : NOIR, BLANC);
@@ -268,11 +270,11 @@ void messages(void) {
 }
 
 /* ---- la ligne du bas : ce qu'on tape, ou l'état ---- */
-enum { S_RIEN, S_VAR, S_VAL, S_COND };
+enum { S_RIEN, S_VAR, S_VAL, S_COND, S_PROG };
 int saisie;
-char sais[NEXP + 2], invite[NEXP + 8];
+char sais[66], invite[60];             /* (sais reçoit aussi mes arguments, au départ) */
 void etat_bas(void) {
-    char t[NEXP * 2 + 90], *p;
+    char t[140], *p;
     int l, y;
     y = haut - 18;
     t[0] = 0;
@@ -284,7 +286,7 @@ void etat_bas(void) {
         l = ligne_de(pc);
         p = cat(t, "arr\xEAt\xE9");
         if (l) cat(cat(catn(cat(p, " ligne "), l & 0x1FFF), " de "), fnom[(l >> 13 & 7) - 1]);
-        else cath(cat(p, " en 0x"), pc);
+        else { nom_fonction(pc); cat(cat(p, " dans "), txt); }
     }
     rect(f, 0, y, large, 1, SOMBRE);
     rect(f, 0, y + 1, 4, 17, saisie ? BLANC : GRIS);

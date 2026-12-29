@@ -1,5 +1,62 @@
 /* debug.c : DEBUG.IRX et DEBUG.BK2, le débogueur d'Irchystem (rapport 38). « debug NOM [arguments] »
-*/
+
+   NOM : un programme .IRX d'une seule banque de code, avec ou sans extension (.IRX, .C et .SYM sont enlevés), depuis le dossier courant ou
+   par son chemin. NOM.SYM et les sources sont lus à côté de lui ; ils viennent de « ccd NOM.C ». Le débogueur interprète le programme
+   (debug/interp.s) ; ses appels au noyau sont vraiment faits, avec sa mémoire et sa pile en place (debug/pont.s, debug/servir.c).
+
+   ---- La fenêtre ---- (tout en pixels de la zone utile ; police 8 x 16)
+   Titre « Débogueur : NOM ». 816 x 544 à l'ouverture, étirable, 640 x 384 au moins. L, H = largeur, hauteur ; HL = (H - 168) / 16 lignes de
+   source (23) ; YB = 22 + 16 HL.
+     y = 0 à 21           la barre : sept boutons de 17 px de haut à partir de (4, 2), 4 px entre deux, larges de 8 px par caractère + 8 :
+                          « F5 Continuer », « F6 Arrêter », « F10 Ligne », « F11 Entrer », « Maj+F11 Sortir », « F9 Point », « Maj+F5 Refaire ».
+                          Noir : il sert maintenant ; SOMBRE : non. Un clic vaut la touche.
+     y = 22 à YB - 1      à gauche, le source, rangées de 16 px, x < L - 280 : marge grise de 56 px (un carré plein de 10 x 10 en x = 4, y + 3,
+                          s'il y a un point d'arrêt : ROUGE, ou ORANGE s'il a une condition ou un compte ; le numéro de ligne, cadré à
+                          droite sur 4 caractères, en x = 16 : blanc sur BLEU pour la ligne choisie), puis le texte en x = 60, noir sur
+                          blanc. La ligne où le programme est arrêté est sur fond JAUNE ; si on a choisi une fonction appelante, la
+                          ligne de son appel est sur fond PALE.
+                          À droite (x = L - 276, 34 caractères) : « Registres » (titre blanc sur SOMBRE en y = 22), quatre rangées en
+                          y = 38, deux par rangée (l'autre en x + 136) : « R1 0005 5 » (hexadécimal, puis décimal signé), « PC C12F » ;
+                          « Variables » (titre en y = 102), puis une par rangée à partir de y = 118 : « NOM = valeur », d'abord les choisies,
+                          dans l'ordre où on les a ajoutées, puis les locales que voit la fonction choisie.
+     y = YB               à gauche (x = 4, 34 caractères), « Appels », sept rangées à partir de YB + 16 : « fac, ligne 8 », la fonction en
+                          cours d'abord ; « fac » sans source, « 0xC123 » sans symboles. La choisie est en blanc sur BLEU.
+                          À droite (x = 285, (L - 289) / 8 caractères), « Messages », les sept derniers de 40 : BLEU ce que dit le
+                          débogueur, ROUGE une faute, noir ce que le programme écrit par putchar(), puts() et printf(). Un message trop
+                          long prend plusieurs rangées, coupé au dernier blanc.
+     y = H - 17           la ligne d'état, noir sur gris : « arrêté ligne 12 de NOM.C », « arrêté dans strcmp » (pas de source ici),
+                          « le programme tourne (F6 : l'arrêter) », « programme fini : Maj+F5 pour recommencer », « rien à déboguer ». Pendant une
+                          saisie, sur fond blanc : la question, ce qu'on a tapé, et « _ ».
+   Couleurs (RGB565) : GRIS, SOMBRE, CLAIR, BLEU d'irx.h ; ROUGE 0xD000, ORANGE 0xFC00, JAUNE 0xFFEC, PALE 0xE73C.
+   Une valeur (variable ou registre) est en ROUGE quand elle n'est pas celle de l'arrêt d'avant ; la variable choisie est en blanc sur BLEU,
+   ou en ROUGE sur JAUNE si elle vient de changer.
+
+   ---- Les touches ---- (celles d'une fenêtre qui a le clavier ; F6 marche aussi quand c'est la fenêtre du programme)
+   F5 continuer ; F6 arrêter tout de suite ; F10 ligne suivante ; F11 entrer dans la fonction ; Maj+F11 en sortir ; Maj+F5 recommencer
+   (les points d'arrêt et les variables choisies restent). Au départ, le programme est arrêté sur la première ligne de main.
+   F9 met ou enlève un point d'arrêt sur la ligne choisie, ou sur la première qui a du code après elle ; un clic dans la marge aussi.
+   Maj+F9, ou un clic droit sur la ligne : sa condition, « condition (i == 5), ou nombre de passages : » ; « EXPR == nombre », != < > <= >=, ou un
+   nombre N : s'arrêter à partir du N-ième passage ; vide : aucune. 16 points d'arrêt au plus.
+   Haut, Bas : choisir une ligne ; Page haut, Page bas, molette : défiler ; Gauche, Droite : colonnes ; F7 : le fichier suivant.
+   Un caractère : commence « variable à suivre : », Entrée l'ajoute (12 au plus, 27 caractères) : i, t[3], t[i], *p, p->x, a.b[2], (*p).x.
+   Une variable choisie (clic) : Entrée, = ou un second clic, « NOM = » : changer sa valeur (12, -3, 0x1F, 'A', une autre variable) ; F2 :
+   décimal, hexadécimal, caractère (une locale devient d'abord une variable suivie) ; Suppr : ne plus la suivre. Échap : abandonner.
+   Un clic dans « Appels » choisit la fonction : son source, ses variables.
+   Valeurs : int 12, unsigned 12, char 65 'A', char * 0xA010 "texte", autre pointeur 0xA010, tableau de char "texte", tableau {1, 2}, struct {1, "a"},
+   pointeur de fonction 0xC0EE fac. Une locale jamais écrite vaut -23131 (0xA5A5). « NOM ? » : pas de variable de ce nom ici ;
+   « ? pas un pointeur », « ? champ inconnu », « ? mal écrit », « ? hors de la mémoire ».
+
+   ---- Les messages ---- (OU = « , ligne N de FIC.C, dans FONCTION » ; dans une bibliothèque, « , dans strcmp » d'abord ; sans symboles, « , en 0xC123 »)
+   « point d'arrêt » OU ; « arrêté » OU (F6) ; « programme fini, code N ».
+   Fautes, en ROUGE : « division par zéro » OU ; « accès à 0xXXXX » OU ; « pile pleine » OU ; « saut à 0xXXXX » OU ;
+   « BANK0 = N : pas une banque du programme » OU ; « deuxième banque de code : pas sous le débogueur » OU ;
+   « outil() ou plein() : pas sous le débogueur » OU ; « banque(N) : sous le débogueur, banque(0) à banque(3) seulement » OU ;
+   « condition impossible à calculer » OU.
+   Au départ : « NOM : introuvable (NOM.IRX) », « NOM : ce n'est pas un programme .IRX ordinaire », « NOM a une deuxième banque de code : pas sous
+   le débogueur », « NOM.SYM : absent ; ccd NOM.C le fabrique », « NOM.SYM n'est pas celui de ce programme : ccd NOM.C le refait », « FIC.C :
+   introuvable », « trop de symboles ou de lignes : la suite manque ».
+
+   Le code est dans deux banques (rapport 16). Ici, la banque 1 : la fenêtre, les touches, les appels au noyau à la place du programme. */
 #include "irx.h"
 #include "plus.h"
 #include "arret.h"
@@ -26,11 +83,15 @@ void defile(int n);
 int rien(void) { return 0; }
 
 /* ---- s'arrêter, repartir ---- */
-void ouvre_fen(int x, int y) {     /* ma fenêtre, neuve : devant les autres, avec le clavier */
-    char t[44];
+void titre_fen(void) {
+    char t[80];
     cat(cat(t, "D\xE9" "bogueur : "), nom);
-    f = fenetre(t, large, haut);
+    titre(f, t);
+}
+void ouvre_fen(int x, int y) {     /* ma fenêtre, neuve : devant les autres, avec le clavier */
+    f = fenetre("", large, haut);
     if (f < 0) return;
+    titre_fen();
     if (x >= -1200) placer(f, x, y);
     etirable(f, LMIN, HMIN);
     active = 1;
@@ -133,6 +194,52 @@ void ajoute_var(char *s) {
     vsel = vdeb = nvoir - 1;
 }
 
+/* ---- départ ---- */
+int charge_bk2(void) {             /* DEBUG.BK2 : 0, 1 absent, 2 fait pour un autre DEBUG.IRX */
+    int k, n, *p;
+    if (fichier_op(1, "/DEBUG.BK2", 0) && fichier_op(1, "DEBUG.BK2", 0)) return 1;
+    if (apific(7, &n, 0, 1) || !nbfic) return 1;
+    for (k = 0; !apific(7, tamp, 0, 256) && nbfic; k += n) {
+        n = nbfic;
+        if (n > 8192 - k) return 2;
+        ecrire_banque(bk[B_CODE2], k, tamp, n);
+    }
+    lire_banque(bk[B_CODE2], 0, &n, 1);
+    for (p = (int *)0xC000; p != _ldata; p++) n -= *p;
+    return k && !n ? 0 : 2;
+}
+
+char *refus[] = { "", " : introuvable (NOM.IRX)", " : ce n'est pas un programme .IRX ordinaire",
+                  " a une deuxi\xE8me banque de code : pas sous le d\xE9" "bogueur" };
+
+void prepare(void) {               /* charge tout ce qui porte ce nom */
+    char t[120], *p;
+    int r;
+    if (!nom[0]) { demande(S_PROG, "programme \xE0 d\xE9" "boguer (NOM arguments)", ""); return; }
+    if ((r = charge_prog())) { cat(cat(t, nom), refus[r]); dit(t, ROUGE); return; }
+    r = charge_sym();
+    p = cat(t, nom);
+    if (r == 1) { cat(p, ".SYM : absent ; ccd NOM.C le fabrique"); dit(t, BLEU); }
+    if (r == 2) { cat(p, ".SYM n'est pas celui de ce programme : ccd NOM.C le refait"); dit(t, ROUGE); }
+    if (!r && (r = charge_src()) >= 0) { cat(cat(t, fnom[r]), " : introuvable"); dit(t, ROUGE); }
+    if (trop) dit("trop de symboles ou de lignes : la suite manque", ROUGE);
+    etat = FINI;
+    recommence();
+}
+
+void lit_args(char *p) {           /* « NOM[.IRX|.C] arguments » */
+    int i, k;
+    for (; *p == ' '; p++) ;
+    for (i = k = 0; *p && *p != ' '; p++) {
+        nom[i++] = *p >= 'a' && *p <= 'z' ? *p - 32 : *p;
+        if (*p == '/') k = 0;
+        if (*p == '.' && !k) k = i;
+    }
+    nom[k ? k - 1 : i] = 0;
+    while (*p == ' ') p++;
+    strcpy(args, p);
+}
+
 void valide(void) {                /* Entrée dans la ligne de saisie */
     int q, k, r;
     char *p;
@@ -140,11 +247,17 @@ void valide(void) {                /* Entrée dans la ligne de saisie */
     saisie = 0;
     for (p = sais; *p == ' '; p++) ;
     if (q == S_VAR) { if (*p) ajoute_var(p); }
+    else if (q == S_PROG) {
+        lit_args(p);
+        prepare();
+        titre_fen();
+    }
     else if (q == S_VAL) {
         if (!*p) return;
+        nom_choisi();              /* (ex a servi au dessin depuis) */
         strcpy(txt, p);
         r = change();
-        if (r) dit(r == 4 ? "valeur mal \xE9" "crite" : errval[r], BLEU);
+        if (r) dit(r == 4 ? "valeur mal \xE9" "crite" : r == 1 ? "nom inconnu" : errval[r] + 3, BLEU);
     } else if ((k = point_en(curl)) >= 0) {
         ptn[k] = ptc[k] = pte[k][0] = 0;
         r = 1;
@@ -218,6 +331,7 @@ void defile(int n) {
 
 void clic(struct evt *e) {
     int l, k;
+    char t[NEXP + NVAL + 4];
     if (e->y < HB) {
         k = bouton(e->x);
         if (k) touche(k & 0x3FFF, k & 0x4000 ? MAJ : 0);
@@ -236,6 +350,10 @@ void clic(struct evt *e) {
         if (e->y < HB + 96) return;
         if (k == vsel) { touche(T_ENTREE, 0); return; }            /* un second clic sur la même : changer sa valeur */
         vsel = k < nvoir + (etat == ARRETE ? locales() : 0) ? k : -1;
+        nom_choisi();
+        if (!ex[0] || etat != ARRETE || val_expr(k < nvoir ? vmode[k] : 0) || strlen(ex) + strlen(val) + 3 <= ND) return;
+        cat(cat(cat(t, ex), " = "), val);          /* trop long pour la colonne : en entier dans les messages */
+        dit(t, BLEU);
         return;
     }
     k = adeb + (e->y - ybas - 16 >> 4);
@@ -257,60 +375,12 @@ void molette(struct evt *e) {
     else vdeb -= n;
 }
 
-/* ---- départ ---- */
-int charge_bk2(void) {             /* DEBUG.BK2 : 0, 1 absent, 2 fait pour un autre DEBUG.IRX */
-    int k, n, *p;
-    if (fichier_op(1, "/DEBUG.BK2", 0) && fichier_op(1, "DEBUG.BK2", 0)) return 1;
-    if (apific(7, &n, 0, 1) || !nbfic) return 1;
-    for (k = 0; !apific(7, tamp, 0, 256) && nbfic; k += n) {
-        n = nbfic;
-        if (n > 8192 - k) return 2;
-        ecrire_banque(bk[B_CODE2], k, tamp, n);
-    }
-    lire_banque(bk[B_CODE2], 0, &n, 1);
-    for (p = (int *)0xC000; p != _ldata; p++) n -= *p;
-    return k && !n ? 0 : 2;
-}
-
-char *refus[] = { "", " : introuvable (NOM.IRX)", " : ce n'est pas un programme .IRX ordinaire",
-                  " a une deuxi\xE8me banque de code : pas sous le d\xE9" "bogueur" };
-
-void prepare(void) {               /* charge tout ce qui porte ce nom */
-    char t[120], *p;
-    int r;
-    if (!nom[0]) { dit("usage : debug NOM [arguments]", ROUGE); return; }
-    if ((r = charge_prog())) { cat(cat(t, nom), refus[r]); dit(t, ROUGE); return; }
-    r = charge_sym();
-    p = cat(t, nom);
-    if (r == 1) { cat(p, ".SYM : absent ; ccd NOM.C le fabrique"); dit(t, BLEU); }
-    if (r == 2) { cat(p, ".SYM n'est pas celui de ce programme : ccd NOM.C le refait"); dit(t, ROUGE); }
-    if (!r && (r = charge_src()) >= 0) { cat(cat(t, fnom[r]), " : introuvable"); dit(t, ROUGE); }
-    if (trop) dit("trop de symboles ou de lignes : la suite manque", ROUGE);
-    etat = FINI;
-    recommence();
-}
-
-void lit_args(void) {              /* « NOM[.IRX|.C] arguments » */
-    char a[64], *p;
-    int i, k;
-    a[0] = 0;
-    lire_arguments(a, 64);
-    for (p = a; *p == ' '; p++) ;
-    for (i = k = 0; *p && *p != ' '; p++) {
-        nom[i++] = *p >= 'a' && *p <= 'z' ? *p - 32 : *p;
-        if (*p == '/') k = 0;
-        if (*p == '.' && !k) k = i;
-    }
-    nom[k ? k - 1 : i] = 0;
-    while (*p == ' ') p++;
-    strcpy(args, p);
-}
-
 int main(void) {
     struct evt e;
     int i, t, r;
     for (i = 0; i < 14; i++) bk[i] = banque(i);
-    lit_args();
+    lire_arguments(sais, 64);
+    lit_args(sais);
     large = LARGE;
     haut = HAUT;
     vsel = sx = -1;

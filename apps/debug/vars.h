@@ -11,7 +11,7 @@ enum {
     X_FIN, X_ARRET, X_OUTIL, X_BANQUES, X_LIGNE, X_COND,   /* et le débogueur : fini, F6, outil() ou plein(), trop de banques, un pas fini, condition fausse */
     /* l'état du programme */
     RIEN = 0, ARRETE, MARCHE, FINI,
-    NFICS = 6, NPT = 16, NCOND = 24, NAPP = 24, NVOIR = 12, NEXP = 28, NLOC = 24, NGARDE = 24, NVAL = 44,
+    NFICS = 6, NPT = 16, NCOND = 24, NAPP = 24, NVOIR = 12, NEXP = 28, NLOC = 24, NGARDE = 24, NVAL = 84,
     TMAX = 0x8000,                                 /* caractères de source */
     ST_FON = 0, ST_GLO = 2048, ST_LOC = 4096, ST_FIN = 8192   /* dans B_SYM, quatre mots chacun */
 };

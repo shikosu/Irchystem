@@ -94,6 +94,335 @@ def symboles_de(nom, g):
     return {p[1]: int(p[0], 16) for p in (x.split() for x in r.split('\n')) if len(p) == 2 and re.fullmatch('[0-9A-F]{4}', p[0])}
 
 
+# ---- étape 3 : lignes, points d'arrêt, pas ----
+class Modele:
+    """La suite des instructions du programme, d'après emu -t, et ce que le débogueur doit en montrer."""
+    def __init__(self, nom, maxi=60000):
+        self.lig, self.fon = {}, []
+        fic = None
+        for l in open(f'{T}/{nom}.SYM', encoding='latin-1').read().split('\n')[:-1]:
+            a, t, r = int(l[:4], 16), l[4], l[5:]
+            if t == ' ': self.fon.append((a, r[1:])); self.lig.pop(a, None)
+            elif t == ':': self.lig[a] = int(r)
+            elif t == '!': self.fin = a
+        self.fon.append((self.fin, '?'))
+        p = subprocess.Popen([f'{RACINE}/build/emu', '-t', '-n', '3000000', f'{T}/{nom}.IRX'], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        self.t, pile, main = [], [], dict((n, a) for a, n in self.fon)['main']
+        prec, self.div0 = None, False
+        for l in p.stderr:
+            x = l.split()
+            if len(x) != 9: break
+            x = [int(v, 16) for v in x]
+            pc, ir, r = x[0], x[1], [0] + x[2:]
+            if not self.t and pc != main: continue
+            if prec and prec[1] >> 12 in (7, 8) and (prec[1] >> 12 == 7 or prec[1] >> 9 & 7 == 7) and any(a == pc for a, _ in self.fon): pile.append(prec[0] + 1)
+            elif pile and prec and pc in pile and (prec[1] == 0x81C0 or prec[1] >> 9 == 0x40):      # RET, ou JALR R0 vers le moniteur
+                while pile.pop() != pc: pass
+            if ir >> 12 == 10 and ir & 4 and not r[ir >> 3 & 7]: self.div0 = True
+            self.t.append((pc, len(pile), pile[-1] if pile else 0, r[6]))
+            prec = (pc, ir)
+            if len(self.t) >= maxi: break
+        p.kill(); p.wait(); p.stderr.close()
+
+    def fonction(self, a):
+        k = [i for i, (x, _) in enumerate(self.fon) if x <= a]
+        return k[-1] if k else -1
+
+    def ligne(self, a):
+        k = self.fonction(a)
+        d, f = self.fon[k][0], self.fon[k + 1][0]
+        for i in list(range(a, d - 1, -1)) + list(range(a, f)):
+            if i in self.lig: return self.lig[i]
+        return 0
+
+    def pas(self, i, quoi):
+        """L'indice où s'arrête un pas parti de i : 1 F10, 2 F11, 3 Maj+F11 ; None : le programme finit avant."""
+        pc, d, ret, sp = self.t[i]
+        c, f = self.ligne(pc), self.fonction(pc)
+        for j in range(i + 1, len(self.t)):
+            q, dj, _, _ = self.t[j]
+            if ret and q == ret and dj < d: return j
+            if quoi == 3 or q not in self.lig or self.lig[q] == c: continue
+            if quoi == 2 or (dj <= d and self.fonction(q) == f): return j
+        return None
+
+    def jusqu_a(self, i, adresses):
+        return next((j for j in range(i + 1, len(self.t)) if self.t[j][0] in adresses), None)
+
+
+def alea_c(g):
+    sys.path.insert(0, RACINE + '/outils')
+    import alea
+    return alea.Prog(g).programme()[0]
+
+
+def essai_pas(graines=(3, 4, 11, 17, 23), n=60):
+    """Des pas et des points d'arrêt au hasard dans des programmes au hasard : on s'arrête là où dit la suite des instructions."""
+    pas = arrets = 0
+    for g in graines:
+        nom = 'P%d' % g
+        c = compile(nom, alea_c(g))
+        m = Modele(nom)
+        if m.div0: continue
+        r = random.Random(g)
+        e = Essai(nom, c)
+        i = next(j for j, x in enumerate(m.t) if x[0] in m.lig)
+        verif(f'{nom} : départ à la première ligne', e.var('pc') == m.t[i][0], (hex(e.var('pc')), hex(m.t[i][0])))
+        points = {}
+        for k in range(n):
+            q = r.choice((1, 1, 2, 2, 2, 3, 5, 5, 9))
+            if q == 9 or q == 5 and not points:                    # un point d'arrêt sur une ligne au hasard (enlevé s'il y est)
+                l = r.randrange(1, max(m.lig.values()) + 1)
+                e.cpu.sdram[(81 << 13) + e.s1['_curl'] - 0xA000] = 1 << 13 | l
+                e.touche(F9); e.images(2)
+                suiv = [x for x in m.lig.values() if x >= l]
+                if suiv:
+                    l = min(suiv)
+                    a = min(x for x, v in m.lig.items() if v == l)
+                    if l in points: del points[l]
+                    elif len(points) < 16: points[l] = a
+                verif(f'{nom} : {len(points)} points', e.var('npt') == len(points) and (not points or sorted(x & 0x1FFF for x in e.var('ptl', 17)[:len(points)]) == sorted(points)),
+                      (l, points, e.var('ptl', 16)))
+                continue
+            if q == 5: j = m.jusqu_a(i, set(points.values())); arrets += 1
+            else:
+                j = m.pas(i, q)
+                b = m.jusqu_a(i, set(points.values()))             # un point d'arrêt sur le chemin arrête aussi un pas
+                if b is not None and (j is None or b < j): j = b
+                pas += 1
+            if q == 3: e.touche(F11, (0xE1,))
+            else: e.touche({1: F10, 2: F11, 5: F5}[q])
+            for _ in range(40):
+                e.images(2)
+                if e.var('etat') != 2: break
+            if j is None:
+                verif(f'{nom} : pas {k} ({q}) : fini', e.var('etat') == 3, (e.var('etat'), hex(e.var('pc'))))
+                e.touche(F5, (0xE1,)); e.images(12)
+                i = next(j for j, x in enumerate(m.t) if x[0] in m.lig)
+                continue
+            if not verif(f'{nom} : pas {k} ({q}) de {m.t[i][0]:04X}', e.var('etat') == 1 and e.var('pc') == m.t[j][0] and e.var('reg', 8)[6] == m.t[j][3],
+                         (e.var('etat'), hex(e.var('pc')), hex(m.t[j][0]), e.messages_d()[-2:])): break
+            # la pile des appels : autant de fonctions que dans la suite des instructions
+            if not verif(f'{nom} : profondeur', e.var('napp') == min(24, m.t[j][1] + 1), (e.var('napp'), m.t[j][1] + 1)): break
+            i = j
+    print(f'  {pas} pas, {arrets} reprises jusqu\'à un point d\'arrêt')
+
+
+# ---- étape 5 : les fautes du §4 ----
+FAUTES = [       # nom, corps de « int fautive(int n) », message attendu (la ligne fautive porte ICI)
+    ('div', 'return 10 / (n - n); /* ICI */', 'division par zéro'),
+    ('reste', 'unsigned u; u = 7;\n    return u % (n - n); /* ICI */', 'division par zéro'),
+    ('nul', 'int *p; p = 0;\n    return *p + n; /* ICI */', 'accès à 0x0000'),
+    ('nul_ecrit', 'int *p; p = 0;\n    *p = n; /* ICI */\n    return 0;', 'accès à 0x0000'),
+    ('noyau_lu', 'int *p; p = (int *)0x1234;\n    return p[n]; /* ICI */', 'accès à 0x123B'),
+    ('noyau_ecrit', 'int *p; p = (int *)0x2000;\n    p[n] = 1; /* ICI */\n    return 0;', 'accès à 0x2007'),
+    ('code_ecrit', 'char *p; p = "abc";\n    p[0] = n; /* ICI */\n    return 0;', 'accès à 0xC'),
+    ('carte_sd', '*(int *)0xF050 = n; /* ICI */\n    return 0;', 'accès à 0xF050'),
+    ('saut', 'int (*f)(int); f = (int (*)(int))0x0004;\n    return f(n); /* ICI */', 'saut à 0x0004'),
+    ('saut_donnees', 'int (*f)(int); f = (int (*)(int))t;\n    return f(n); /* ICI */', 'saut à 0xA'),
+    ('saut_loin', 'int (*f)(int); f = (int (*)(int))0xDF00;\n    return f(n); /* ICI */', 'saut à 0xDF00'),
+    ('saut_noyau', 'int (*f)(int); f = (int (*)(int))0x2345;\n    return f(n); /* ICI */', 'saut à 0x2345'),
+    ('pile', 'int g[40]; g[n] = n; /* ICI */\n    return fautive(n + 1) + g[n];', 'pile pleine'),
+    ('nul_noyau', 'rect(0, 0, 0, 1, 1, 0); heure(0, &n, &n); /* ICI */\n    return 0;', 'accès à 0x0000'),
+    ('texte_nul', 'texte(0, 0, 0, (char *)0x0100, 0, 0); /* ICI */\n    return 0;', 'accès à 0x0100'),
+    ('evt_nul', 'return evenement(-1, 0); /* ICI */', 'accès à 0x0000'),
+    ('outil', 'char s[4]; n = outil("cc.imx x.c", s, 4); /* ICI */\n    return n;', 'outil() ou plein() : pas sous le débogueur'),
+    ('banque', 'n = banque(4); /* ICI */\n    return n;', 'banque(4) : sous le débogueur, banque(0) à banque(3) seulement'),
+    ('bank0', '*(int *)0xF060 = 3; /* ICI */\n    return 0;', 'BANK0 = 3 : pas une banque du programme'),
+    ('bank1', '*(int *)0xF061 = 3; /* ICI */\n    return 0;', 'deuxième banque de code : pas sous le débogueur'),
+]
+CADRES = [       # où est appelée fautive() : corps de main, fonctions entre les deux, noms dans la pile des appels
+    ('dans une fonction', '', 'return fautive(7);', ['main']),
+    ('dans une boucle', 'int boucle(int n) { int i, s; s = 0; for (i = 0; i < 9; i++) if (i == 5) s += fautive(7); return s; }', 'return boucle(1);', ['boucle', 'main']),
+    ('appel imbriqué', 'int a1(int n) { return n + fautive(7); }\nint a2(int n) { return a1(n) + 1; }\nint a3(int n) { return a2(a2(0) + n); }', 'return a3(2);',
+     ['a1', 'a2', 'a3', 'main']),
+]
+
+
+def essai_fautes():
+    """Chaque faute du §4, dans une fonction, une boucle, un appel imbriqué : message, ligne, fonction, pile des appels ; et le bureau vit."""
+    for ici, avant, corps, noms in CADRES:
+        for nom, code, msg in FAUTES:
+            src = f'#include "irx.h"\nint t[60];\nint fautive(int n) {{\n    {code}\n}}\n{avant}\nint main(void) {{\n    {corps}\n}}\n'
+            n = next(i for i, l in enumerate(src.split('\n'), 1) if 'ICI' in l)
+            e = Essai('FAUTE', compile('FAUTE', src))
+            e.touche(F5)
+            for _ in range(40):
+                e.images(4)
+                if e.var('etat') != 2: break
+            m = ' '.join(x.strip() for x in e.messages_d())      # (un long message prend plusieurs lignes)
+            attendu = msg if nom != 'pile' else msg + ', ligne '
+            ok = m.startswith(attendu) and e.var('etat') == 1 and m.endswith(', dans fautive')
+            if nom != 'pile': ok = ok and f', ligne {n} de FAUTE.C, dans ' in m
+            verif(f'{nom} {ici} : message', ok, (m, n, e.uart()[-100:]))
+            if nom == 'pile': continue
+            pcs = e.var('apc', 24)[:e.var('napp')]
+            f = Modele.__new__(Modele)
+            f.fon = [(int(l[:4], 16), l[6:]) for l in open(T + '/FAUTE.SYM', encoding='latin-1').read().split('\n') if l[4:5] == ' ']
+            f.fon.append((0xE000, '?'))
+            vus = [f.fon[f.fonction(a)][1] for a in pcs]
+            vus = vus[vus.index('fautive') + 1:] if 'fautive' in vus else vus
+            verif(f'{nom} {ici} : pile', vus == noms, vus)
+
+
+# ---- étape 4 : la fenêtre, les variables ----
+class Ui:
+    """Lire la fenêtre du débogueur comme un humain : le texte de chaque rangée, par comparaison avec la police."""
+    def __init__(self, e):
+        self.e = e
+        p, bits = {}, []
+        for l in open(RACINE + '/lib/police.s', encoding='utf-8'):
+            if '.word' in l: bits += [int(x, 0) & 65535 for x in l.split(';')[0].split('.word')[1].split(',')]
+        for c in range(256):
+            if len(bits) == 2048:  # deux lignes par mot
+                k = b''.join(bytes([w >> 8, w & 255]) for w in bits[8 * c:8 * c + 8])
+            else: k = bytes(w & 255 for w in bits[16 * c:16 * c + 16])
+            p.setdefault(k, chr(c))
+        self.p = p
+        e.vers(1270, 700)          # le pointeur ne cache rien
+
+    def w(self):
+        return [x for x in self.e.fenetres() if x[1] == self.e.place and x[4] >= 640][-1]
+
+    def lis(self, x, y, n):
+        """n caractères à partir de (x, y) de la zone utile."""
+        w = self.w()
+        z = self.e.ecran()[w[3] + y:w[3] + y + 16, w[2] + x:w[2] + x + 8 * n]
+        o = ''
+        for i in range(n):
+            g = z[:, 8 * i:8 * i + 8]
+            v, k = np.unique(g, return_counts=True)
+            if len(v) == 1: o += ' '; continue
+            fond = v[np.argmax(k)]
+            o += self.p.get(bytes(int(''.join('1' if t != fond else '0' for t in l), 2) for l in g), '¿')
+        return o.rstrip()
+
+    def variables(self):
+        self.e.vers(1270, 700)
+        w = self.w(); hl = self.e.var('HL')
+        return [t for t in (self.lis(w[4] - 276, 118 + 16 * i, 34) for i in range(hl - 6)) if t]
+
+    def rouge(self, i):
+        w = self.w()
+        return bool((self.e.ecran()[w[3] + 118 + 16 * i:w[3] + 134 + 16 * i, w[2] + w[4] - 276:w[2] + w[4] - 4] == 0xD60000).any())
+
+    def source(self, i): return self.lis(16, 22 + 16 * i, 4) + ' ' + self.lis(60, 22 + 16 * i, 58)
+    def etat(self): w = self.w(); return self.lis(4, w[5] - 17, min(80, w[4] - 8 >> 3))
+    def appels(self): return [t for t in (self.lis(4, self.e.var('ybas') + 16 + 16 * i, 34) for i in range(7)) if t]
+    def messages(self): return [t for t in (self.lis(285, self.e.var('ybas') + 16 + 16 * i, 65) for i in range(7)) if t]
+
+
+def essai_fenetre():
+    src = open(ICI + '/fiches.c', encoding='utf-8').read()
+    L = src.split('\n')
+    li = lambda t, k=0: [i for i, l in enumerate(L, 1) if t in l][k]
+    e = Essai('FICHES', compile('FICHES', src))
+    u = Ui(e)
+    n = li('    remplit();')
+    verif('fenêtre : état au départ', u.etat() == f'arrêté ligne {n} de FICHES.C', u.etat())
+    verif('fenêtre : source', all(u.source(i).split() == [str(e.var('vy') + i), *L[e.var('vy') + i - 1].split()] for i in range(18) if len(L[e.var('vy') + i - 1]) < 50), [u.source(i) for i in range(23)])
+    verif('fenêtre : appels', u.appels() == [f'main, ligne {n}'], u.appels())
+    verif('fenêtre : locales jamais écrites', u.variables() == ['m = -23131', 'i = -23131'], u.variables())
+    e.touche(F11); e.images(4)
+    verif('F11 entre dans remplit', u.appels() == [f'remplit, ligne {li("for (i = 0; i < 4; i++)")}', f'main, ligne {n}'], u.appels())
+    # un point d'arrêt à la souris, dans la marge
+    w = u.w()
+    lig = li('e->n[k].valeur =')
+    e.clic_en(w[2] + 8, w[3] + 22 + 16 * (lig - e.var('vy')) + 8)
+    verif('point d\'arrêt à la souris', e.var('npt') == 1 and e.var('ptl') & 0x1FFF == lig, e.var('npt'))
+    e.touche(F5); e.images(4)
+    verif('point d\'arrêt : message', e.messages_d()[-1] == f"point d'arrêt, ligne {lig} de FICHES.C, dans remplit", e.messages_d())
+    for t in ('classe[i].nom', 'e->n[1]', 'premier', 'noms', 'total', '*e', 'inconnue', 'i->x', 'premier->age', 'e->n[k].matiere', '(*e).age'):
+        e.taper(t + '\n'); e.images(1)
+    v = u.variables()
+    att = ['classe[i].nom = "Ada"', 'e->n[1] = {0, 0}', 'premier = 0x0000', 'total = 0', '*e = {"Ada", 18, {{0, 0}, {0, 0}, ', 'inconnue ?', 'i->x ? pas un pointeur',
+           'premier->age ? hors de la mémoire', 'e->n[k].matiere = 0', '(*e).age = 18', 'i = 0', 'k = 0']
+    verif('valeurs', [x for x in v if not x.startswith('noms')][:12] == [x.rstrip() for x in att], v)
+    verif('tableau de chaînes', any(re.match(r'noms = \{0xA\w+ "Ada", 0xA', x) or re.match(r'noms = \{0xC\w+ "Ada", 0xC', x) for x in v), v)
+    e.touche(F5); e.images(4)
+    k = u.variables().index('k = 1')
+    verif('k vient de changer : rouge', u.rouge(k), k)
+    verif('i n\'a pas changé : noir', not u.rouge(k - 1), k)
+    # condition : dans la boucle, i == 2 && k == 0 d'abord
+    e.touche(F9, (0xE1,)); e.taper('i == 2\n'); e.images(1)
+    e.touche(F5); e.images(6)
+    verif('condition i == 2', {'i = 2', 'k = 0'} <= set(u.variables()), u.variables())
+    for c, i, k in (('k > 1', 2, 2), ('i != 2', 3, 0), ('k >= 2', 3, 2)):
+        e.touche(F9, (0xE1,))
+        for _ in range(12): e.touche(0x2A)
+        e.taper(c + '\n'); e.images(1)
+        e.touche(F5); e.images(6)
+        verif(f'condition {c}', {f'i = {i}', f'k = {k}'} <= set(u.variables()), u.variables())
+    e.touche(F5, (0xE1,)); e.images(12)
+    e.clic_en(w[2] + 300, w[3] + 22 + 16 * (lig - e.var('vy')) + 8) if e.var('vy') <= lig < e.var('vy') + 20 else None
+    e.cpu.sdram[(81 << 13) + e.s1['_curl'] - 0xA000] = 1 << 13 | lig
+    e.touche(F9, (0xE1,))
+    for _ in range(12): e.touche(0x2A)
+    e.taper('8\n'); e.touche(F5); e.images(6)
+    verif('au bout de 8 passages', {'i = 2', 'k = 1'} <= set(u.variables()), u.variables())
+    # changer une valeur : k = 2 fait finir la boucle
+    v = u.variables(); w = u.w()
+    r = v.index('k = 1')
+    x, y = w[2] + w[4] - 200, w[3] + 118 + 16 * r + 8
+    e.clic_en(x, y); e.touche(0x28); e.taper('0x2'); e.images(2)
+    verif('la saisie se voit', u.etat() == 'k = 0x2_', u.etat())
+    e.touche(0x28); e.images(2)
+    verif('k = 2 écrit', 'k = 2' in u.variables(), u.variables())
+    e.touche(F10); e.images(3); e.touche(F10); e.images(3)
+    verif('la boucle finit', u.etat() == f'arrêté ligne {li("e->suivant = premier")} de FICHES.C', u.etat())
+    # F2 : hexadécimal, caractère ; Suppr
+    e.clic_en(w[2] + w[4] - 200, w[3] + 118 + 16 * 4 + 8)          # total
+    e.touche(F2); e.images(1)
+    verif('F2 : hexadécimal', 'total = 0x0000' in u.variables(), u.variables())
+    e.touche(F2); e.images(1)
+    verif('F2 : caractère', "total = '.'" in u.variables(), u.variables())
+    e.touche(0x4C); e.images(1)
+    verif('Suppr enlève la variable', not any(x.startswith('total') for x in u.variables()), u.variables())
+    # le point d'arrêt s'enlève ; la faute ; choisir une fonction dans la pile
+    e.cpu.sdram[(81 << 13) + e.s1['_curl'] - 0xA000] = 1 << 13 | lig
+    e.touche(F9); e.images(1)
+    verif('F9 enlève le point d\'arrêt', e.var('npt') == 0, e.var('npt'))
+    e.touche(F5); e.images(20)
+    lf = li('for (e = premier')
+    verif('la faute', e.messages_d()[-1] == f'accès à 0x0000, dans strcmp, ligne {lf} de FICHES.C, dans cherche', e.messages_d()[-1])
+    verif('les locales de cherche', u.variables()[-4:] == ['nom = 0xC200 "Zoe"', 'e = 0x0000', 'appels = 2', "c = 90 'Z'"] or u.variables()[-3:] == ['e = 0x0000', 'appels = 2', "c = 90 'Z'"], u.variables())
+    e.clic_en(w[2] + 60, w[3] + e.var('ybas') + 16 + 32 + 8)
+    verif('main choisie dans la pile', u.variables()[-2:] == ['m = 5', 'i = 4'], u.variables())
+    # étirer : au plus petit, puis grand
+    for l, h in ((640, 384), (1000, 640)):
+        w = u.w()
+        e.vers(w[2] + w[4] + 1, w[3] + w[5] + 1)
+        e.souris(0, 0, 1); e.images(2)
+        e.bouger(w[2] + l - w[2] - w[4], h - w[5], 1)
+        e.souris(0, 0, 0); e.images(6)
+        verif(f'étirée à {l} x {h}', u.w()[4:] == (l, h) and u.etat() == 'arrêté dans strcmp' and u.appels()[0] == 'strcmp', (u.w(), u.etat(), u.appels()))
+    e.capture(T + '/fenetre.png')
+    e.taper('zz'); e.touche(0x29); e.images(1)
+    verif('Échap abandonne la saisie', u.etat() == 'arrêté dans strcmp', u.etat())
+    # une boucle sans fin : le bureau vit, F6 arrête
+    e = Essai('SANSFIN', {**compile('SANSFIN', '#include "irx.h"\nint main(void) {\n    int i;\n    i = 0;\n    while (1) i++;\n}\n'), 'VAGUE.IRX': OS + '/VAGUE.IRX'}, ['VAGUE.IRX'])
+    e.place = 2; u = Ui(e)
+    e.touche(F5); e.images(60)
+    c = lambda: e.cpu.mem[e.sn['_cpum'] + 1]                       # le temps de processeur de Vague
+    e.fenetres(); a = c(); e.images(10); b = c(); e.images(10)
+    verif('boucle sans fin : Vague tourne toujours', a != b and b != c(), (a, b, c()))
+    verif('boucle sans fin : état', u.etat() == "le programme tourne (F6 : l'arrêter)", u.etat())
+    e.touche(F6); e.images(4)
+    verif('F6 l\'arrête', e.messages_d()[-1] == 'arrêté, ligne 5 de SANSFIN.C, dans main', e.messages_d())
+    # sans .SYM ; à deux banques ; introuvable
+    c = compile('SANS', src, False); del c['SANS.C']
+    e = Essai('SANS', c)
+    verif('sans .SYM', e.messages_d() == ['SANS.SYM : absent ; ccd NOM.C le fabrique'] and e.var('etat') == 1, e.messages_d())
+    e.touche(F10); e.images(3)
+    verif('sans .SYM : une instruction', e.var('etat') == 1 and e.var('napp') == 1, e.var('napp'))
+    e.touche(F5); e.images(20)
+    verif('sans .SYM : la faute', re.match('accès à 0x0000, en 0xC...$', e.messages_d()[-1]), e.messages_d())
+    e = Essai('DEUX', {**c, 'DEUX.IRX': OS + '/EDIT.IRX', 'DEUX.BK2': OS + '/EDIT.BK2'})
+    verif('deux banques', e.messages_d() == ['DEUX a une deuxième banque de code : pas sous le débogueur'], e.messages_d())
+    e = Essai('RIEN', c)
+    verif('introuvable', e.messages_d() == ['RIEN : introuvable (NOM.IRX)'], e.messages_d())
+
+
 if __name__ == '__main__':
     tous = [n[6:] for n in list(globals()) if n.startswith('essai_')]
     for n in sys.argv[1:] or tous:
