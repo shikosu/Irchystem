@@ -65,6 +65,10 @@ Programme absent ou pas de place : un message en bas, rien d'autre.
 - Déplacer dans la même carte est un `renommer` : rien n'est recopié. En cas de remplacement, l'ancien n'est supprimé que juste avant.
 - Un long travail avance par tranches : une barre d'avancement avec le nom, `Échap` ou « Arrêter » entre deux tranches, **le bureau vivant**. Le fichier en cours est abandonné, ceux déjà faits restent, et le message dit combien.
 - Règle du système : pas d'`evenement()` avec un fichier ouvert. Un gros fichier se copie donc soit en gardant la main (moins de 0,3 s d'affilée), soit en rouvrant à la bonne place, comme `medias.c` lit ses secteurs. **À choisir après mesure**, et à écrire ici.
+- **Choisi (29/12, mesuré dans l'émulateur)** : reprise au milieu d'un fichier. Le flux d'**écriture** du moniteur reste ouvert d'une image à l'autre (exception à la règle ci-dessus), et la source est lue secteur par secteur par le programme, comme `medias.c` : aucun flux de lecture ne reste ouvert. Par image : 12 ms de travail au plus.
+  - Pourquoi c'est permis : tant qu'un flux d'écriture est ouvert, le noyau rend `-9` à toute autre écriture, suppression ou renommage, et `outil()` ne lance rien. Ni la source ni le dossier d'arrivée ne changent. À chaque reprise le programme vérifie que le flux est le sien (`X_WON`, `FS_LEN`, `W_FC`), sinon il s'arrête.
+  - Contrepartie : pendant une copie, un autre programme qui veut écrire reçoit « occupé » (l'éditeur garde son texte) ; `cc` au Terminal ne se lance pas.
+  - Mesure : 2 Mo en 17,3 s (119 Ko/s) seul, 21,3 s (96 Ko/s) avec Lune en jeu ; Lune reste à 30 images par seconde, son rythme sans copie. Garder la main pour ces 2 Mo aurait figé le bureau 17 s.
 - Arrêt du système pendant un travail : `arret(ARRET_RETIENS)` ([rapport 11](11_arret.md)).
 - Première erreur (carte pleine, carte retirée) : on s'arrête, on dit le fichier et la raison.
 

@@ -1,30 +1,82 @@
 /* fichiers.c : FICHIERS.IRX, le gestionnaire de fichiers (rapport 34). « fichiers [DOSSIER] » : ce dossier, sinon le dossier
-   courant. Plusieurs fenêtres : plusieurs fois le programme.
+   courant. Plusieurs fenêtres : plusieurs fois le programme. Deux banques de code (rapport 16) : FICHIERS.IRX (ce fichier : la
+   boucle, les gestes, le travail) et FICHIERS.BK2 (apps/fichiers/banque2.c : le dessin, les textes composés, la lecture de la
+   carte), à copier ensemble à la racine ; fabriqués par apps/fichiers/faire.sh. Sans la seconde, la fenêtre dit
+   « FICHIERS.BK2 introuvable. » (ou « FICHIERS.BK2 ne va pas : copier les deux. »). Données : banque(0) est le code, les entrées
+   sont dans banque(1), les noms retenus (Copier, Couper) dans banque(2), ceux du travail dans banque(3), banque(4) sert à relire.
 
    ---- La fenêtre : « Fichiers », 440 x 380 à l'ouverture ----
-     y 0-20      le chemin, fond GRIS : le bouton « ^ » (x 2-21, y 2-18) puis le chemin en x = 28 (s'il est trop long : « ... » et
-                 sa fin). Trait noir en y = 21.
-     y 22-327    la liste, fond BLANC : 17 lignes de 18 px (ligne i : y = 22 + 18 i). Icône 16 x 16 en x = 6, nom en x = 28 ; à
-                 droite, fini en x = 420 : « dossier » ou la taille exacte en octets, les milliers séparés d'une espace (« 1 204 »).
-                 Ligne choisie : fond BLEU, texte BLANC. Ascenseur en x 428-439 : piste GRIS, curseur SOMBRE ; un clic sur la
-                 piste monte ou descend d'une page.
-     y 328-353   les boutons, fond GRIS, trait noir en y = 328 ; chacun de y 330 à 351, fond BLANC, bord noir : « Ouvrir » (x 3),
-                 « Copier » (63), « Couper » (123), « Coller » (183), « Renommer » (243), « Suppr. » (319), « +Doss. » (379).
-                 Texte NOIR, ou SOMBRE quand le bouton ne peut rien faire.
-     y 354-379   l'état, fond GRIS, trait noir en y = 354, texte en (6, 359). À gauche : « 12 éléments » (« 1 élément »,
-                 « dossier vide ») ou « 3 choisis, 4 132 octets » (« 1 choisi, 1 204 octets » ; les dossiers comptent pour 0).
-                 À droite : « 12 Mo libres » (sous 10 Mo : « 9 216 Ko libres »), « place : calcul... » pendant le compte,
-                 « place : ? » si la carte ne se lit pas. Un message prend toute la ligne jusqu'à l'action suivante.
-   Icônes : dossier (jaune), programme .IRX .IMX (petite fenêtre à barre bleue), texte .TXT .C .H .S .SH .ASM (page à lignes),
-   image et vidéo .IMA .IMV (cadre vert à montagne), objet 3D .OBJ .V3D (cube en traits rouges), autre (page cornée).
+   Positions dans la zone utile ; L x H sa taille (440 x 380).
+     y 0-20      le chemin, fond GRIS : le bouton « ^ » (blanc à bord noir, x 2-21, y 2-18), puis le chemin en (28, 3) ; trop long :
+                 « ... » et sa fin. Trait NOIR en y = 21.
+     y 22-327    la liste, fond BLANC : 17 lignes de 18 px (ligne k : y = 22 + 18 k). Icône 16 x 16 en (6, y + 1), nom en x = 28 ;
+                 à droite, fini en x = 420 : « dossier » ou la taille exacte en octets, les milliers séparés d'une espace
+                 (« 1 204 »). Dossiers d'abord, puis fichiers, dans l'ordre des codes des caractères. Ligne choisie : fond BLEU,
+                 texte BLANC. Ascenseur x 428-439 : piste GRIS, curseur SOMBRE (absent si tout tient) ; un clic sur la piste
+                 monte ou descend d'une page. Molette : 3 lignes par cran.
+     y 328-353   les boutons, fond GRIS, trait NOIR en y = 328 ; chacun de y 330 à 351, BLANC à bord noir : « Ouvrir » (x 3 à 60),
+                 « Copier » (63-120), « Couper » (123-180), « Coller » (183-240), « Renommer » (243-316), « Suppr. » (319-376),
+                 « +Doss. » (379-436). Texte NOIR, ou SOMBRE quand le bouton ne peut rien faire (Ouvrir et Renommer : un seul
+                 choix ; Copier, Couper, Suppr. : au moins un ; Coller : quelque chose de retenu).
+     y 354-379   l'état, fond GRIS, trait NOIR en y = 354, texte en (6, 359). À gauche : « 12 éléments » (« 1 élément »,
+                 « dossier vide ») ou « 3 choisis, 4 132 octets » (« 1 choisi, 1 204 octets » ; les dossiers comptent 0). À
+                 droite : « 12 Mo libres » (sous 10 Mo : « 9216 Ko libres » avec l'espace des milliers), « place : calcul... »,
+                 « place : ? ». Un message prend toute la ligne jusqu'au geste suivant (appui ou touche).
+   Icônes : dossier (jaune 0xFE60), programme .IRX .IMX (petite fenêtre à barre BLEU), texte .TXT .C .H .S .SH .ASM (page à
+   lignes), image et vidéo .IMA .IMV (ciel bleu clair, montagne verte), objet 3D .OBJ .V3D (cube en traits rouges), autre (page
+   cornée).
 
-   ---- Messages du bas ----
-     « 400 premiers sur N »                      « la carte ne se lit pas »
-     « NOM : dossier introuvable »               « NOM : introuvable »
-     « pas de programme pour NOM »               « NOM : se lance depuis le Terminal » (un .IRX de /BIN)
-     « PROG.IRX introuvable »                    « plus de place pour PROG.IRX »
-     « chemin trop long »
-*/
+   ---- Gestes ----
+   Clic : choisit la ligne ; Ctrl + clic : ajoute ou retire ; Maj + clic : de l'ancre jusque-là ; clic sous la dernière ligne :
+   rien de choisi. Deux appuis en moins de 400 ms sur la même ligne, ou Entrée (un seul choix) : ouvrir. Retour arrière ou « ^ » :
+   le dossier parent, celui qu'on quitte choisi. Flèches, Page haut, Page bas, Début, Fin (avec Maj : étendre) ; Ctrl+A ; Ctrl+C,
+   Ctrl+X, Ctrl+V ; F2 ; Suppr ; F7 ; F5. Glisser (bouton gauche tenu, plus de 4 px) : le choix va dans le dossier visé (cadre
+   noir d'un pixel sur sa ligne) ou dans « ^ » (second cadre) ; Ctrl tenue au lâcher : copie. L'état dit « Déplacer 2 éléments
+   dans NOM », « Copier 1 élément vers le dossier parent », « Déplacer 1 élément... » (rien sous le pointeur) ; le mot suit Ctrl
+   au mouvement suivant. Appui sur une ligne déjà choisie : le choix reste entier (pour le glisser), et se réduit à elle au
+   lâcher sans mouvement. Échap pendant le geste : rien.
+   Nom sur la ligne (F2, ou +Doss. : une ligne de plus en tête, icône de dossier) : champ blanc à bord noir x 25-132, majuscules,
+   12 caractères, curseur à la fin ; Retour arrière efface un caractère, Suppr efface tout ; Entrée valide, Échap ou un clic
+   n'importe où abandonne. Un nom refusé laisse le champ ouvert.
+   Pendant un travail : seuls Échap, « Arrêter » et la molette. Pendant une question : ses réponses seulement.
+
+   ---- Les questions : texte en (6, 334) sur fond GRIS de y 328 au bas ; boutons de y 355 à 376, le premier en x = 6, 8 px entre
+   eux, largeur 8 x lettres + 16 ; la dernière réponse a un second cadre : c'est celle d'Entrée et d'Échap. ----
+     « Supprimer NOM ? »  « Supprimer le dossier vide NOM ? »  « Supprimer NOM : 2 fichiers, 1 dossier ? » (le contenu ; « , 1
+       dossier » absent s'il n'y en a pas)  « Supprimer 2 fichiers et 1 dossier ? » (plusieurs choix : tout est compté, les
+       dossiers choisis compris) [Supprimer (s)] [Annuler (a)]. Après « Supprimer » on recompte : si le compte a changé, la
+       question revient.
+     « 1 fichier existe déjà » / « 3 fichiers existent déjà » [Remplacer (r)] [Passer (p)] [Annuler (a)]
+     « IRCHYS.IMX est le noyau d'Irchystem. Continuer ? » et « /BIN contient les commandes du Terminal. Continuer ? »
+       [Continuer (c)] [Annuler (a)] : avant de supprimer, renommer, couper-coller ou glisser /IRCHYS.IMX ou /BIN (pas avant une
+       copie) ; les deux à la suite s'ils sont choisis ensemble.
+     « Un travail est en cours. L'arrêter et fermer ? » [Arrêter (a)] [Continuer (c)] : sur FERMER (menu de la fenêtre, arrêt du
+       système) pendant un travail ; le travail attend la réponse. « Continuer » annule l'arrêt du système demandé.
+
+   ---- L'avancement : « Copie : NOM », « Déplacement : NOM », « Suppression : NOM » (ou « Copie : examen... ») en (6, 334) ;
+   barre de x 6 à 345, y 358-373, remplie en BLEU ; bouton « Arrêter » x 358-433, y 355-376. ----
+
+   ---- Messages ----
+     « 400 premiers sur N » ; « la carte ne se lit pas » ; « NOM : dossier introuvable » ; « NOM : introuvable » ; « pas de
+     programme pour NOM » ; « NOM : se lance depuis le Terminal » (un .IRX dans /BIN) ; « PROG.IRX introuvable » ; « plus de
+     place pour PROG.IRX » ; « chemin trop long » ; « nom invalide » ; « NOM : existe déjà » ; « 3 éléments à copier » / « à
+     déplacer » (Copier, Couper ; « 1 élément ») ; « déjà dans ce dossier » ; « annulé » (toute question annulée).
+     Refus avant tout changement : « impossible : un dossier dans lui-même » ; « impossible : le dossier d'arrivée contient la
+     source » ; « impossible : plus de 8 niveaux de dossiers » ; « NOM : un fichier porte ce nom » ; « NOM : un dossier porte ce
+     nom » ; « NOM : fichier caché » (ou système : on ne sait ni le lire ni le supprimer, sauf le déplacer).
+     Fin : « 3 fichiers copiés » (« 1 fichier copié », « 2 fichiers et 1 dossier copiés » quand des dossiers ont été créés) ;
+     « 2 éléments déplacés » (un dossier déplacé d'un coup compte 1) ; « 5 fichiers et 2 dossiers supprimés » (« 1 dossier
+     supprimé ») ; avec « , 2 passés » (« , 1 passé ») après « Passer ».
+     Arrêt demandé : « Arrêté : 2 fichiers copiés » ou « Arrêté : rien de fait ».
+     Erreur : « NOM : carte pleine (1 fichier copié) » (sans la parenthèse si rien n'est fait), de même « erreur de la carte
+     SD », « occupé » (un autre programme écrit, ou le dossier est le sien), « existe déjà », « dossier pas vide »,
+     « introuvable ».
+
+   ---- Ne rien perdre ----
+   Tout est examiné avant de commencer. Une copie écrit dans le flux du moniteur et ne prend le nom qu'à la fermeture ; arrêtée,
+   elle est abandonnée. Déplacer est un renommer ; pour remplacer, l'ancien fichier est d'abord renommé ~R0.TMP, puis supprimé
+   quand le nouveau est en place (s'il reste un ~Rn.TMP, c'est l'ancien).
+   Coller après « Copier » dans le même dossier : NOM~1.EXT, NOM~2.EXT... */
 #include "irx.h"
 #include "im1.h"
 #include "banques.h"
