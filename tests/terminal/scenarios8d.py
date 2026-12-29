@@ -52,7 +52,7 @@ S8.SORTIE = os.path.join(SD8.BUILD, 'd_' + CARTE_ID)        # les images des car
 os.makedirs(S8.SORTIE, exist_ok=True)
 Bloque = S8.Bloque
 CFG = T.CFG
-VERSION_D = int(os.environ.get('IRCH_VERSION_ATTENDUE', '0x0F01'), 0)          # 0x0F01 : rapport 30
+VERSION_D = int(os.environ.get('IRCH_VERSION_ATTENDUE', '0x0F02'), 0)          # 0x0F02 : rapport 36
 MODE = {'images': False}
 S8.CMD_FONCTION.update({'CD': 53, 'DC': 54, 'MK': 55, 'RD': 56, 'FL': 49, 'RL': 51})
 S8.NOM_FONCTION.update({53: 'changer_dossier', 54: 'dossier_courant', 55: 'creer_dossier', 56: 'enlever_dossier'})

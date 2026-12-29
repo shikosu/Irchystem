@@ -1567,8 +1567,11 @@ def S86f_priorite_et_fond(noyau):
     e = EssaiT('S86f', noyau, fichiers=[('f', 'LS.IRX', ech), ('f', 'A.TXT', A_TXT)])
     e.boot_t()
     ent = SD8.mdir(e.img)
-    r = e.cmd('ls', lignes=len(ent) // 2 + 3)
-    e.egal('ls : la commande du Terminal, pas LS.IRX (qui écrirait une ligne vide) : la liste de la carte', r.sortie, MT.ls_court(ent))
+    e.cmd('ls', lignes=len(ent) // 2 + 3)
+    l, c_, _an = e.lt()                                # la liste peut dépasser l'écran : on compare la fin, tout ce qui se voit au-dessus de l'invite
+    vu, att = [x.rstrip() for x in l[:c_[0]]], [x.rstrip() for x in MT.ls_court(ent)]
+    k = min(len(vu), len(att))
+    e.egal('ls : la commande du Terminal, pas LS.IRX (qui écrirait une ligne vide) : la liste de la carte', vu[-k:], att[-k:])
     e.essai('ls.irx a b : lance le programme LS.IRX (une copie d\'ECHO8) : « a b »', 'ls.irx a b', ['a b'], code=0)
     e.essai('ECHO8 x : le nom du programme en majuscules', 'ECHO8 x', ['x'])
     e.essai('echo8 a b & : lancé non attaché, rien n\'est écrit (sa sortie est jetée)', 'echo8 a b &', [], code=0)
