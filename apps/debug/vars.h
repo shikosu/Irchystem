@@ -17,7 +17,8 @@ enum {
 };
 
 G int bk[14];
-G int tamp[256], tn, ti;                           /* tampon des fichiers et des recopies ; lus, pris */
+G int tamp[256], tn, ti;                           /* tampon des fichiers et des recopies ; car() : caractères dans tamp, pris */
+G unsigned bn, bi;                                 /* mots du fichier lu par lit_brut() ; pris par car() */
 G char nom[64], args[64];                          /* le programme, sans extension, et ses arguments */
 G char txt[128];                                   /* un texte pour l'autre banque */
 G char chemin[72];
@@ -59,7 +60,7 @@ G char val[NVAL + 4];                              /* le texte d'une valeur, */
 G int vn;                                          /* et sa longueur */
 
 /* ---- le noyau à sa place ---- */
-G int attend_e;                                    /* 1 : le programme est dans evenement() */
-G int ev_f, ev_adr;
+G int attend_e;                                    /* 0 ; 1 : le programme est dans evenement() ; 2 : dans lire_parent(), sans rien à lire */
+G int ev_f, ev_adr;                                /* ce qu'il a donné : fenêtre, adresse ; ou place, adresse */
 G int nfen, fens_p[20];                            /* ses fenêtres */
 G int f6_vu;                                       /* 1 : F6 l'a arrêté par tenue() ; l'événement de cette touche ne compte plus */

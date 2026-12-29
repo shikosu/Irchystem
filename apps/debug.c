@@ -25,7 +25,8 @@
                           débogueur, ROUGE une faute, noir ce que le programme écrit par putchar(), puts() et printf(). Un message trop
                           long prend plusieurs rangées, coupé au dernier blanc.
      y = H - 17           la ligne d'état, noir sur gris : « arrêté ligne 12 de NOM.C », « arrêté dans strcmp » (pas de source ici),
-                          « le programme tourne (F6 : l'arrêter) », « programme fini : Maj+F5 pour recommencer », « rien à déboguer ». Pendant une
+                          « le programme tourne (F6 : l'arrêter) », « le programme attend son entrée (F6 : l'arrêter) », « programme fini : Maj+F5 pour recommencer », « rien à déboguer » ; pendant le
+                          chargement, « chargement : NOM.SYM 45 % ». Pendant une
                           saisie, sur fond blanc : la question, ce qu'on a tapé, et « _ ».
    Couleurs (RGB565) : GRIS, SOMBRE, CLAIR, BLEU d'irx.h ; ROUGE 0xD000, ORANGE 0xFC00, JAUNE 0xFFEC, PALE 0xE73C.
    Une valeur (variable ou registre) est en ROUGE quand elle n'est pas celle de l'arrêt d'avant ; la variable choisie est en blanc sur BLEU,
@@ -68,7 +69,6 @@
 
 enum { K_F2 = 0x13B, K_F5 = 0x13E, K_F6, K_F7, K_F8, K_F9, K_F10, K_F11, MAJ = 0x22 };
 int f;                             /* ma fenêtre */
-int active;                        /* elle a le clavier */
 int img;                           /* 1 : images(f, 1) est demandé */
 int change_msg;                    /* le programme a écrit : les messages sont à redessiner */
 struct evt gar[NGARDE];            /* les événements de ses fenêtres qu'il n'attendait pas */
@@ -81,35 +81,12 @@ void defile(int n);
 #include "debug/ecran.c"
 #include "debug/servir.c"
 
-int rien(void) { return 0; }
-
 /* ---- s'arrêter, repartir ---- */
 void titre_fen(void) {
     char t[80];
     cat(cat(t, "D\xE9" "bogueur : "), nom);
     titre(f, t);
 }
-void ouvre_fen(int x, int y) {     /* ma fenêtre, neuve : devant les autres, avec le clavier */
-    f = fenetre("", large, haut);
-    if (f < 0) return;
-    titre_fen();
-    if (x >= -1200) placer(f, x, y);
-    etirable(f, LMIN, HMIN);
-    active = 1;
-    img = 0;
-}
-/* Le noyau n'a pas de fonction pour mettre une fenêtre devant : la mienne est refaite au même endroit, dans la même image de l'écran */
-void devant(void) {
-    int t[120], n, i, v;
-    if (active) return;
-    n = fenetres(t, 20);
-    for (i = 0; i < n && t[6 * i] != f; i++) ;
-    if (i == n) return;
-    v = f;
-    ouvre_fen(t[6 * i + 1], t[6 * i + 2]);
-    if (f < 0) f = v; else fermer_fenetre(v);
-}
-
 char *raisons[] = { "", "point d'arr\xEAt", "", "", "", "division par z\xE9ro", "acc\xE8s \xE0 0x", "pile pleine", "saut \xE0 0x", "BANK0 = ",
                     "deuxi\xE8me banque de code : pas sous le d\xE9" "bogueur", "programme fini, code ", "arr\xEAt\xE9",
                     "outil() ou plein() : pas sous le d\xE9" "bogueur", "banque(", "", "condition impossible \xE0 calculer" };
@@ -142,14 +119,14 @@ void arrete(int r, int d) {        /* le programme s'arrête : r = X_..., d = le
     for (k = rrouge = 0; k < 8; k++) { rrouge |= (reg[k] != vreg[k]) << k; vreg[k] = reg[k]; }
     nouveau = 1;
     adeb = 0;
-    if (img) { images(f, 0); img = 0; }
+    montre_ent = 0;
     if (r != X_FIN) {
         for (k = 0; k < napp - 1 && !ligne_de(apc[k]); k++) ;      /* on montre la première fonction qui a un source */
         if (!ligne_de(apc[k])) k = 0;
         choisi = k;
         if ((curl = ligne_de(apc[k]))) va_voir(curl);
     }
-    devant();
+    passer_devant(f);              /* ma fenêtre devant, avec le clavier (rien si l'on regarde un autre bureau) */
 }
 
 void repart(int quoi) {            /* F5 : 0 ; un pas : 1 ligne, 2 entrer, 3 sortir, 4 jusqu'à main */
@@ -197,6 +174,33 @@ void ajoute_var(char *s) {
 }
 
 /* ---- départ ---- */
+void etire(struct evt *e) { if (redimensionner(f, e->x, e->y)) { large = e->x; haut = e->y; mesure(); } }
+
+unsigned tsouffle;                 /* le début de ce tour */
+/* Pendant le chargement (banque 2) : au bout de 60 ms de travail, l'avancement est montré et la main rendue une image. Mon fichier est peut-être
+   encore ouvert, contre la règle d'irx.h : si un autre programme lit la carte pendant ce temps, il prend le flux de lecture du moniteur. Son
+   état (0x7E80 à 0x7E86, rapport 05 §14) est donc gardé, puis remis : l'op 7 relit son secteur à chaque appel, la lecture reprend où elle en
+   était. Un programme qui suit la règle n'a, lui, aucun fichier ouvert à ce moment ; le Terminal, qui ne la suit pas, contrôle une somme. */
+void souffle(int pct) {
+    struct evt e;
+    int i, m[7], *flux;
+    if ((unsigned)(ms() - tsouffle) < 60) return;
+    flux = (int *)0x7E80;
+    for (i = 0; i < 7; i++) m[i] = flux[i];
+    avance_c = pct;
+    etat_bas();
+    montrer(f);
+    images(f, 1);
+    do {
+        i = evenement(f, &e);
+        if (i == FERMER) quitter(0);
+        if (i == TAILLE) { etire(&e); affiche(1); }
+    } while (i != IMAGE);
+    images(f, img = 0);
+    tsouffle = ms();
+    for (i = 0; i < 7; i++) flux[i] = m[i];
+}
+
 int charge_bk2(void) {             /* DEBUG.BK2 : 0, 1 absent, 2 fait pour un autre DEBUG.IRX */
     int k, n, *p;
     if (fichier_op(1, "/DEBUG.BK2", 0) && fichier_op(1, "DEBUG.BK2", 0)) return 1;
@@ -219,13 +223,19 @@ void prepare(void) {               /* charge tout ce qui porte ce nom */
     int r;
     if (!nom[0]) { demande(S_PROG, "programme \xE0 d\xE9" "boguer (NOM arguments)", ""); return; }
     dossier_courant(dos, 64);
-    if ((r = charge_prog())) { cat(cat(t, nom), refus[r]); dit(t, ROUGE); return; }
+    avance_c = 0;
+    cat(chemin, nom);
+    affiche(1);
+    if ((r = charge_prog())) { avance_c = -1; cat(cat(t, nom), refus[r]); dit(t, ROUGE); return; }
     r = charge_sym();
     p = cat(t, nom);
     if (r == 1) { cat(p, ".SYM : absent ; ccd NOM.C le fabrique"); dit(t, BLEU); }
     if (r == 2) { cat(p, ".SYM n'est pas celui de ce programme : ccd NOM.C le refait"); dit(t, ROUGE); }
     if (!r && (r = charge_src()) >= 0) { cat(cat(t, fnom[r]), " : introuvable"); dit(t, ROUGE); }
     if (trop) dit("trop de symboles ou de lignes : la suite manque", ROUGE);
+    tsouffle = ms() - 60;          /* la suite dans un nouveau tour */
+    souffle(100);
+    avance_c = -1;
     etat = FINI;
     recommence();
 }
@@ -388,17 +398,22 @@ int main(void) {
     haut = HAUT;
     vsel = sx = -1;
     vy = 1;
-    if (version() < 0x0F01) return 1;
     mesure();
-    ouvre_fen(-2000, 0);
+    f = fenetre("", large, haut);
     if (f < 0) return 1;
-    if ((r = charge_bk2())) {
-        texte(f, 8, 8, r == 1 ? "DEBUG.BK2 absent de la carte." : "DEBUG.BK2 est fait pour un autre DEBUG.IRX.", NOIR, BLANC);
-        texte(f, 8, 24, "Copie DEBUG.IRX et DEBUG.BK2 ensemble \xE0 la racine de la carte.", NOIR, BLANC);
+    titre_fen();
+    r = version() < 0x0F03 ? 3 : charge_bk2();
+    if (r) {
+        texte(f, 8, 8, r == 1 ? "DEBUG.BK2 absent de la carte." : r == 2 ? "DEBUG.BK2 est fait pour un autre DEBUG.IRX."
+              : "Il faut Irchystem 0x0F03 ou plus.", NOIR, BLANC);
+        texte(f, 8, 24, r == 3 ? "Copie le IRCHYS.IMX qui va avec DEBUG.IRX \xE0 la racine de la carte."
+              : "Copie DEBUG.IRX et DEBUG.BK2 ensemble \xE0 la racine de la carte.", NOIR, BLANC);
         montrer(f);
         do t = evenement(f, &e); while (t != FERMER && t != TOUCHE);
         return 1;
     }
+    etirable(f, LMIN, HMIN);
+    tsouffle = ms() - 60;          /* le code est lu : la suite dans un nouveau tour */
     prepare();
     affiche(1);
     for (;;) {
@@ -407,23 +422,26 @@ int main(void) {
             if (etat != MARCHE) affiche(1);
             else if (change_msg) affiche(0);
         }
-        i = etat == MARCHE && !attend_e;           /* le programme calcule : une image nous rend la main */
+        i = etat == MARCHE && attend_e != 1;       /* le programme calcule, ou attend son entrée : une image nous rend la main */
         if (i != img) images(f, img = i);
-        t = evenement(etat == MARCHE && attend_e ? -1 : f, &e);
+        t = evenement(etat == MARCHE && attend_e == 1 ? -1 : f, &e);
         if (e.f != f) {
             pour_lui(&e);
             if (etat != MARCHE) affiche(1);
             continue;
         }
-        if (t == IMAGE || t == BOUGE || t == LACHE) continue;
+        if (t == IMAGE && etat == MARCHE && attend_e == 2) {       /* son entrée est-elle arrivée ? */
+            i = !sert_entree();
+            if (etat == MARCHE && i != montre_ent) { montre_ent = i; etat_bas(); montrer(f); }
+            voit_f6();
+            if (etat != MARCHE) affiche(1);
+        }
+        if (t == IMAGE || t == BOUGE || t == LACHE || t == ACTIVE || t == INACTIVE) continue;
         if (t == FERMER) { fin_prog(); return 0; }
-        if (t == ACTIVE || t == INACTIVE) { active = t == ACTIVE; continue; }
         if (t == TOUCHE) touche(e.touche, e.mods);
         else if (t == APPUI) clic(&e);
         else if (t == MOLETTE) molette(&e);
-        else if (t == TAILLE) {
-            if (redimensionner(f, e.x, e.y)) { large = e.x; haut = e.y; mesure(); }
-        }
+        else if (t == TAILLE) etire(&e);
         affiche(1);
     }
 }

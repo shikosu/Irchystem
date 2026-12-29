@@ -3,7 +3,7 @@
 ;   bit 6 : le quatrième argument (dans la pile) est une adresse qu'il lit
 ;   bit 14 : elle est faite, puis le débogueur en est prévenu     bit 15 : le débogueur la fait lui-même
 ; Une adresse hors de la mémoire du programme donne « accès à 0xXXXX » au lieu de laisser le noyau s'y perdre.
-.equ NFONC,67
+.equ NFONC,69
 t_noyau:
         .word 0x0000          ; 0 version
         .word 0x4001          ; 1 fenetre
@@ -51,7 +51,7 @@ t_noyau:
         .word 0x8000          ; 43 vers_parent
         .word 0x0010          ; 44 lire_enfant
         .word 0x0000          ; 45 vers_enfant
-        .word 0x0008          ; 46 lire_parent
+        .word 0x8000          ; 46 lire_parent
         .word 0x0010          ; 47 fin_enfant
         .word 0x0000          ; 48 detacher
         .word 0x0000          ; 49 fichier_op
@@ -72,3 +72,5 @@ t_noyau:
         .word 0x0000          ; 64 redimensionner
         .word 0x0000          ; 65 reglage
         .word 0x0010          ; 66 temps_place
+        .word 0x0000          ; 67 passer_devant
+        .word 0x0000          ; 68 entree_prete

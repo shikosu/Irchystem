@@ -28,7 +28,7 @@ def compile(nom, source, g=True):
     """NOM.C -> NOM.IRX (et NOM.SYM si g), dans build/debogueur ; rend {nom sur la carte : chemin}."""
     os.makedirs(T, exist_ok=True)
     b = os.path.join(T, nom)
-    open(b + '.C', 'w', encoding='latin-1').write(source)
+    open(b + '.C', 'w', encoding='latin-1', errors='replace').write(source)
     cc, as_ = ('ccg.mac', 'asg.mac') if g else ('cc.mac', 'as.mac')
     r = subprocess.run([f'{RACINE}/build/{cc}', *IRX, '-o', b + '.s', b + '.C'], capture_output=True, text=True)
     r = r if r.returncode else subprocess.run([f'{RACINE}/build/{as_}', '-s', '-I', f'{RACINE}/lib', b + '.s', b + '.IRX'], capture_output=True, text=True)
@@ -38,7 +38,7 @@ def compile(nom, source, g=True):
 
 
 class Essai(B6.Banc6):
-    def __init__(self, ligne, fichiers, avec=(), natif=False):
+    def __init__(self, ligne, fichiers, avec=(), natif=False, noyau=OS + '/IRCHYS.IMX'):
         """ligne : « NOM arguments » ; fichiers : ceux de compile() ; avec : lignes de DEMARRE.TXT en plus ; natif : sans le débogueur."""
         if natif:
             n, _, a = ligne.partition(' ')
@@ -47,15 +47,15 @@ class Essai(B6.Banc6):
             lance = f'"DEBUG.IRX", "{ligne}"'
         lance = compile('LANCE', '#include "irx.h"\nint main(void) { lancer_avec(%s, 0); return 0; }\n' % lance, False)
         apps = {'LANCE.IRX': lance['LANCE.IRX'], 'DEBUG.IRX': OS + '/DEBUG.IRX', 'DEBUG.BK2': OS + '/DEBUG.BK2', **fichiers}
-        super().__init__(OS + '/IRCHYS.IMX', apps, ['LANCE.IRX', *avec], nom='debogueur')
+        super().__init__(noyau, apps, [self.demarre_autre or 'LANCE.IRX', *avec], nom='debogueur')
         self.s1 = symboles(OS + '/debug.sym')
         self.s2 = symboles(OS + '/debug2.sym')
         self.demarrer()
-        self.images(40)
+        if not self.sans_attendre: self.images(60)
 
     # ---- la mémoire du débogueur (place 1 : LANCE a pris la 0) ----
     place = 1
-
+    sans_attendre, demarre_autre = False, None
     def var(self, nom, n=1, i=0):
         a = self.s1['_' + nom] - 0xA000 + i
         m = [self.cpu.sdram[((65 + 16 * self.place) << 13) + a + k] for k in range(n)]

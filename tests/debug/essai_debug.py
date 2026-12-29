@@ -463,6 +463,103 @@ def essai_fichiers():
     verif('le nom tapé, avec ses arguments', e.messages_d() == ['x y', 'programme fini, code 42'], e.messages_d())
 
 
+def essai_chargement():
+    """Réglages, au source rempli jusqu'à 32 Ko : jamais 200 ms d'affilée, l'avancement se voit ; juste aussi quand un
+    autre programme lit la carte à chaque image ; Fermer pendant le chargement ; un noyau plus ancien."""
+    gros = appli('reglages')
+    gros += '/*' + 'remplissage\n' * ((32000 - len(gros)) // 12) + '*/\n'
+    c = compile('GROS', gros)
+    gene = compile('GENE', '#include "irx.h"\nint main(void) { struct evt e; int f, n; f = fenetre("g", 60, 40); images(f, 1);\n'
+                   'while (evenement(f, &e) != FERMER) if (e.type == IMAGE && ouvrir("LANCE.C")) for (n = 0; n < 40 && lire() >= 0; n++) ; return 0; }\n', False)
+    lus = []                       # (sans les 32 premiers mots : le pont porte le numéro de sa banque)
+    for avec in ((), ('GENE.IRX',)):
+        e = Essai.__new__(Essai)
+        e.sans_attendre = True
+        e.__init__('GROS', {**c, 'GENE.IRX': gene['GENE.IRX'], 'LANCE.C': T + '/GROS.C'}, avec)
+        e.place = 1 + len(avec)
+        etats, u = [], None
+        for _ in range(400):
+            e.images(1)
+            if u is None:
+                if [w for w in e.fenetres() if w[1] == e.place]: e.images(1); u = Ui(e)
+                continue
+            t = u.etat()
+            if not etats or etats[-1] != t: etats.append(t)
+            if e.var('etat') == 1: break
+        d = [int(x) for x in re.findall(r'DEBUG.IRX a garde la main (\d+) ms', e.uart())]
+        print('  ', len(etats), 'états :', etats[:3], '... ; tours de plus de 100 ms :', d)
+        verif('chargement : chargé', e.var('etat') == 1 and e.messages_d() == [], (e.var('etat'), e.messages_d()))
+        verif('chargement : jamais 200 ms', not any(x >= 200 for x in d), d)
+        verif('chargement : avancement', sum(bool(re.fullmatch(r'chargement : GROS\.(IRX|SYM|C) \d+ %', t)) for t in etats) >= 3, etats)
+        lus.append([e.var(v) for v in ('nfon', 'nglo', 'nloc', 'nnoms', 'nmots', 'flig')] + [bytes(np.array(e.cpu.sdram[(66 + 16 * e.place + k << 13):(67 + 16 * e.place + k << 13)], dtype=np.uint16)[32:]) for k in (1, 4, 5, 6)])
+    verif('chargement : même chose si la carte est lue par un autre', lus[0] == lus[1], (lus[0][:6], lus[1][:6]))
+    verif('chargement : toutes les lignes', lus[0][5] == gros.count('\n') + 1, lus[0][5])
+    # Fermer au milieu
+    e = Essai.__new__(Essai); e.sans_attendre = True
+    e.__init__('GROS', c)
+    for _ in range(400):
+        e.images(1)
+        if [w for w in e.fenetres() if w[1] == 1]: break
+    e.images(2)
+    w = [x for x in e.fenetres() if x[1] == 1][0]
+    e.clic_en(w[2] + 8, w[3] - 11, 1, 2); e.clic_en(w[2] + 20, w[3] + 32, 1, 2)
+    en_cours = e.var('etat') == 0
+    e.images(60)
+    verif('Fermer pendant le chargement', en_cours and not e.fenetres(), (en_cours, e.fenetres()))
+    # un noyau 0x0F02
+    a = symboles(OS + '/noyau.sym')['_n_version']
+    o = bytearray(open(OS + '/IRCHYS.IMX', 'rb').read())
+    k = 2 + 2 * (a - 0x1000)
+    assert o[k:k + 2] == b'\x42\x03'
+    o[k + 1] = 2
+    open(T + '/VIEUX.IMX', 'wb').write(o)
+    e = Essai('GROS', c, noyau=T + '/VIEUX.IMX')
+    u = Ui(e)
+    verif('noyau 0x0F02 : le message', u.lis(8, 8, 60) == 'Il faut Irchystem 0x0F03 ou plus.', u.lis(8, 8, 60))
+    e.touche(0x28); e.images(5)
+    verif('noyau 0x0F02 : une touche ferme', not e.fenetres(), e.fenetres())
+
+
+ENTREE = '#include "irx.h"\nint main(void) {\n    int c, n;\n    n = 0;\n    while ((c = getchar()) >= 0) { n++; putchar(c + 1); }\n    printf("fin %d\\n", n);\n    return n;\n}\n'
+
+
+def essai_entree():
+    """Un programme qui attend getchar(), débogué par un parent qui lui donne son entrée peu à peu : la fenêtre du débogueur vit, F6 l'arrête."""
+    donne = compile('LANCE', '#include "irx.h"\nchar s[40];\nint main(void) {\n struct evt e; int f, p, n, code;\n p = lancer_avec("DEBUG.IRX", "LECT", 1); f = fenetre("parent", 100, 40); images(f, 1);\n'
+                    ' for (;;) { evenement(f, &e); while (lire_enfant(p, s, 40) > 0) ;\n  if (e.type == TOUCHE && e.touche < 256) { if (e.touche == 27) vers_enfant(p, "", -1); else { s[0] = e.touche; vers_enfant(p, s, 1); } }\n'
+                    '  if (e.type == FERMER) return 0; } }\n', False)
+    c = compile('LECT', ENTREE)
+    os.replace(donne['LANCE.IRX'], T + '/PARENT.IRX')
+    e = Essai.__new__(Essai); e.demarre_autre = 'PARENT.IRX'
+    e.__init__('', {**c, 'PARENT.IRX': T + '/PARENT.IRX'})
+    e.images(30)
+    u = Ui(e)
+    att = "le programme attend son entrée (F6 : l'arrêter)"
+    verif('entrée : prêt', e.var('etat') == 1, (e.fenetres(), e.messages_d()))
+    d = u.w(); p = [x for x in e.fenetres() if x[1] == 0][0]
+    e.clic_en(d[2] + 300, d[3] + 200); u.w()
+    e.touche(F5); e.images(10)
+    verif('entrée : état', u.etat() == att, u.etat())
+    e.clic_en(d[2] + 300, d[3] + 22 + 16 * 2 + 8); e.images(4)
+    verif('entrée : la fenêtre répond', e.var('curl') & 0x1FFF == e.var('vy') + 2, e.var('curl') & 0x1FFF)
+    e.touche(F6); e.images(4)
+    verif('entrée : F6 arrête', e.var('etat') == 1 and re.match(r'arrêté, dans getchar_irx, ligne 5 de LECT\.C, dans main', ' '.join(e.messages_d())), e.messages_d())
+    e.touche(F5); e.images(6)
+    verif('entrée : F5 attend de nouveau', u.etat() == att, u.etat())
+    # le parent au clavier : son cadre dépasse-t-il ? on le met devant par sa barre
+    e.vers(d[2] + 400, d[3] - 11); e.souris(0, 0, 1); e.images(2); e.bouger(300, 120, 1); e.souris(0, 0, 0); e.images(3)
+    p = [x for x in e.fenetres() if x[1] == 0][0]
+    e.clic_en(p[2] + 20, p[3] + 20)
+    e.taper('ab'); e.images(10)
+    verif('entrée : lue et rendue', e.messages_d()[-1] == 'bc', e.messages_d())
+    e.touche(F6); e.images(6)
+    verif('entrée : F6 depuis la fenêtre du parent', e.var('etat') == 1 and e.fenetres()[-1][1] == 1, (e.var('etat'), e.fenetres()))
+    e.touche(F5); e.images(6)
+    e.clic_en(p[2] + 20, p[3] + 20)
+    e.touche(0x29); e.images(15)
+    verif('entrée : la fin', e.messages_d()[-2:] == ['fin 2', 'programme fini, code 2'], e.messages_d())
+
+
 # ---- étape 6 : ccd, le Terminal, l'éditeur, sur la carte entière ----
 def essai_chaine():
     """« ccd JEU/F.C » puis « debug » dans le Terminal ; Maj+F6 dans l'éditeur, avec une erreur puis sans ; les outils de l'IM-1, pas ceux du Mac."""
