@@ -101,6 +101,9 @@ class EssaiE(T.EssaiT):
                 raise Bloque('EDIT.IRX absent de %s (le lot 3A ne l\'a pas livré : sh os/faire.sh, ou --apps DIR)' % CFG['apps'])
         extra = list(fichiers)
         progs = list(T.PROGS_T)
+        bk2 = os.path.join(CFG['apps'], 'EDIT.BK2')          # la 2e banque de code de l'éditeur (rapports 35 §8 et 16)
+        if not prog_ed and os.path.exists(bk2):
+            extra.append(('f', 'EDIT.BK2', open(bk2, 'rb').read()))
         if prog_ed:
             extra.append(('f', 'EDIT.IRX', open(prog_ed, 'rb').read()))
             progs.append('EDIT')                         # le EDIT.IRX de --apps ne doit pas être copié en plus
