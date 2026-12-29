@@ -532,7 +532,7 @@ def S100d_aide(noyau):
 
 
 def S100e_menu_plein(noyau):
-    """S100 : DEMARRE.TXT de 30 lignes : 16 programmes au plus, puis « Quitter Irchystem », puis « Éteindre » ; le menu près du bas reste à l'écran."""
+    """S100 : DEMARRE.TXT de 30 lignes, et d'autres programmes sur la carte : 15 programmes et « Suite... » (rapport 33), puis « Quitter Irchystem », puis « Éteindre » ; le menu près du bas reste à l'écran."""
     e = E11('S100e', noyau)
     tmp = e.img + '.plein'
     with open(tmp, 'wb') as fh:
@@ -547,9 +547,9 @@ def S100e_menu_plein(noyau):
     for xy, nom in (((100, 40), 'en haut à gauche'), ((1270, 712), 'au coin bas droit')):
         e.ouvrir_menu(xy)
         img = e.banc.ecran565()
-        pos = {t: E.trouver_texte(img, t) for t in ('L01', 'L16', 'L17', QUITTER, ETEINDRE)}
-        e.ok('menu %s : L01 à L16, pas L17' % nom, bool(pos['L01'] and pos['L16']) and not pos['L17'], str(pos))
-        e.ok('menu %s : « Quitter Irchystem » après le 16e programme' % nom, bool(pos[QUITTER] and pos['L16']) and pos[QUITTER][0][1] > pos['L16'][0][1], str(pos))
+        pos = {t: E.trouver_texte(img, t) for t in ('L01', 'L15', 'L16', 'Suite...', QUITTER, ETEINDRE)}
+        e.ok('menu %s : L01 à L15, « Suite... », pas L16' % nom, bool(pos['L01'] and pos['L15'] and pos['Suite...']) and not pos['L16'], str(pos))
+        e.ok('menu %s : « Quitter Irchystem » après « Suite... »' % nom, bool(pos[QUITTER] and pos['Suite...']) and pos[QUITTER][0][1] == pos['Suite...'][0][1] + 18, str(pos))
         e.ok('menu %s : « Éteindre » sur une ligne de plus, après « Quitter Irchystem », entière à l\'écran' % nom,
              bool(pos[ETEINDRE] and pos[QUITTER]) and pos[ETEINDRE][0][1] == pos[QUITTER][0][1] + 18, str(pos))
         e.banc.touche(HID_ECHAP)

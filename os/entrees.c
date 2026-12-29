@@ -389,6 +389,7 @@ void entrees_debut(void) {
     int b;
     if (etire) glisse_f = -1;      /* le lâcher a pu se perdre pendant outil() */
     etire = 0;
+    menu_appui = 0;                /* un menu ouvert le reste : ce lâcher ne choisit rien */
     for (b = 1; b < 8; b <<= 1)    /* les autres boutons relâchés entre-temps : leur geste finit ici */
         if (sb & ~SOU_ETAT & b) { sb &= ~b; lache(b, sb); }
     sb = SOU_ETAT & 7;

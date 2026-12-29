@@ -677,7 +677,7 @@ def S07_menu_fond(noyau):
 def S07b_menu_25_lignes(noyau):
     """DEMARRE.TXT de 30 lignes : le menu n'en prend que les 16 premières (plus « Quitter Irchystem ») : comme les 16 places."""
     lignes = ['L%02d=ABSENT.IRX' % k for k in range(1, 31)]
-    e = Essai('S07b_menu_25', noyau, lignes)
+    e = Essai('S07b_menu_25', noyau, lignes, programmes=())      # aucun autre .IRX : 16 lignes tout juste, sans « Suite... » (rapport 33)
     try:
         e.banc.souris(0, 0, 0)
         e.banc.images(1)
@@ -2164,7 +2164,7 @@ def S23a_fond_irx(noyau):
 
 
 def S23b_fond_16(noyau):
-    """v0.7 : 16 lignes de programme au plus en tout (DEMARRE.TXT puis les autres .IRX) ; la 17e ligne est « Quitter Irchystem »."""
+    """Rapport 33 : plus de 16 programmes : les 15 premiers, puis « Suite... » en 16e ligne ; la 17e est « Quitter Irchystem ». (v0.7 : 16 programmes.)"""
     ex = {'X%02d.IRX' % k: os.path.join(P.GEN, 'ECHO.IRX') for k in range(1, 21)}
     e = Essai('S23b_fond_16', noyau, ['Echo deux=ECHO2.IRX', 'ECHO3.IRX'], programmes=('ECHO2', 'ECHO3'), extra=ex)
     if not e.demarrer(2):
@@ -2174,14 +2174,14 @@ def S23b_fond_16(noyau):
     e.banc.images(4)
     rep = ordre_repertoire(e)
     autres = [n[:-4] for n in rep if n.endswith('.IRX') and n not in ('ECHO2.IRX', 'ECHO3.IRX')]
-    attendu = (['Echo deux', 'ECHO3'] + autres)[:16]
-    pas = (['Echo deux', 'ECHO3'] + autres)[16:]
-    e.ok('(préparation) 20 autres .IRX sur la carte : %d lignes possibles, 16 gardées' % (len(autres) + 2), len(autres) == 20, str(rep))
+    attendu = (['Echo deux', 'ECHO3'] + autres)[:15] + ['Suite...']
+    pas = (['Echo deux', 'ECHO3'] + autres)[15:]
+    e.ok('(préparation) 20 autres .IRX sur la carte : %d lignes possibles, 15 sur la première page' % (len(autres) + 2), len(autres) == 20, str(rep))
     ouvrir_menu_fond(e)
     tr = lignes_fond(e, attendu + pas + ['Quitter Irchystem'])
     manque = [n for n in attendu if not tr[n]]
-    e.ok('§7 bis (v0.7) : les 16 premières lignes de programme sont là (de « Echo deux » à « %s »)' % attendu[-1], not manque, 'manque : %s' % manque)
-    e.ok('§7 bis : aucune 17e ligne de programme (%s…%s absentes)' % (pas[0], pas[-1]), not any(tr[n] for n in pas), str({n: tr[n] for n in pas if tr[n]}))
+    e.ok('§7 bis (v0.7) : les 15 premiers programmes et la ligne de suite sont là (de « Echo deux » à « %s »)' % attendu[-1], not manque, 'manque : %s' % manque)
+    e.ok('§7 bis : les programmes suivants sont sur l\'autre page (%s…%s absents)' % (pas[0], pas[-1]), not any(tr[n] for n in pas), str({n: tr[n] for n in pas if tr[n]}))
     e.ok('§7 bis : puis « Quitter Irchystem » en dernier', bool(tr['Quitter Irchystem']) and not manque and tr['Quitter Irchystem'][0][1] > tr[attendu[-1]][0][1], str(tr['Quitter Irchystem']))
     return e
 

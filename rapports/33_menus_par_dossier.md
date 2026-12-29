@@ -36,4 +36,12 @@ Moins de 500 mots dans le noyau. Ouvrir une page prend moins de 0,3 s sur l'imag
 
 ## 4. Vérifications
 
-0, 15, 16, 17, 32 et 33 lignes ; dossiers vides, sans `.IRX`, nommés `BIN`, dans un dossier ; lancement depuis chaque page ; dossier courant vu par le programme ; glisser-lâcher ; bords de l'écran ; Échap sur chaque page ; S07, S07b, S23 et S6m inchangés.
+0, 15, 16, 17, 32 et 33 lignes ; dossiers vides, sans `.IRX`, nommés `BIN`, dans un dossier ; lancement depuis chaque page ; dossier courant vu par le programme ; glisser-lâcher ; bords de l'écran ; Échap sur chaque page ; S07, S23a et S6m inchangés.
+
+## 5. Écarts et mesures (29/12/2026)
+
+- S07b, S23b et S100e attendaient l'ancienne limite (16 programmes, les suivants perdus) : adaptés à « `Suite...` ».
+- 481 mots dans le noyau. Dans l'émulateur v2lv : la racine s'ouvre en 7,8 ms, `/JEUX` en 2,5 ms. Un dossier de 200 fichiers sans `.IRX` ajoute 14,6 ms à chaque page de la racine qui l'examine.
+- Le « > » est dessiné au bord droit : il ne fait pas partie du texte de la ligne. « `< NOM` » revient à la première page du fond. Un dossier devenu illisible : retour à la racine.
+- `DEMARRE.TXT` garde 16 lignes au plus, comme avant : il y a 16 places de programme.
+- La liste des programmes rangés dans `/ESSAIS` et `/JEUX` est dans `os/ranger.sh`. `os/carte_mac.sh` écrit à la fin les fichiers à enlever de la racine d'une microSD déjà faite ; sinon ils paraissent deux fois.
