@@ -71,6 +71,7 @@ enum { ATTR = 0xAC00 };            /* dans la banque d'état : l'image, 384 mots
 
 /* ---- IMV3 ---- */
 int v3;
+int coupe;                         /* 1 : l'éclaireur a trouvé un enregistrement faux ; on montre tout ce qui le précède, puis (erreur) */
 enum { NSLOT = 256, NBANDE = 32, PREF = 57, FILE3 = 64 };       /* pages de la copie ; mots réservés d'un coup dans la file */
 unsigned prf, atl;                 /* pages de la copie de l'image d'avant, et de l'atelier (4 pages de blocs, puis 4 de bandes) */
 unsigned *V;                       /* vsec */
@@ -980,7 +981,7 @@ void eclaire1(void) {              /* IMV1 : passer des jetons, jusqu'au bout de
 
 void eclaire(void) {
     unsigned n, k;
-    while (ek < nimg && ek - dk < NQ - 1 && !mauvais) {
+    while (ek < nimg && ek - dk < NQ - 1 && !mauvais && !coupe) {
         if (eph == 1) {
             if (en) {
                 n = 1024 - (AUD_STAT & 0x7FF);
@@ -1011,7 +1012,7 @@ void eclaire(void) {
         if (v1 && eph) { eclaire1(); continue; }
         n = mot(&ep);
         if (eph == 0) {
-            if (n > (v1 ? 16384 : 1024) || n && !avec_son) { mauvais = 1; return; }
+            if (n > (v1 ? 16384 : 1024) || n && !avec_son) { if (v3) coupe = 1; else mauvais = 1; return; }
             if (avec_son) du[ek & NQ - 1] = v1 && ek ? pousse - 7875 / fps : pousse;     /* IMV1 : le son a une image d'avance */
             else {
                 du[ek & NQ - 1] = tms;
@@ -1024,7 +1025,7 @@ void eclaire(void) {
             continue;
         }
         if (v3) {                  /* IMV3 : la longueur de l'image, qu'on passe d'un coup */
-            if (n < 11 || n > 5500) { mauvais = 1; return; }
+            if (n < 11 || n > 5500) { coupe = 1; return; }
             avance(&ep, n);
             eph = 7;
             continue;
@@ -1456,7 +1457,7 @@ void debut(void) {                 /* au début du film ; les images de travail 
     int i;
     AUD_CTRL = 0x82;
     clh = cl0h; cll = cl0l;
-    ts = tr = fini_lu = cls = sd_faute = mauvais = 0;
+    ts = tr = fini_lu = cls = sd_faute = mauvais = coupe = 0;
     ep.s = ep.r = 0;
     ep.o = 256;                    /* l'en-tête */
     avance(&ep, 0);
@@ -1571,7 +1572,7 @@ void tour(void) {                  /* une image de l'écran */
     if (dk == nimg) { termine(FINI); return; }
     if (!v3 || mode != JOUE) lit_un_peu(dt);
     eclaire();
-    if (sd_faute || mauvais || fini_lu && ek == dk && (eph != 1 || !dispo(&ep))) { termine(ERREUR); return; }
+    if (sd_faute || mauvais || coupe && ek == dk || fini_lu && ek == dk && (eph != 1 || !dispo(&ep))) { termine(ERREUR); return; }
     reste = ts - ip[dk & NQ - 1].s;
     if (mode == CHARGE) {
         ralentit(2);
