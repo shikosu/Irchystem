@@ -21,7 +21,7 @@ int main(void) {
         puts("fichiers   : ls cat rm cp mv wc head tail grep hexdump df");
         puts("dossiers   : cd pwd mkdir rmdir");
         puts("programmes : ps kill mem uptime version carte bureau heure eteindre");
-        puts("             cc as edit ; NOM [ARG...] [&] lance NOM.IRX");
+        puts("             cc as edit ccd debug ; NOM [ARG...] [&] lance NOM.IRX");
         puts("m\xE9dias     : gif play ; run PROG.IMX [ARG...]");
         puts("shell      : echo set unset sh exit efface aide ; NOM=valeur ; > >>");
         puts("scripts    : if while for break continue test [ ] true false let read");

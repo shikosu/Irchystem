@@ -423,6 +423,66 @@ def essai_fenetre():
     verif('introuvable', e.messages_d() == ['RIEN : introuvable (NOM.IRX)'], e.messages_d())
 
 
+# ---- étape 6 : ccd, le Terminal, l'éditeur, sur la carte entière ----
+def essai_chaine():
+    """« ccd JEU/F.C » puis « debug » dans le Terminal ; Maj+F6 dans l'éditeur, avec une erreur puis sans ; les outils de l'IM-1, pas ceux du Mac."""
+    import shutil
+    sys.path.insert(0, RACINE + '/tests/terminal')
+    import banc8
+    img = T + '/tout.img'
+    shutil.copy(OS + '/irchys.img', img)
+
+    def met(n, d):
+        open(T + '/mm', 'wb').write(d)
+        subprocess.run(['mcopy', '-o', '-i', img, T + '/mm', '::' + n], check=True, env=dict(os.environ, MTOOLS_SKIP_CHECK='1'))
+    src = open(ICI + '/fiches.c', encoding='utf-8').read().encode('latin-1')
+    met('DEMARRE.TXT', b'TERMINAL.IRX\r\n')
+    met('FICHES.C', src)
+    met('CASSE.C', b'#include "irx.h"\nint main(void) {\n    int i\n    i = 1;\n    return 7 / (i - 1);\n}\n')
+
+    class Carte(Essai):
+        __init__ = banc8.Banc8.__init__
+    e = Carte(img)
+    e.s1 = symboles(OS + '/debug.sym')
+    e.demarrer(); e.images(60)
+    e.taper('ccd fiches.c && debug fiches\n')
+    for _ in range(80):
+        e.images(20)
+        if len(e.fenetres()) > 1 and e.var('etat') == 1: break
+    verif('ccd puis debug', e.var('etat') == 1 and e.messages_d() == [], (e.fenetres(), e.messages_d()))
+    c = compile('FICHES', src.decode('latin-1'))
+    fin = e.carte_finale(T + '/fin.img')
+    for n in ('FICHES.IRX', 'FICHES.SYM'):
+        r = subprocess.run(['mtype', '-i', fin, '::' + n], capture_output=True, env=dict(os.environ, MTOOLS_SKIP_CHECK='1')).stdout
+        verif(f'{n} : comme sur le Mac', r == open(f'{T}/{n}', 'rb').read(), (len(r), os.path.getsize(f'{T}/{n}')))
+    e.touche(F5); e.images(40)
+    verif('la faute', e.messages_d() and e.messages_d()[-1].startswith('accès à 0x0000, dans strcmp'), e.messages_d())
+    # Fermer : le Terminal reprend
+    w = [x for x in e.fenetres() if x[1] == 1][0]
+    e.clic_en(w[2] + 8, w[3] - 11); e.images(4); e.clic_en(w[2] + 20, w[3] + 32); e.images(20)
+    verif('fermé', len(e.fenetres()) == 1, e.fenetres())
+    # l'éditeur
+    e.clic_en(e.fenetres()[0][2] + 300, e.fenetres()[0][3] + 200)
+    e.taper('edit casse.c &\n'); e.images(60)
+    ed = [x for x in e.fenetres() if x[1] == 1]
+    verif("l'éditeur est ouvert", len(ed) == 1, e.fenetres())
+    e.touche(F6, (0xE1,)); e.images(400)
+    verif('Maj+F6, une erreur : pas de débogueur', len(e.fenetres()) == 2, e.fenetres())
+    e.capture(T + '/editeur.png')
+    e.touche(0x52) if 0 else None
+    e.touche(0x4A, (0xE0,)); e.touche(0x51); e.touche(0x51); e.touche(0x4D); e.taper(';'); e.images(4)
+    e.touche(F6, (0xE1,))
+    for _ in range(60):
+        e.images(20)
+        if len(e.fenetres()) > 2: break
+    e.images(40)
+    e.place = 2
+    verif('Maj+F6 : le débogueur', len(e.fenetres()) == 3 and e.var('etat') == 1, (e.fenetres(), e.uart()[-200:]))
+    e.touche(F5); e.images(20)
+    verif('Maj+F6 : la division par zéro', e.messages_d() == ['division par zéro, ligne 5 de CASSE.C, dans main'], e.messages_d())
+    e.capture(T + '/editeur2.png')
+
+
 if __name__ == '__main__':
     tous = [n[6:] for n in list(globals()) if n.startswith('essai_')]
     for n in sys.argv[1:] or tous:
