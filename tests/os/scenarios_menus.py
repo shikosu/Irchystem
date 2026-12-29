@@ -114,7 +114,7 @@ class Vue:
     def point(self, texte):
         for t, y in self.lignes:
             if t == texte:
-                return (self.x0 + 60, y + 8)
+                return (self.x0 + min(60, self.l // 2), y + 8)     # (« < UN » seul fait un menu de 48 px)
         raise Abandon('pas de ligne « %s » dans le menu : %s' % (texte, self.textes))
 
     def __str__(self):
@@ -450,10 +450,10 @@ class Essai:
             k += 2
         return self.ok(texte + ' : plus de menu à l\'écran', not self.diff().sum(), 'boîte restante %s' % (self.boite(),))
 
-    def lancement(self, texte, v, ligne, chemin):
+    def lancement(self, texte, v, ligne, chemin, courant=None):
         """Clic sur `ligne` : un seul programme part, le bon, dans le bon dossier ; le menu se ferme."""
         dos, _, f = chemin.rpartition('/')
-        att = (marque_de(dos, f[:-4]), dossier_courant_de(dos))
+        att = (marque_de(dos, f[:-4]), courant or dossier_courant_de(dos))
         m = self.marque()
         self.clic(*v.point(ligne))
         self.attendre_lancement(texte, m, att)
@@ -639,7 +639,7 @@ def M06_lancer_de_chaque_page(e):
             for j in range(1, k + 1):
                 e.choisir(v, SUITE)
                 v = e.page(nom + ' : %s page %d' % (dos, j + 1), dos, j)
-        e.lancement(nom, v, lib, chemin)
+        e.lancement(nom, v, lib, chemin, '/' if lib == 'Chemin' else None)     # une ligne de DEMARRE.TXT part de la racine (rapport 33 §1)
 
 
 def M07_glisser_lacher(e):
@@ -907,7 +907,7 @@ def M12_animation(e):
     e.b.images(8)
     e.vers(900, 600)
     for dos, lib in ((None, 'JEUX >'), ('JEUX', '< JEUX')):
-        boite = (20, 60, 20 + v.l - 1, 60 + 18 * len(m.attendu(dos, 0)[0]) + 8 - 1)
+        boite = (20, 60, 20 + (v if dos is None else w).l - 1, 60 + 18 * len(m.attendu(dos, 0)[0]) + 8 - 1)
         for k in range(6):
             e.b.images(3)
             u = e.lire(boite)
@@ -1011,6 +1011,25 @@ def M14_deux_cents_fichiers(e):
     for k in range(1, 14):
         v, _ = chrono_choisir(e, 'MASSE page %d' % (k + 1), v, SUITE, m.attendu('MASSE', k))
     e.lancement('dernier programme de la 14e page', v, 'N100', 'MASSE/N100.IRX')
+
+
+def M18_clic_pendant_la_lecture(e):
+    """Un clic fini, et un pointeur déjà loin, avant que la carte ait été lue (cinq dossiers de 200 fichiers) : le menu s'ouvre et reste ouvert."""
+    e.carte([('G%d' % i, ['F%03d.TXT' % k for k in range(200)]) for i in range(5)] + [('JEUX', ['J.IRX'])])
+    e.exclu = np.zeros((720, 1280), dtype=bool)
+    for n in (1, 2, 3):                                # images entre l'appui et le lâcher ; la lecture en prend quatre ou cinq
+        e.vers(400, 100)
+        e.b.images(3)
+        e.fond = e.fond_avant()
+        e.b.souris(0, 0, 2)
+        e.b.images(n)
+        e.b.souris(0, 0, 0)
+        for _ in range(4):                             # quatre rapports dans la même image
+            e.b.souris(120, 100, 0)
+        e.p = (880, 500)
+        e.b.images(30)
+        e.page('lâché %d image(s) après l\'appui, pointeur parti aussitôt' % n, None, 0, (400, 100))
+        e.echap()
 
 
 def M15_quitter_eteindre(e):
@@ -1134,7 +1153,7 @@ def M17_rangement(e):
 
 SCENARIOS = [M01_presence, M02_seize_au_plus, M03_pages_du_fond, M04_quels_dossiers, M05_pages_d_un_dossier, M06_lancer_de_chaque_page, M07_glisser_lacher,
              M08_echap_et_clic_ailleurs, M09_bords_de_l_ecran, M10_carte_relue, M11_carte_retiree, M12_animation, M13_temps, M14_deux_cents_fichiers,
-             M15_quitter_eteindre, M16_hasard, M17_rangement]
+             M15_quitter_eteindre, M16_hasard, M17_rangement, M18_clic_pendant_la_lecture]
 NOMS = [f.__name__ for f in SCENARIOS]
 
 

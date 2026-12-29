@@ -191,6 +191,9 @@ void menu_ouvre(int f, int x, int y) {
         menu_montre();
     }
     menu_appui = 1;
+#ifdef IM1
+    if (!(SOU_ETAT & 7)) menu_appui = 0;       /* lâché pendant que la carte se lisait : c'était un clic, même si le pointeur a bougé depuis */
+#endif
     mpx = px; mpy = py;
 }
 

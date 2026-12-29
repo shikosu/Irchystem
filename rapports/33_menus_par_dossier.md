@@ -22,7 +22,7 @@
 - L'ordre : les lignes de `DEMARRE.TXT`, les autres `.IRX` de la racine (comme avant), puis les **dossiers de la racine qui contiennent au moins un `.IRX`**, dans l'ordre de la carte. `BIN` n'y est jamais : ses programmes écrivent dans un Terminal.
 - Un clic sur un dossier **remplace** le menu par le sien, au même coin haut gauche (décalé s'il le faut pour rester à l'écran). « `< NOM` » revient au menu du fond. Pas de dossier dans un dossier.
 - **16 lignes** au plus, sans compter « Quitter Irchystem » et « Éteindre », ni « `< NOM` ». S'il y en a plus, la 16e est « `Suite...` » et montre les suivantes ; la dernière page en a une aussi, qui revient à la première. Avec 16 ou moins, rien ne change.
-- Un programme d'un dossier part avec **son dossier comme dossier courant** : il y trouve ses fichiers (`.BK2`, objets). Ceux de la racine partent de la racine, comme avant.
+- Un programme d'un dossier part avec **son dossier comme dossier courant** : il y trouve ses fichiers (`.BK2`, objets). Ceux de la racine partent de la racine, comme avant ; les lignes de `DEMARRE.TXT` aussi, même si leur fichier est dans un dossier, comme au démarrage.
 - Appuyer, glisser, lâcher : lâcher sur un dossier, « `<` » ou « Suite » ouvre la page et la laisse ouverte, comme un clic. Échap et un clic ailleurs ferment tout.
 - La carte est relue à chaque page. Une carte illisible : les lignes de `DEMARRE.TXT` seulement, comme avant.
 
@@ -45,3 +45,5 @@ Moins de 500 mots dans le noyau. Ouvrir une page prend moins de 0,3 s sur l'imag
 - Le « > » est dessiné au bord droit : il ne fait pas partie du texte de la ligne. « `< NOM` » revient à la première page du fond. Un dossier devenu illisible : retour à la racine.
 - `DEMARRE.TXT` garde 16 lignes au plus, comme avant : il y a 16 places de programme.
 - La liste des programmes rangés dans `/ESSAIS` et `/JEUX` est dans `os/ranger.sh`. `os/carte_mac.sh` écrit à la fin les fichiers à enlever de la racine d'une microSD déjà faite ; sinon ils paraissent deux fois.
+- **Clic pendant la lecture de la carte.** Si le bouton est déjà lâché quand le menu est prêt, c'était un clic : le menu reste ouvert, même si le pointeur est déjà parti. Avant, un menu lent à s'ouvrir se refermait aussitôt. Banc M18.
+- Bancs : `tests/os/scenarios_menus.py`, M01 à M18.
