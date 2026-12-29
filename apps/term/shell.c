@@ -1,14 +1,13 @@
 /* shell.c : le shell du Terminal (rapport 08 §3, §4.3, §4.5), sa part de la banque de code 1 ; inclus par terminal.c. L'analyse des lignes et les
    scripts sont dans analyse.c, cc, as, gif, play et run dans outils.c (banque 2).
 
-   Une ligne passe par : developpe() (variables, commentaire), decoupe() (mots, guillemets, redirection), puis la commande de
-   la table (c_NOM) ou un programme NOM.IRX. lance_ligne() rend 1 quand la ligne est finie (son code est dans ligne_code et
-   dans $?), 0 quand elle continue sur plusieurs tours : un programme attaché (suivi() à chaque IMAGE) ou un script (pas_script()
-   à chaque IMAGE, une ligne par tour). apres_ligne() dit ce qui suit une ligne finie : l'invite, ou la ligne suivante du script. */
-
-int lance_ligne(char *src);
+   Une commande (moteur.c découpe la ligne) passe par : developpe() (variables, commentaire), decoupe() (mots, guillemets, redirection), puis la commande de
+   la table (c_NOM) ou un programme NOM.IRX. lance() rend 1 quand la commande est finie (son code est dans ligne_code et
+   dans $?), 0 quand elle continue sur plusieurs tours : un programme attaché (suivi() à chaque IMAGE) ou un script (pas()
+   à chaque IMAGE, une commande par tour). apres() dit ce qui suit une commande finie. */
 
 /* ---- l'état du shell (le reste est dans vars.h) ---- */
+enum { SUIVI_AMP = 3 };             /* moteur.c : O_AMP, la commande est suivie d'un « & » et d'une autre */
 /* le programme attaché */
 char pnom[NMOT + 6];
 int arret, envoi, dep;
@@ -113,11 +112,6 @@ int c_exit(int n, char **a) {
     return c;
 }
 
-void apres_ligne(void) {
-    if (script_on) verifie_script();
-    else invite();
-}
-
 /* ---- programmes (§3.6) ---- */
 int existe(char *nom) {                /* un fichier (pas un dossier) de ce nom */
     int t[3];
@@ -183,7 +177,7 @@ void fin_prog(int code) {
     ligne_finie();
     fini(code);
     maj_images();
-    apres_ligne();
+    apres(code);
 }
 
 /* À chaque IMAGE : la sortie du programme à l'écran, Échap, sa fin, ou sa fenêtre (qui le détache) */
@@ -191,7 +185,7 @@ void suivi(void) {
     char b[65], nm[16];
     int n, k, t[5], code;
     curseur(0);
-    if (!arret && interrompu()) { terminer(prog, 1); arret = 1; }
+    if (!arret && interrompu()) { terminer(prog, 1); arret = ech_arret = 1; }
     if (!arret && info_place(prog, nm, t) == 1 && t[0] > 0) {   /* il a ouvert une fenêtre : il continue seul, sa sortie n'est plus lue */
         detacher(prog);
         fin_prog(0);
@@ -246,6 +240,7 @@ struct commande table[] = {
     { "set", c_set, FLUX }, { "unset", c_unset, FLUX }, { "sh", c_sh, SANS }, { "exit", c_exit, FLUX },
     { "cc", c_cc, MEMOIRE }, { "as", c_as, MEMOIRE },
     { "gif", c_gif, MEMOIRE }, { "play", c_play, MEMOIRE }, { "run", c_run, MEMOIRE },
+    { "test", c_test, FLUX }, { "[", c_test, FLUX }, { "true", c_true, FLUX }, { "false", c_false, FLUX },
     { "ls", c_ls, FLUX }, { "cat", c_cat, FLUX }, { "cd", c_cd, MEMOIRE }, { "pwd", c_pwd, FLUX },
     { 0, 0, 0 }
 };
@@ -256,8 +251,8 @@ int nom_cmd(int k, char *d) {          /* pour Tab (banque 2), qui ne peut pas l
     return 1;
 }
 
-/* ---- une ligne ---- */
-int lance_ligne(char *src) {
+/* ---- une commande ---- */
+int lance(char *src) {
     int c, i, m;
     struct commande *t;
     pendant = 0;
@@ -269,6 +264,7 @@ int lance_ligne(char *src) {
     minuscules(mot[0]);
     for (t = table; t->nom && strcmp(t->nom, mot[0]); t++) ;
     m = t->nom ? t->mode : MEMOIRE;
+    if (t->nom && x_op[script_on] == SUIVI_AMP && nmot > 1 && !strcmp(mot[nmot - 1], "&")) nmot--;    /* « a & b » : a n'a pas le « & » */
     if (m == SANS && rmode) { faute_txt(mot[0], "pas de redirection"); return fini(2); }
     if (rmode && ouvre_redir(m == MEMOIRE)) return fini(1);
     c = t->nom ? t->fn(nmot, mot) : lance_prog();

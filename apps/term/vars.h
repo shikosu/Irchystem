@@ -16,6 +16,15 @@ G char sortie[NSORTIE];            /* ce que écrit un outil (cc, as) : 1 600 ca
 G char tmp[2 * MAXC + 48];
 G int script_on;                   /* un script tourne */
 
+/* ---- le moteur (moteur.c) : 0, la ligne tapée ; 1, le script ---- */
+G char lbuf[MAXC + 1];             /* la ligne tapée en train d'être faite (cmd[] sert à l'entrée des programmes) */
+G int ligne_on;                    /* la ligne tapée n'est pas finie */
+G int x_pos[2], x_lig[2];          /* où l'on en est dans le texte, et à quelle ligne */
+G int x_fin[2];                    /* la fin de la commande complète déjà contrôlée */
+G int x_op[2], x_code[2];          /* ce qui suit la commande en cours ; le code de la dernière */
+G int t_a, t_b, t_op, t_suite;     /* lit_tok() */
+G int ech_arret;                   /* Échap a arrêté le programme attaché */
+
 /* ---- l'état du shell ---- */
 G char vnom[NVAR][9], vval[NVAR][41];  /* les variables, dans l'ordre de création */
 G int nvar;
@@ -33,10 +42,10 @@ G int rmode;                       /* 0 : aucune, 1 : >, 2 : >> */
 G char numv[8];
 /* le script */
 G char script[NSCRIPT + 1];
-G int nscript, spos, nligne, quitte_s;
+G int nscript, nligne, quitte_s;    /* nligne : la ligne de la commande en cours */
 G char sbuf[NLIG + 16];
 G char *sp[10];                    /* $0 à $9 : 0 hors d'un script */
-G char snom[14];
+G char snom[NMOT + 1];
 
 /* ---- ls, cat (fichiers.c) ---- */
 G char fx_l[204];                  /* une ligne ; un nom rempli d'espaces ; un message composé */

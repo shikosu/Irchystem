@@ -50,7 +50,7 @@ def relais(noms, saut):
 
 
 if quoi == 'tete1':
-    for n in ('banque2', 'analyse', 'fichiers', 'joker', 'tab', 'outils', 'commun'):     # vu() n'a que NVU places
+    for n in ('banque2', 'analyse', 'moteur', 'fichiers', 'joker', 'tab', 'outils', 'commun'):     # vu() n'a que NVU places
         for m in re.findall(r'"((?:[^"\\\n]|\\.)*)"', re.sub(r'(?s)/\*.*?\*/', '', lit(A + n + '.c'))):
             if len(re.sub(r'\\x..|\\.', '.', m)) >= int(re.search(r'NVU = (\d+)', lit(A + 'banque2.c')).group(1)):
                 sys.exit('%s.c : chaîne trop longue pour la banque 2 : %s' % (n, m))
@@ -73,12 +73,18 @@ else:
             ('un relais a été allongé (banque 1)', s1['fintete'] - s1['tab'] == len(vers[1]) + 5 * len(vers[2])),
             ('un relais a été allongé (banque 2)', s2['fintete'] - s2['tab'] == len(vers[2]) + 5 * len(vers[1])),
             ('la banque 2 a une variable à elle (la déclarer dans vars.h)', s2['__end'] == s2['__data'] == s2['__bss']),
-            ('plus de 8 192 mots de code', len(m1) <= 8192 and len(m2) <= 8192)]:
+            ('plus de 8 192 mots de code', len(m1) <= 8192 and len(m2) <= 8189)]:
         if not bon:
             sys.exit('TERMINAL : ' + nom)
     somme = sum(m1[:s1['__ldata'] - 0xC000]) & 0xFFFF
     o = bytearray(open(B + 'TERMINAL.BK2', 'rb').read())
     o[2:4] = bytes([somme >> 8, somme & 255])
+    a = b = 0                       # la banque 2 finit par sa longueur et deux sommes (charge.c) : tronquée ou abîmée, elle est refusée
+    for w in [somme] + m2[1:]:
+        a = (a + w) & 0xFFFF
+        b = (b + a) & 0xFFFF
+    for w in (len(m2), a, b):
+        o += bytes([w >> 8, w & 255])
     open(B + 'TERMINAL.BK2', 'wb').write(o)
     print('TERMINAL.IRX : %d mots, %d de variables ; TERMINAL.BK2 : %d mots (%d et %d libres)'
-          % (len(m1), s1['__end'] - s1['__bss'], len(m2), 8192 - len(m1), 8192 - len(m2)))
+          % (len(m1), s1['__end'] - s1['__bss'], len(m2), 8192 - len(m1), 8189 - len(m2)))

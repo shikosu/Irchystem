@@ -218,7 +218,7 @@ void faute(char *nom, int code) {
 
 void erreur_arg(char *c, int k) { faute_txt(c, argm[k]); }
 
-void maj_images(void) { images(f, prog >= 0 || script_on || rep); }
+void maj_images(void) { images(f, prog >= 0 || ligne_on || script_on || rep); }
 
 /* ---- la ligne en cours ---- */
 void invite(void) {                /* à la racine : irchystem> ; ailleurs : le dossier courant, irchystem /A/B> (choix T3) */
@@ -302,17 +302,25 @@ int fleche(int t) {
 
 /* À chaque IMAGE : une touche tenue se répète, après 400 ms, tous les 40 ms ; relâchée (ou une autre touche tapée) : c'est fini. */
 void repete(void) {
-    if (!rep || script_on && prog < 0 || !tenue(rep == T_ARRIERE ? K_ARRIERE : rep)) { rep = 0; maj_images(); return; }
+    if (!rep || (ligne_on || script_on) && prog < 0 || !tenue(rep == T_ARRIERE ? K_ARRIERE : rep)) { rep = 0; maj_images(); return; }
     if (ms() - rep_t < 0) return;
     fleche(rep);
     rep_t = ms() + 40;
 }
 
 #include "term/dossiers.c"
+#include "term/test.c"
 #include "term/shell.c"
 #include "term/charge.c"
 
 /* ---- les touches ---- */
+/* Le moniteur n'a pas de table AltGr : « | », « [ », « ] » et « # » ne s'écriraient pas. Le noyau donne alors la touche simple et le bit AltGr
+   (rapport 05 §8) : le Terminal les prend sur les touches d'un clavier français, AltGr + 6, 5, ) et 3 (rapport 31). */
+int altgr(int t, int mods) {
+    if (!(mods & 64)) return t;
+    return t == '-' ? '|' : t == '(' ? '[' : t == ')' ? ']' : t == '"' ? '#' : t;
+}
+
 void entree(void) {
     int i;
     curseur(0);
@@ -324,9 +332,10 @@ void entree(void) {
         strcpy(hist[0], cmd);
         if (nhist < NHIST) nhist++;
     }
-    if (lance_ligne(cmd)) apres_ligne();
+    strcpy(lbuf, cmd);
     ncmd = 0;
     hpos = 0;
+    demarre_ligne();
 }
 
 void touche(int t) {
@@ -355,10 +364,11 @@ int main(void) {
     while (evenement(f, &e) != FERMER) {
         if (e.type == TOUCHE) {
             rep = 0;
+            e.touche = altgr(e.touche, e.mods);
             if (e.touche == T_PGHAUT) voir(vue + NL - 1);
             else if (e.touche == T_PGBAS) voir(vue - NL + 1);
             else if (voir(0), prog >= 0) touche_prog(&e);
-            else if (!script_on) touche(e.touche);
+            else if (!ligne_on && !script_on) touche(e.touche);
         } else if (e.type == MOLETTE) {        /* 3 lignes par cran (rapport 13), comme Page haut et Page bas */
             rep = 0;
             v = vue;
@@ -367,7 +377,7 @@ int main(void) {
         } else if (e.type == IMAGE) {
             repete();
             if (prog >= 0) suivi();
-            else if (script_on) pas_script();
+            else if (ligne_on || script_on) pas();
         }
         montrer(f);
     }

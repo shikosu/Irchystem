@@ -139,16 +139,7 @@ int c_unset(int n, char **a) {
     return 0;
 }
 
-/* ---- sh (§3.7) ---- */
-void fin_script(int code) {
-    int i;
-    script_on = quitte_s = pendant = 0;
-    for (i = 0; i < 10; i++) sp[i] = 0;
-    ligne_code = code_ret = code;
-    maj_images();
-    invite();
-}
-
+/* ---- sh (§3.7) ; les lignes sont faites par moteur.c ---- */
 int c_sh(int n, char **a) {
     char u[NMOT + 1], *p;
     int t[3], r, c, i;
@@ -173,47 +164,7 @@ int c_sh(int n, char **a) {
         p = cat(p, a[i]) + 1;
     }
     strcpy(snom, u);
-    spos = nligne = quitte_s = 0;
-    script_on = pendant = 1;
-    maj_images();
+    x_pos[1] = x_fin[1] = x_code[1] = quitte_s = 0;
+    x_lig[1] = script_on = pendant = 1;
     return 0;
-}
-
-/* Une ligne de script vient de finir : continuer, ou arrêter le script (§3.7, choix T8) */
-void verifie_script(void) {
-    char *p;
-    if (quitte_s) { fin_script(ligne_code); return; }
-    if (!ligne_code) return;
-    p = cat(tmp, "sh : ");
-    if (ligne_code == 130) p = cat(p, "arr\xEAt\xE9 (ligne ");
-    else {
-        p = cat(p, snom);
-        p = cat(p, " ligne ");
-    }
-    nombre(p, nligne, 0);
-    p += strlen(p);
-    p = cat(p, ligne_code == 130 ? ")" : " : arr\xEAt (code ");
-    if (ligne_code != 130) {
-        nombre_s(p, ligne_code);
-        cat(p + strlen(p), ")");
-    }
-    texte_seul(tmp);
-    fin_script(ligne_code);
-}
-
-void pas_script(void) {                /* une ligne du script par tour */
-    char *l, *e;
-    if (interrompu()) {
-        nligne++;
-        ligne_code = 130;
-        verifie_script();
-        return;
-    }
-    if (spos >= nscript) { fin_script(0); return; }
-    nligne++;
-    l = script + spos;
-    for (e = l; *e && *e != '\n'; e++) ;
-    spos = e - script + (*e != 0);
-    *e = 0;
-    if (lance_ligne(l)) verifie_script();
 }
