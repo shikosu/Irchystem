@@ -8,6 +8,14 @@
 
 > **Ton modeleur à 512 faces n'est pas dans cette version.** Il n'est que sur ton Mac, sans commit. Tout se fabrique donc dans un **dossier à part** (`Irchystem-complet`) : ton dossier `Irchystem` n'est pas touché. Et la commande marquée **512**, plus bas, remet ton modeleur sur la microSD.
 
+**Le plus court : le paquet `Irchystem-carte.zip`** (donné par Claude avec cette fiche, pas dans le dépôt). `eteindre` sur l'IM-1, microSD dans le Mac, puis, dans le dossier décompressé :
+
+```bash
+sh installer.sh
+```
+
+Il sauvegarde toute la carte, copie, garde ton modeleur, vérifie et éjecte. S'il écrit « C'EST BON », passe directement au tableau A. Le reste de cette partie fait la même chose à la main.
+
 Sur le Mac. Récupère cette version à part, et donne-lui les outils de l'IM-1 :
 
 ```bash
