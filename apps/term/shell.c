@@ -234,6 +234,7 @@ void touche_prog(struct evt *e) {      /* une touche pendant qu'un programme est
 
 /* ---- la table des commandes (§3.4, §4.6) : le mode dit comment la sortie est redirigée ---- */
 enum { FLUX = 0, MEMOIRE = 1, SANS = 2 };
+int c_let(int n, char **a), c_read(int n, char **a);      /* calcul.c, plus loin */
 struct commande { char *nom; int (*fn)(int, char **); int mode; };
 struct commande table[] = {
     { "efface", c_efface, FLUX }, { "echo", c_echo, FLUX },
@@ -241,6 +242,7 @@ struct commande table[] = {
     { "cc", c_cc, MEMOIRE }, { "as", c_as, MEMOIRE },
     { "gif", c_gif, MEMOIRE }, { "play", c_play, MEMOIRE }, { "run", c_run, MEMOIRE },
     { "test", c_test, FLUX }, { "[", c_test, FLUX }, { "true", c_true, FLUX }, { "false", c_false, FLUX },
+    { "let", c_let, FLUX }, { "read", c_read, SANS },
     { "break", c_break, FLUX }, { "continue", c_continue, FLUX },
     { "ls", c_ls, FLUX }, { "cat", c_cat, FLUX }, { "cd", c_cd, MEMOIRE }, { "pwd", c_pwd, FLUX },
     { 0, 0, 0 }
@@ -258,6 +260,8 @@ int lance(char *src) {
     struct commande *t;
     pendant = 0;
     ligne_code = 0;
+    for (m = 0; src[m] == ' ' || src[m] == '\t'; m++) ;
+    dv_let = (src[m] | 32) == 'l' && (src[m + 1] | 32) == 'e' && (src[m + 2] | 32) == 't' && src[m + 3] == ' ';
     if ((c = developpe(src, lex)) || (c = decoupe())) return fini(c);
     if (!nmot) return 1;
     for (i = 0; mot[0][i] && mot[0][i] != '='; i++) ;

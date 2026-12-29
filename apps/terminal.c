@@ -302,7 +302,7 @@ int fleche(int t) {
 
 /* À chaque IMAGE : une touche tenue se répète, après 400 ms, tous les 40 ms ; relâchée (ou une autre touche tapée) : c'est fini. */
 void repete(void) {
-    if (!rep || (ligne_on || script_on) && prog < 0 || !tenue(rep == T_ARRIERE ? K_ARRIERE : rep)) { rep = 0; maj_images(); return; }
+    if (!rep || (ligne_on || script_on) && prog < 0 && !lect || !tenue(rep == T_ARRIERE ? K_ARRIERE : rep)) { rep = 0; maj_images(); return; }
     if (ms() - rep_t < 0) return;
     fleche(rep);
     rep_t = ms() + 40;
@@ -311,6 +311,7 @@ void repete(void) {
 #include "term/dossiers.c"
 #include "term/test.c"
 #include "term/shell.c"
+#include "term/calcul.c"
 #include "term/charge.c"
 
 /* ---- les touches ---- */
@@ -368,6 +369,7 @@ int main(void) {
             if (e.touche == T_PGHAUT) voir(vue + NL - 1);
             else if (e.touche == T_PGBAS) voir(vue - NL + 1);
             else if (voir(0), prog >= 0) touche_prog(&e);
+            else if (lect) touche_lect(&e);
             else if (!ligne_on && !script_on) touche(e.touche);
         } else if (e.type == MOLETTE) {        /* 3 lignes par cran (rapport 13), comme Page haut et Page bas */
             rep = 0;
@@ -377,6 +379,7 @@ int main(void) {
         } else if (e.type == IMAGE) {
             repete();
             if (prog >= 0) suivi();
+            else if (lect) { if (interrompu()) abandon(x_lig[script_on]); }
             else if (ligne_on || script_on) pas();
         }
         montrer(f);

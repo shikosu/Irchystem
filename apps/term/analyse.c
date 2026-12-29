@@ -43,8 +43,10 @@ int developpe(char *s, char *d) {
         if (c == '#' && deb && !q) break;
         deb = c == ' ' && !q;
         v = c == '$' ? valeur(s + 1, &k) : 0;
-        if (v) s += k + 1;
-        else { un[0] = c; v = un; s++; }
+        if (v) {
+            s += k + 1;
+            if (!*v && dv_let && !(n && est_nom(d[n - 1]))) v = "0";      /* rapport 31 §3 : dans let, vide vaut 0 */
+        } else { un[0] = c; v = un; s++; }
         for (; *v; v++) {
             if (n == NLIG) { texte_seul("ligne trop longue"); return 2; }
             d[n++] = *v;

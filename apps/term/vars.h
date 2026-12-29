@@ -24,6 +24,10 @@ G int x_fin[2];                    /* la fin de la commande complète déjà con
 G int x_op[2], x_code[2];          /* ce qui suit la commande en cours ; le code de la dernière */
 G int t_a, t_b, t_op, t_suite;     /* lit_tok() */
 G int ech_arret;                   /* Échap a arrêté le programme attaché */
+G int ech_ign, ech_t;              /* interrompu() : Échap prise par read ou more, et l'heure (ms) */
+G int lect;                        /* read attend sa ligne */
+G char rd_nom[10];                 /* la variable de read */
+G int dv_let;                      /* developpe() : pour let, une variable vide vaut 0 */
 G int t_n;                         /* mot_cle() : la longueur du mot */
 /* les blocs ouverts, ceux de la ligne puis ceux du script */
 enum { NPROF = 8, NBL = 2 * NPROF, B_FOR = 10, NFOR = 8000 };

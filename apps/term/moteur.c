@@ -399,6 +399,10 @@ void abandon(int n) {                      /* Échap : tout s'arrête, à la lig
         fin_script_seul();
     }
     ech_arret = 0;
+    if (lect) {
+        curseur(0);
+        ap = ncmd = lect = 0;
+    }
     fin_tout(130);
 }
 
