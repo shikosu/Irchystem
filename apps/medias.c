@@ -2,7 +2,8 @@
    deuxième.
 
    La liste : les dossiers d'abord (« .. » remonte), puis les médias, par ordre alphabétique. Un clic (ou les flèches et Entrée) ouvre :
-   un dossier, un GIF dans sa fenêtre, ou une vidéo dans la sienne (VIDEO.IRX, rapport 26 ; sans lui, en plein écran).
+   un dossier, un GIF dans sa fenêtre, une vidéo dans la sienne (VIDEO.IRX, rapport 26 ; sans lui, en plein écran), ou un .WAV dans
+   MUSIQUE.IRX (rapport 37).
    Un GIF en 65 536 couleurs (marque IMA2, rapport 09 §10) joue en plein écran, par GIF.IMX.
    « medias NOM » dans le Terminal : ce média seul, sans la liste (ou la liste de ce dossier).
 
@@ -22,7 +23,7 @@
 enum { L = 320, NR = 16, YL = 21, YE = YL + 16 * NR + 1, H = YE + 20, X0 = 15, NCOL = 37 };   /* la liste */
 enum { GL = 256, GH = 144, SPI = 36, NIMAX = 224, PART = 8 };   /* un GIF ; SPI : secteurs par image */
 enum { MAXE = 160, NNOM = 13 };
-enum { DOSSIER = 0, GIF, VIDEO };
+enum { DOSSIER = 0, GIF, VIDEO, SON };
 
 /* ---- la liste ---- */
 int f = -1;
@@ -192,7 +193,7 @@ void dessine_ligne(int i) {        /* l'entrée i, à sa place (ou une ligne bla
     b[NCOL] = 0;
     if (i < ne) {
         for (k = 0; noms[i][k]; k++) b[1 + k] = noms[i][k];
-        cat(b + 17, genre[i] == DOSSIER ? "dossier" : genre[i] == GIF ? "GIF" : "vid\xE9o");
+        cat(b + 17, genre[i] == DOSSIER ? "dossier" : genre[i] == GIF ? "GIF" : genre[i] == SON ? "son" : "vid\xE9o");
         if (genre[i] != DOSSIER) {
             for (k = 17; b[k]; k++) ;
             b[k] = ' ';
@@ -250,6 +251,7 @@ void lit_dossier(void) {
         if (t[2] & 0x10) q = DOSSIER;
         else if (fin_nom(n, ".IMA")) q = GIF;
         else if (fin_nom(n, ".IMV")) q = VIDEO;
+        else if (fin_nom(n, ".WAV")) q = SON;
         else continue;
         if (ne == MAXE) { strcpy(etat, "liste coup\xE9e : 160 lignes au plus"); break; }
         for (i = ne; i > j && (q != DOSSIER && genre[i - 1] == DOSSIER ? 0 : q == DOSSIER && genre[i - 1] != DOSSIER ? 1 : strcmp(n, noms[i - 1]) < 0); i--) {
@@ -395,6 +397,11 @@ void anime(void) {                 /* l'image due maintenant ; celles qu'on n'a 
 int ouvre_media(char *nom) {
     unsigned h, l;
     int t[3], n, i;
+    if (fin_nom(nom, ".WAV")) {    /* le lecteur de musique (rapport 37) */
+        if (lancer_avec("MUSIQUE.IRX", nom, 0) >= 0) return 0;
+        message2(nom, "MUSIQUE.IRX introuvable");
+        return 1;
+    }
     if (fichier_op(4, nom, t) || !ouvrir(nom)) { message2(nom, "fichier introuvable"); return 1; }
     l = FS_CL[0];
     h = FS_CL[1];
