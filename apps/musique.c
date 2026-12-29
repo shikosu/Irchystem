@@ -740,7 +740,11 @@ void convertit(void) {
 }
 
 /* ---- la file de son ---- */
-void son(int c) { ctrl = c; AUD_CTRL = c; }
+void son(int c) {                  /* seulement si nous sommes le lecteur : sinon le son est à un autre */
+    if (prio < 0) return;
+    ctrl = c;
+    AUD_CTRL = c;
+}
 
 int reglage_vol(void) { return 8 - volume << 4; }
 
