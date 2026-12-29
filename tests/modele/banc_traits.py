@@ -15,6 +15,7 @@ import traceback
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np                       # noqa: E402
+import perso                             # noqa: E402
 import banc_modele as B                  # noqa: E402
 from banc_modele import ECHAP, ENTREE, obj, prisme, ok, lire      # noqa: E402
 
@@ -197,7 +198,7 @@ def colorie(v, f, c):
 
 
 CUBE = B.CUBE
-PERSO = open(B.R + '/build/exemples/modele_3D/lowpoly/PERSO_D6.OBJ', encoding='latin-1').read()
+PERSO = perso.perso()                    # PERSO_D6.OBJ, ou un remplaçant s'il manque (hors du dépôt)
 PIECE = open(B.R + '/build/modele/PIECE.OBJ', encoding='latin-1').read()
 
 

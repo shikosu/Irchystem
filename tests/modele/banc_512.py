@@ -60,7 +60,7 @@ def fini(e, quoi, borne=1200):
 
 
 def g_traits():
-    for nom, o, vues in (('sphère pleine', obj(*SPH), 6), ('nappe ouverte', obj(*nappe()), 4), ('ombrelle', obj(*ombrelle()), 4), ('personnage à 500 triangles', open(B.R + '/build/modele/PERSO500.OBJ').read(), 4)):
+    for nom, o, vues in (('sphère pleine', obj(*SPH), 6), ('nappe ouverte', obj(*nappe()), 4), ('ombrelle', obj(*ombrelle()), 4), ('personnage à 500 triangles', T.perso.perso500(), 4)):
         e = seule('t512', o)
         ok('%s : %d sommets, %d faces, %d coins' % (nom, e.var('ns'), e.var('nf'), e.var('nc')), e.var('nf') > 430, e.ligne(463))
         for i in range(vues):

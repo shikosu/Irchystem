@@ -1,5 +1,7 @@
 # 40. Le grand modeleur : 1 024 faces (lot J4, étape D du rapport 22)
 
+> **Suspendu le 29/12/2026.** Le modeleur à 512 faces ([rapport 28](28_modeleur_512.md)) existait déjà ; Téo y a accepté « 1 024 seulement si 512 bloque vraiment ». Ce contrat reste comme étude.
+
 **v1.1, 29/12/2026** (découpé en trois lots, §8). Contrat. Le modeleur s'arrête à 384 sommets et 256 faces, faute de mémoire. Le [rapport 22](22_plus_de_faces.md) §2 décrit la voie D : l'objet dans d'autres banques, et chaque face rangée une fois dans la carte graphique, rappelée par `CALL`.
 
 **Fini quand** un personnage de 1 000 triangles s'ouvre, se tourne à 50 images par seconde, se modifie avec tous les outils d'aujourd'hui, s'annule et s'enregistre, sur l'IM-1.

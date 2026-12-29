@@ -92,7 +92,7 @@ Tout est vérifié dans l'émulateur (v2lv) ; **rien encore sur les vraies carte
 | P4 (`cc`) | rien à faire : `CC.IMX` n'a pas la place ; `CCG.IMX` sert au débogueur | 38 §2 |
 | J1, J2 (musique, jeux) | faits | 32, 37 |
 | J3 (`IMV3`) | en cours | 39 |
-| J4 (grand modeleur) | en pause : un modeleur à 512 faces existe déjà sur le Mac, pas encore sur GitHub ; à comparer avant de continuer | 40 |
+| J4 (grand modeleur) | remplacé par le modeleur à 512 faces de Téo, fusionné ; 1 024 faces seulement si 512 bloque vraiment | [28_modeleur_512](28_modeleur_512.md), 40 |
 
 ## 5. La référence, avant toute modification (28/12)
 

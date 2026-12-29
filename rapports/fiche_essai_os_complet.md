@@ -6,7 +6,7 @@
 
 ## 0. Fabriquer et copier
 
-> **Ton modeleur à 512 faces n'est pas dans cette version.** Il n'est que sur ton Mac, sans commit. Tout se fabrique donc dans un **dossier à part** (`Irchystem-complet`) : ton dossier `Irchystem` n'est pas touché. Et la commande marquée **512**, plus bas, remet ton modeleur sur la microSD.
+> Tout se fabrique dans un **dossier à part** (`Irchystem-complet`) : ton dossier `Irchystem` n'est pas touché. Le modeleur à 512 faces ([rapport 28](28_modeleur_512.md)) est dedans.
 
 **Le plus court : le paquet `Irchystem-carte.zip`** (donné par Claude avec cette fiche, pas dans le dépôt). `eteindre` sur l'IM-1, microSD dans le Mac, puis, dans le dossier décompressé :
 
@@ -56,19 +56,13 @@ Vérifie. Chaque ligne doit finir par `OK`.
 dot_clean /Volumes/IM1; cd /Volumes/IM1 && shasum -a 256 -c ~/Documents/Irchystem-complet/build/carte_sd.sha256; cd ~
 ```
 
-**512** : si ta microSD avait déjà ton modeleur à 512 faces, remets ses quatre fichiers depuis ta sauvegarde, **ensemble** (après la vérification, qui ne les connaît pas). Sinon, saute cette ligne.
-
-```bash
-ls ~/Documents/IM1-sauvegarde/MODELE.BK4 && cp -X ~/Documents/IM1-sauvegarde/MODELE.* /Volumes/IM1/
-```
-
 Puis éjecte :
 
 ```bash
 diskutil eject /Volumes/IM1
 ```
 
-> **Les `.BK2` vont toujours avec leur `.IRX`** (`TERMINAL`, `FICHIERS`, `EDIT`, `DESSIN`, `DEBUG`, `MODELE`). S'il en manque un, le programme le dit et ne plante pas.
+> **Les `.BK2`, `.BK3` et `.BK4` vont toujours avec leur `.IRX`** (`TERMINAL`, `FICHIERS`, `EDIT`, `DESSIN`, `DEBUG`, `MODELE`). S'il en manque un, le programme le dit et ne plante pas.
 
 ## A. L'essentiel (15 minutes)
 
@@ -128,6 +122,4 @@ afconvert -f WAVE -d LEI16@15750 -c 1 morceau.mp3 MORCEAU.WAV
 
 ## Pas dans cet essai
 
-Ton modeleur à 512 faces avec ce noyau n'a **pas** été essayé dans l'émulateur : je n'ai pas ses sources.
-
-La vidéo en vrai 640 × 360 (`IMV3`, rapport 39) et le modeleur à 1 024 faces (rapport 40), encore en travaux.
+La vidéo en vrai 640 × 360 (`IMV3`, rapport 39), encore en travaux.

@@ -51,9 +51,9 @@ sh apps/fichiers/faire.sh $B || exit 1
 sh apps/dessin/faire.sh $B || exit 1
 sh apps/edit/faire.sh $B || exit 1     # EDIT.IRX et EDIT.BK2 (rapport 16)
 sh apps/debug/faire.sh $B || exit 1    # DEBUG.IRX et DEBUG.BK2 (rapport 38)
-# la visionneuse 3D et le modeleur (rapports 25 et 14 à 24), fabriqués à part, et deux objets d'exemple dans /OBJETS
+# la visionneuse 3D et le modeleur (rapports 25, 14 à 24 et 28_modeleur_512), fabriqués à part, et deux objets d'exemple dans /OBJETS
 sh apps/voir/faire.sh > /dev/null && cp build/voir/VOIR.IRX $B/ || exit 1
-sh apps/modele/faire.sh > /dev/null && cp build/modele/MODELE.IRX build/modele/MODELE.BK2 build/modele/MODELE.BK3 $B/ || exit 1
+sh apps/modele/faire.sh > /dev/null && cp build/modele/MODELE.IRX build/modele/MODELE.BK2 build/modele/MODELE.BK3 build/modele/MODELE.BK4 $B/ || exit 1
 # les programmes texte de apps/bin/ : build/os/BIN/N.IRX, mis dans /BIN de la carte (plus à la racine : on enlève ceux d'avant)
 rm -rf $B/BIN
 mkdir -p $B/BIN || exit 1
@@ -80,6 +80,6 @@ LIB=$(for f in lib/*.h lib/*.c lib/*.s; do echo $f; done)
 BIN=$(for f in $B/BIN/*.IRX; do echo BIN/$(basename $f)=$f; done)
 . os/ranger.sh
 IRX=$(for f in $B/*.IRX; do n=$(basename $f); echo $(range $n)$n=$f; done)
-PYTHONDONTWRITEBYTECODE=1 $PY os/carte_sd.py $B/irchys.img $B/IRCHYS.IMX $B/DEMARRE.TXT $AIDE $IRX $B/*.BK[23] EXEMPLE.SH=apps/exemples/EXEMPLE.SH \
+PYTHONDONTWRITEBYTECODE=1 $PY os/carte_sd.py $B/irchys.img $B/IRCHYS.IMX $B/DEMARRE.TXT $AIDE $IRX $B/*.BK[234] EXEMPLE.SH=apps/exemples/EXEMPLE.SH \
     OBJETS/PIECE.OBJ=build/modele/PIECE.OBJ OBJETS/CUBE.OBJ=build/modele/CUBE.OBJ \
     CC.IMX=build/cc_im1.imx AS.IMX=build/as_im1.imx CCG.IMX=build/ccg_im1.imx ASG.IMX=build/asg_im1.imx $MEDIAS $LIB $BIN
