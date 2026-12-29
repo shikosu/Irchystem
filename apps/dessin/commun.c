@@ -60,3 +60,9 @@ void cadre(int x, int y, int l, int h, int c, int bord) {
     rect(f, x, y, l, h, bord);
     rect(f, x + 1, y + 1, l - 2, h - 2, c);
 }
+
+unsigned blocs_de(int l, int h) {  /* blocs de 64 mots pour l x h (l paire) */
+    unsigned lo;
+    lo = l * h;
+    return (mulhu(l, h) << 10 | lo >> 6) + ((lo & 63) != 0);
+}
