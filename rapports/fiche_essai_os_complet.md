@@ -122,7 +122,9 @@ afconvert -f WAVE -d LEI16@15750 -c 1 morceau.mp3 MORCEAU.WAV
 - A8 : quelques à-coups en étirant la fenêtre pendant une copie. À mesurer.
 - A10 : `Free space in FSInfo block is unset` est normal : le noyau efface exprès ce compteur, qui n'est qu'une aide, dès qu'il écrit.
 
-Séries B et C : à faire.
+**Série B : tout marche** (shell, éditeur, `cc`, débogueur). B3 : les flèches ne se répétaient pas quand on restait appuyé. Corrigé dans le noyau `0f04` (`repetition()`, [rapport 05](05_noyau_et_fenetres.md) §6), pas encore essayé sur les cartes.
+
+Série C : à faire.
 
 ## Si ça ne va pas
 
